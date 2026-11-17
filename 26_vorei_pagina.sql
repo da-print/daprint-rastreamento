@@ -50,7 +50,8 @@ declare
   v_fator  numeric;
   v_img    numeric;
 begin
-  select * into v_op from public.ordem_operacoes where id = p_operacao;
+  -- BLOQUEIA a linha (evita corrida e dupla conversao)
+  select * into v_op from public.ordem_operacoes where id = p_operacao for update;
   if not found then raise exception 'Operacao nao encontrada'; end if;
 
   -- autorizacao: operador na maquina dele, ou gestor/editor
@@ -58,13 +59,25 @@ begin
     raise exception 'Sem permissao para esta operacao';
   end if;
 
+  -- SO converte ANTES de iniciar (status aguardando) e SO UMA VEZ. A conversao
+  -- metros->paginas usa os valores atuais da op; se rodasse de novo (dupla chamada
+  -- ou fora do estado), multiplicaria a estimativa e corromperia os dados. Para
+  -- refazer o setup, o gestor corrige a op (a conversao nao se auto-reverte).
+  if v_op.status <> 'aguardando' then
+    raise exception 'A etapa precisa estar aguardando para configurar por pagina (status atual: %)', v_op.status;
+  end if;
+  if v_op.unidade_est = 'un' then
+    raise exception 'Etapa ja convertida para pagina';
+  end if;
+
   -- a maquina precisa ser uma sub POR PAGINA do grupo da op
   select * into v_sub from public.maquinas_sub
    where grupo = v_op.grupo and nome = p_maquina and por_pagina = true;
   if not found then raise exception 'Maquina nao configurada como por pagina'; end if;
 
-  if coalesce(p_carreiras,0) <= 0 or coalesce(p_repeticoes,0) <= 0 then
-    raise exception 'Carreiras e repeticoes devem ser maiores que zero';
+  if coalesce(p_carreiras,0) <= 0 or coalesce(p_repeticoes,0) <= 0
+     or p_carreiras > 10000 or p_repeticoes > 10000 then
+    raise exception 'Carreiras e repeticoes invalidos (1..10000)';
   end if;
   v_img := p_carreiras::numeric * p_repeticoes::numeric;
   v_vel := coalesce(v_sub.velocidade_pagina, 0);
