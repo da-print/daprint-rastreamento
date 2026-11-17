@@ -45,12 +45,12 @@ as $$
 declare
   v_op     public.ordem_operacoes%rowtype;
   v_sub    public.maquinas_sub%rowtype;
-  v_passo  numeric;
-  v_vel    numeric;
-  v_fator  numeric;
-  v_img    numeric;
+  v_qtd    numeric; v_um text; v_prod text; v_fc numeric; v_etiq numeric;
+  v_img    numeric; v_vel numeric;
+  v_pag_liq numeric; v_pag_rodar numeric;
+  v_r_rodar numeric; v_r_dprod numeric; v_r_dsetup numeric;
 begin
-  -- BLOQUEIA a linha (evita corrida e dupla conversao)
+  -- BLOQUEIA a linha (evita corrida)
   select * into v_op from public.ordem_operacoes where id = p_operacao for update;
   if not found then raise exception 'Operacao nao encontrada'; end if;
 
@@ -59,15 +59,13 @@ begin
     raise exception 'Sem permissao para esta operacao';
   end if;
 
-  -- SO converte ANTES de iniciar (status aguardando) e SO UMA VEZ. A conversao
-  -- metros->paginas usa os valores atuais da op; se rodasse de novo (dupla chamada
-  -- ou fora do estado), multiplicaria a estimativa e corromperia os dados. Para
-  -- refazer o setup, o gestor corrige a op (a conversao nao se auto-reverte).
+  -- So ANTES de iniciar (status aguardando). PODE rodar de novo apos estorno (o
+  -- status volta a aguardando): o calculo parte das ETIQUETAS da OS (invariante) e
+  -- das RAZOES da propria op (cascata e desperdicio/qtd, preservadas na conversao),
+  -- NAO do valor atual convertido. Logo recalcular nao compoe nem corrompe, e trocar
+  -- carreiras/repeticoes reflete proporcionalmente.
   if v_op.status <> 'aguardando' then
-    raise exception 'A etapa precisa estar aguardando para configurar por pagina (status atual: %)', v_op.status;
-  end if;
-  if v_op.unidade_est = 'un' then
-    raise exception 'Etapa ja convertida para pagina';
+    raise exception 'A etapa precisa estar aguardando (status atual: %)', v_op.status;
   end if;
 
   -- a maquina precisa ser uma sub POR PAGINA do grupo da op
@@ -82,38 +80,42 @@ begin
   v_img := p_carreiras::numeric * p_repeticoes::numeric;
   v_vel := coalesce(v_sub.velocidade_pagina, 0);
 
-  -- passo (alt+gap) do produto da OS, p/ converter metros -> etiquetas
-  select coalesce(pr.alt_etiqueta,0) + coalesce(pr.gap_etiqueta,0)
-    into v_passo
-    from public.ordens o
-    left join public.produtos pr on pr.codigo_pa = o.produto_codigo
-   where o.id = v_op.ordem_id;
-
-  if coalesce(v_passo,0) > 0 and coalesce(v_op.carreiras,0) > 0 then
-    v_fator := v_op.carreiras::numeric * 1000.0 / (v_passo * v_img);
-  else
-    v_fator := null;  -- sem ficha/passo: nao converte (estimativa fica aproximada)
+  -- ETIQUETAS da OS (INVARIANTE): qtd da ordem x fator de conversao da unidade.
+  select o.qtd, upper(coalesce(o.um,'')), o.produto_codigo
+    into v_qtd, v_um, v_prod
+    from public.ordens o where o.id = v_op.ordem_id;
+  select c.fator into v_fc from public.produto_conversoes c
+    where c.produto_codigo = v_prod and upper(c.um) = v_um limit 1;
+  if v_fc is null then
+    v_fc := case when v_um in ('MI','MILHEIRO','MIL') then 1000 else 1 end;
   end if;
+  v_etiq := coalesce(v_qtd,0) * coalesce(v_fc,1);
 
-  -- 1) insere o setup_inicio (o trigger aplicar_apontamento poe status=em_setup e
-  --    re-snapshota vel/tempo em METRO) ...
+  -- razoes INVARIANTES da op (iguais em metro ou pagina, pois a conversao multiplica
+  -- tudo pelo mesmo fator): cascata (rodar/liq) e desperdicios por unidade de liq.
+  v_r_rodar  := case when coalesce(v_op.qtd_est,0) > 0 then v_op.qtd_rodar_est  / v_op.qtd_est else 1 end;
+  v_r_dprod  := case when coalesce(v_op.qtd_est,0) > 0 then v_op.desp_prod_est  / v_op.qtd_est else 0 end;
+  v_r_dsetup := case when coalesce(v_op.qtd_est,0) > 0 then v_op.desp_setup_est / v_op.qtd_est else 0 end;
+
+  v_pag_liq   := case when v_img > 0 then v_etiq / v_img else 0 end;  -- n de paginas (liquido)
+  v_pag_rodar := v_pag_liq * v_r_rodar;
+
+  -- 1) insere o setup_inicio (trigger poe status=em_setup e re-snapshota em metro) ...
   insert into public.apontamentos(operacao_id, tipo, maquina)
     values (p_operacao, 'setup_inicio', p_maquina);
 
-  -- 2) ... e aqui sobrepoe com os valores em PAGINA (ganha do trigger).
+  -- 2) ... e aqui grava a estimativa em PAGINA (ganha do trigger).
   update public.ordem_operacoes set
-    maquina       = p_maquina,
-    carreiras     = p_carreiras,
-    repeticoes    = p_repeticoes,
-    unidade_est   = 'un',
-    qtd_est       = case when v_fator is not null then qtd_est       * v_fator else qtd_est end,
-    qtd_rodar_est = case when v_fator is not null then qtd_rodar_est * v_fator else qtd_rodar_est end,
-    desp_setup_est= case when v_fator is not null then desp_setup_est* v_fator else desp_setup_est end,
-    desp_prod_est = case when v_fator is not null then desp_prod_est * v_fator else desp_prod_est end,
-    vel_est       = case when v_vel > 0 then v_vel else vel_est end,
-    prod_est_min  = case when v_vel > 0
-                      then (case when v_fator is not null then qtd_rodar_est * v_fator else qtd_rodar_est end) / v_vel * 60
-                      else prod_est_min end
+    maquina        = p_maquina,
+    carreiras      = p_carreiras,
+    repeticoes     = p_repeticoes,
+    unidade_est    = 'un',
+    qtd_est        = v_pag_liq,
+    qtd_rodar_est  = v_pag_rodar,
+    desp_prod_est  = v_pag_liq * v_r_dprod,
+    desp_setup_est = v_pag_liq * v_r_dsetup,
+    vel_est        = case when v_vel > 0 then v_vel else vel_est end,
+    prod_est_min   = case when v_vel > 0 then v_pag_rodar / v_vel * 60 else prod_est_min end
   where id = p_operacao;
 end $$;
 
