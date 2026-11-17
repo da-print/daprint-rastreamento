@@ -19,8 +19,13 @@
 -- =====================================================================
 -- A) HELPERS (security definer: enxergam o roteiro sem recursao de RLS)
 -- =====================================================================
+-- Limpa variantes antigas (assinatura bigint) de uma tentativa anterior, se houver.
+drop function if exists public.os_toca_minha_maquina(bigint);
+drop function if exists public.apont_os_toca_minha(bigint);
+
 -- A OS (por id) tem ALGUMA etapa numa maquina do operador logado?
-create or replace function public.os_toca_minha_maquina(p_ordem bigint)
+-- IDs sao UUID (ordens.id, ordem_operacoes.id/ordem_id, apontamentos.operacao_id).
+create or replace function public.os_toca_minha_maquina(p_ordem uuid)
 returns boolean
 language sql stable security definer set search_path = public
 as $$
@@ -32,7 +37,7 @@ as $$
 $$;
 
 -- O apontamento (por operacao) pertence a uma OS que toca a maquina do operador?
-create or replace function public.apont_os_toca_minha(p_operacao bigint)
+create or replace function public.apont_os_toca_minha(p_operacao uuid)
 returns boolean
 language sql stable security definer set search_path = public
 as $$
