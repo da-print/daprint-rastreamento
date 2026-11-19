@@ -1580,7 +1580,7 @@ async function recarregarDoBanco(silencioso, light){
           else if(op.status==='parado'){ var up=ev.filter(function(e){return e.tipo==='parada_inicio';}).slice(-1)[0]; since=up?apTs(up):0; motivo=up?up.motivo:null; }
           var produzido=ev.filter(function(e){return e.tipo==='lancamento';}).reduce(function(s,e){return s+(Number(e.qtd)||0);},0);
           return {opId:op.id,grupo:op.grupo,maquina:op.maquina||null,status:op.status,carreiras:op.carreiras,
-            qtdEst:op.qtd_est,qtdRodar:op.qtd_rodar_est,unidadeEst:op.unidade_est,setupEst:op.setup_est_min,prodEst:op.prod_est_min,produzido:produzido,
+            qtdEst:op.qtd_est,qtdRodar:op.qtd_rodar_est,unidadeEst:op.unidade_est,setupEst:op.setup_est_min,setupDesp:op.desp_setup_est,prodEst:op.prod_est_min,produzido:produzido,
             timerSince:since,timerSub:sub,paradaMotivo:motivo,parcial:!!parcial};
         }
         function nLancOp(id){ return (evByOp[id]||[]).filter(function(e){return e.tipo==='lancamento';}).length; }
@@ -3062,16 +3062,21 @@ function linhaHtml(r,draggable){
   // M/L e Tempo estimado dirigidos pelo apontamento (etapa atual), quando houver
   // M/L total + restante e TEMPO RESTANTE (desconta setup feito e produção proporcional ao lançado)
   var mlUnit=(temApont&&ent.unidadeEst==='un')?'un':'m/l';
-  var mlProd=temApont?(ent.produzido||0):0;
-  var mlTotal=temApont?((ent.qtdRodar!=null)?ent.qtdRodar:(ent.qtdEst!=null?ent.qtdEst:null)):null;
-  var mlRest=(mlTotal!=null)?Math.max(0,mlTotal-mlProd):null;
+  // M/L TOTAL = acerto (setup) + produção a rodar (com desperdício). M/L rest. desconta
+  // o acerto já feito (quando o setup foi finalizado) e a produção já lançada.
+  var setupDesp=temApont?(ent.setupDesp||0):0;
+  var prodRodar=temApont?((ent.qtdRodar!=null)?ent.qtdRodar:(ent.qtdEst!=null?ent.qtdEst:0)):0;
+  var produzido=temApont?(ent.produzido||0):0;
+  var setupOk=temApont&&['setup_ok','em_producao','parado','finalizada'].indexOf(ent.status)>=0;
+  var mlTotal=temApont?(setupDesp+prodRodar):null;
+  var prodRest=Math.max(0,prodRodar-produzido);
+  var mlRest=(mlTotal!=null)?((setupOk?0:setupDesp)+prodRest):null;
   var mlCell=(mlTotal!=null)?(fmtQtd(mlTotal)+' '+mlUnit):(r.ml?fmtQtd(r.ml)+' m/l':'');
   var mlRestCell=(mlRest!=null)?'<span class="tempo-tag">'+fmtQtd(mlRest)+' '+mlUnit+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
   var tempoCell2=tempoCell;
   if(temApont&&(ent.setupEst!=null||ent.prodEst!=null)){
-    var setupFeito=['setup_ok','em_producao','parado'].indexOf(ent.status)>=0;
-    var frac=(mlTotal&&mlTotal>0&&mlRest!=null)?(mlRest/mlTotal):1;
-    var tempoRestMin=(setupFeito?0:(ent.setupEst||0))+(ent.prodEst||0)*frac;
+    var frac=(prodRodar>0)?(prodRest/prodRodar):1;   // fração da PRODUÇÃO que falta
+    var tempoRestMin=(setupOk?0:(ent.setupEst||0))+(ent.prodEst||0)*frac;
     tempoCell2='<span class="tempo-tag">'+formatarTempo(tempoRestMin/60)+'</span>';
   }
   var handle=draggable?'<i class="ti ti-grip-vertical drag-handle"></i>':'';
