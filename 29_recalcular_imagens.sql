@@ -31,6 +31,12 @@ begin
   select * into v_op from public.ordem_operacoes where id = p_operacao;
   if not found then raise exception 'Operacao nao encontrada'; end if;
 
+  -- DEFESA EM PROFUNDIDADE: mesmo sendo interna (sem grant), revalida a permissao,
+  -- para nunca alterar uma op de quem nao pode, caso fique exposta por engano.
+  if not (public.posso_editar() or public.grupo_na_minha_maquina(v_op.grupo)) then
+    raise exception 'Sem permissao para esta operacao';
+  end if;
+
   select * into v_sub from public.maquinas_sub where grupo = v_op.grupo and nome = p_maquina;
   if not found then raise exception 'Maquina nao encontrada no grupo'; end if;
   select modo::text into v_modo from public.maquinas_grupos where nome = v_op.grupo;
@@ -75,8 +81,8 @@ begin
     prod_est_min   = case when v_vel > 0 then v_rodar / v_vel * 60 else prod_est_min end
   where id = p_operacao;
 end $$;
--- funcao interna: NAO pode ser chamada direto pelo cliente
-revoke all on function public._recompute_imagens(uuid,text,integer,integer) from public;
+-- funcao interna: NAO pode ser chamada direto pelo cliente (revoga dos roles da API)
+revoke all on function public._recompute_imagens(uuid,text,integer,integer) from public, anon, authenticated;
 
 -- =====================================================================
 -- CHAMAVEL: recalcula (lancamento manual). Valida permissao + aguardando ANTES.
