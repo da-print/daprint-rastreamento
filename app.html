@@ -3852,6 +3852,11 @@ function grupoTemPagina(grupo){return (MAQUINAS_SUB_DB||[]).some(function(s){ret
 function grupoEhUnidade(grupo){var g=(MAQUINAS_GRUPOS_DB||[]).filter(function(x){return x.nome===grupo;})[0];return !!(g&&g.modo==='unidade');}
 // Precisa informar carreiras x repeticoes no setup? (VOREY por pagina OU grupo unidade)
 function setupPorImagens(grupo){return grupoTemPagina(grupo)||grupoEhUnidade(grupo);}
+// Rotulo da unidade de uma operacao p/ os campos (metros / paginas / batidas).
+function apUnidadeLabel(op){
+  if(op&&op.unidade_est==='un') return grupoEhUnidade(op&&op.grupo)?'batidas':'páginas';
+  return 'metros';
+}
 
 function abrirApontamento(key){
   var r=ITENS.find(function(x){return x.key===key;}); if(!r)return;
@@ -4601,12 +4606,12 @@ function apManualFormHtml(op){
       fld('Data','<input class="ap-input" type="date" id="ap-md-'+op.id+'" style="width:140px">')+
       fld('Início','<input class="ap-input" type="time" id="ap-mi-'+op.id+'" style="width:110px">')+
       fld('Fim','<input class="ap-input" type="time" id="ap-mf-'+op.id+'" style="width:110px">')+
-      fld('Metros','<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">')+
+      fld(apUnidadeLabel(op).charAt(0).toUpperCase()+apUnidadeLabel(op).slice(1),'<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">')+
       operSel+
     '</div>'+
     '<div class="ap-actions" style="margin-top:8px"><button class="ap-btn" onclick="apManualRegistrar(\''+op.id+'\')"><i class="ti ti-check"></i> Registrar</button>'+
       '<button class="ap-btn-sec" onclick="apManualToggle(\''+op.id+'\')">Cancelar</button></div>'+
-    '<div class="ap-hint" style="margin-top:4px">Para quando esqueceu de iniciar/finalizar. Metros = desperdício (setup) ou produzido (produção).</div>'+
+    '<div class="ap-hint" style="margin-top:4px">Para quando esqueceu de iniciar/finalizar. Valor em '+apEsc(apUnidadeLabel(op))+' = desperdício (setup) ou produzido (produção).</div>'+
   '</div>';
 }
 function apManualToggle(opId){var el=document.getElementById('ap-manual-'+opId);if(!el)return;el.style.display=el.style.display==='none'?'block':'none';}
@@ -4651,7 +4656,7 @@ function apRenderOp(r,op,estado){
       '<div class="ap-est ap-hint">Grupo com apontamento <b>desligado</b> — produção programada manualmente pelo gestor, sem apontamento. Ligue em <b>Máquinas → Apontamento ativo</b> quando o operador estiver pronto.</div></div>';
   }
   var ev=apEventos(op.id);
-  var unit=op.unidade_est||'';
+  var unit=apUnidadeLabel(op);
   var somaL=apSomaLanc(ev), setupMs=apSomaPares(ev,'setup_inicio','setup_fim'), setupMet=apSetupMetros(ev);
   var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="ap-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
   var acoes='', fb='';
@@ -4673,7 +4678,7 @@ function apRenderOp(r,op,estado){
     acoes = sel+pagIn+'<button class="ap-btn" onclick="apIniciarSetup(\''+op.id+'\')"><i class="ti ti-player-play"></i> Iniciar setup</button>';
   } else if(op.status==='em_setup'){
     fb='<div class="ap-est">Setup em andamento: '+apTimerSpan(apUltTs(ev,'setup_inicio'),0)+'</div>';
-    acoes = '<input class="ap-input" id="ap-qs-'+op.id+'" type="number" min="0" placeholder="metros de setup"><button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')"><i class="ti ti-player-stop"></i> Finalizar setup</button>';
+    acoes = '<input class="ap-input" id="ap-qs-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' de setup"><button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')"><i class="ti ti-player-stop"></i> Finalizar setup</button>';
   } else if(op.status==='setup_ok'){
     fb='<div class="ap-est">Setup concluído: <b>'+apFmt(apMsMin(setupMs))+' min</b> · desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')"><i class="ti ti-player-play"></i> Iniciar produção</button>';
@@ -4681,7 +4686,7 @@ function apRenderOp(r,op,estado){
     fb=(lancChips?'<div class="ap-est">'+lancChips+'</div>':'')+
       '<div class="ap-est">Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b> (meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+') · Tempo produtivo: '+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</div>';
     var mot = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
-    acoes = '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="metragem deste trecho"><button class="ap-btn-sec" onclick="apLancar(\''+op.id+'\')"><i class="ti ti-plus"></i> Lançar</button>'+
+    acoes = '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn-sec" onclick="apLancar(\''+op.id+'\')"><i class="ti ti-plus"></i> Lançar</button>'+
       mot+'<button class="ap-btn-sec" onclick="apParada(\''+op.id+'\')"><i class="ti ti-player-pause"></i> Parada</button>'+
       '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')"><i class="ti ti-player-stop"></i> Finalizar</button>';
   } else if(op.status==='parado'){
@@ -4694,10 +4699,10 @@ function apRenderOp(r,op,estado){
     acoes = '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')"><i class="ti ti-lock-open"></i> Reabrir</button>';
   }
   var est = (op.setup_est_min!=null||op.prod_est_min!=null)
-    ? '<div class="ap-est ap-hint"><span>estim.: setup '+apFmt(op.setup_est_min)+' min'+(op.desp_setup_est!=null?(' · '+apFmt(op.desp_setup_est)+' '+apEsc(op.unidade_est||'m')):'')+'</span><span>produção '+apFmt(op.prod_est_min)+' min</span>'+
+    ? '<div class="ap-est ap-hint"><span>estim.: setup '+apFmt(op.setup_est_min)+' min'+(op.desp_setup_est!=null?(' · '+apFmt(op.desp_setup_est)+' '+apEsc(unit)):'')+'</span><span>produção '+apFmt(op.prod_est_min)+' min</span>'+
       (op.qtd_rodar_est!=null
-        ? '<span>rodar <b>'+apFmt(op.qtd_rodar_est)+' '+apEsc(op.unidade_est||'')+'</b> <span style="opacity:.7">(líq. '+apFmt(op.qtd_est)+')</span></span>'
-        : '<span>qtd '+apFmt(op.qtd_est)+' '+apEsc(op.unidade_est||'')+'</span>')+
+        ? '<span>rodar <b>'+apFmt(op.qtd_rodar_est)+' '+apEsc(unit)+'</b> <span style="opacity:.7">(líq. '+apFmt(op.qtd_est)+')</span></span>'
+        : '<span>qtd '+apFmt(op.qtd_est)+' '+apEsc(unit)+'</span>')+
       (op.vel_est?'<span>vel. '+apFmt(op.vel_est)+'</span>':'')+'</div>'
     : '<div class="ap-est ap-hint">estimativa ainda não calculada</div>';
   var ehGestor=PERFIL&&PERFIL.papel==='gestor';
