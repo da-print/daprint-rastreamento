@@ -3848,6 +3848,10 @@ function apSubs(grupo){return MAQUINAS_SUB_DB.filter(function(s){return s.grupo=
 // VOREY: sub-maquina que calcula por pagina (carreiras x repeticoes).
 function subEhPagina(grupo,nome){return (MAQUINAS_SUB_DB||[]).some(function(s){return s.grupo===grupo&&s.nome===nome&&s.por_pagina;});}
 function grupoTemPagina(grupo){return (MAQUINAS_SUB_DB||[]).some(function(s){return s.grupo===grupo&&s.por_pagina;});}
+// BATIDA (ou outro grupo em modo 'unidade'): tambem informa carreiras x repeticoes no setup.
+function grupoEhUnidade(grupo){var g=(MAQUINAS_GRUPOS_DB||[]).filter(function(x){return x.nome===grupo;})[0];return !!(g&&g.modo==='unidade');}
+// Precisa informar carreiras x repeticoes no setup? (VOREY por pagina OU grupo unidade)
+function setupPorImagens(grupo){return grupoTemPagina(grupo)||grupoEhUnidade(grupo);}
 
 function abrirApontamento(key){
   var r=ITENS.find(function(x){return x.key===key;}); if(!r)return;
@@ -4136,7 +4140,7 @@ function osrComputarRows(roteiro){
     for(var k=i;k<ests.length;k++){ pct+=(Number(ests[k].g.desp_prod_pct)||0)/100; }
     for(var k2=i+1;k2<ests.length;k2++){ if(ests[k2].est.unit===it.est.unit)setupNext+=(Number(ests[k2].est.desp)||0); }
     var denom=Math.max(0.05,1-pct), qtdRodar=(Number(it.est.qtd)||0)/denom+setupNext, vel=Number(it.est.vel)||0;
-    return {etapa_idx:i+1,grupo:it.e.grupo,carreiras:it.e.carreiras||1,acab_verniz:!!it.e.acab_verniz,acab_laminacao:!!it.e.acab_laminacao,
+    return {etapa_idx:i+1,grupo:it.e.grupo,carreiras:it.e.carreiras||1,repeticoes:it.e.repeticoes||1,acab_verniz:!!it.e.acab_verniz,acab_laminacao:!!it.e.acab_laminacao,
       unidade_est:it.est.unit,qtd_est:it.est.qtd,qtd_rodar_est:qtdRodar,setup_est_min:it.est.setup,
       prod_est_min:(vel>0?(qtdRodar/vel*60):0),desp_setup_est:it.est.desp,desp_prod_est:it.est.despProd,vel_est:vel};
   });
@@ -4659,10 +4663,10 @@ function apRenderOp(r,op,estado){
   } else if(op.status==='aguardando'){
     var subs=apSubs(op.grupo);
     var sel = subs.length ? '<select class="ap-sel" id="ap-maq-'+op.id+'" onchange="apAtribuirMaquina(\''+op.id+'\',this.value)"><option value="">— máquina —</option>'+subs.map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>' : '';
-    // Grupo com sub por pagina (ex.: VOREY): operador informa carreiras x repeticoes
-    // no setup (carreira pre-preenchida da ficha, editavel; repeticao digitada).
-    var pagIn = grupoTemPagina(op.grupo)
-      ? '<span class="ap-hint" style="margin-left:4px">Por página (VOREY):</span>'+
+    // VOREY (por página) ou BATIDA (modo unidade): operador informa carreiras x
+    // repetições no setup (pré-preenchidas da ficha, editáveis). Recalcula na hora.
+    var pagIn = setupPorImagens(op.grupo)
+      ? '<span class="ap-hint" style="margin-left:4px">Carreiras × repetições:</span>'+
         '<input class="ap-input" id="ap-carr-'+op.id+'" type="number" min="1" style="width:84px" title="Carreiras" value="'+apEsc(op.carreiras||1)+'" placeholder="carreiras">'+
         '<input class="ap-input" id="ap-rep-'+op.id+'" type="number" min="1" style="width:84px" title="Repetições" value="'+apEsc(op.repeticoes||1)+'" placeholder="repetições">'
       : '';
@@ -4718,16 +4722,17 @@ async function apIniciarSetup(opId){
   var op=AP_OPS.find(function(o){return o.id===opId;}); if(!op)return;
   var subs=apSubs(op.grupo), maq=null;
   if(subs.length){ var el=document.getElementById('ap-maq-'+opId); maq=el?el.value:''; if(!maq){alert('Selecione a máquina física.');return;} }
-  // Sub por pagina (VOREY): recalcula a etapa em PAGINAS via RPC (o operador nao faz
-  // UPDATE direto na op; a RPC valida e insere o setup_inicio).
-  if(maq && subEhPagina(op.grupo, maq)){
+  // VOREY (sub por pagina) ou BATIDA (grupo unidade): recalcula a etapa por
+  // carreiras x repeticoes via RPC (o operador nao faz UPDATE direto na op; a RPC
+  // valida e insere o setup_inicio). Idempotente (recalcula das etiquetas).
+  if(maq && (subEhPagina(op.grupo, maq) || grupoEhUnidade(op.grupo))){
     var carr=parseInt(apNum('ap-carr-'+opId))||0, rep=parseInt(apNum('ap-rep-'+opId))||0;
-    if(carr<=0||rep<=0){ alert('Informe carreiras e repetições (maiores que zero) para a VOREY.'); return; }
+    if(carr<=0||rep<=0){ alert('Informe carreiras e repetições (maiores que zero).'); return; }
     try{
       var res=await supabaseClient.rpc('iniciar_setup_pagina',{p_operacao:opId,p_maquina:maq,p_carreiras:carr,p_repeticoes:rep});
       if(res&&res.error)throw res.error;
       var r=ITENS.find(function(x){return x.key===AP_KEY;}); await apCarregar(r);
-    }catch(e){ var m=(e.message||e)+''; if(/iniciar_setup_pagina|PGRST202|function|does not exist/i.test(m)) alert('Precisa aplicar a migration 26_ (função iniciar_setup_pagina).'); else alert('Não foi possível iniciar o setup por página.\n'+m); }
+    }catch(e){ var m=(e.message||e)+''; if(/iniciar_setup_pagina|PGRST202|function|does not exist/i.test(m)) alert('Precisa aplicar as migrations 26_/28_ (função iniciar_setup_pagina).'); else alert('Não foi possível iniciar o setup.\n'+m); }
     return;
   }
   await apAcao(opId,'setup_inicio',{maquina:maq});
@@ -4965,7 +4970,7 @@ async function materializarProduto(pa){
       var denom=Math.max(0.05, 1-pct);
       var qtdRodar=(Number(it.est.qtd)||0)/denom + setupNext;
       var vel=Number(it.est.vel)||0;
-      return {ordem_id:o.id,etapa_idx:it.e.ordem,grupo:it.e.grupo,carreiras:it.e.carreiras||1,
+      return {ordem_id:o.id,etapa_idx:it.e.ordem,grupo:it.e.grupo,carreiras:it.e.carreiras||1,repeticoes:it.e.repeticoes||1,
         acab_verniz:!!it.e.acab_verniz,acab_laminacao:!!it.e.acab_laminacao,
         unidade_est:it.est.unit,qtd_est:it.est.qtd,qtd_rodar_est:qtdRodar,
         setup_est_min:it.est.setup,prod_est_min:(vel>0?(qtdRodar/vel*60):0),
