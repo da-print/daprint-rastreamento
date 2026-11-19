@@ -3812,7 +3812,7 @@ function statusClienteLabel(s){
 // Conversa com as tabelas de 13_producao_apontamentos.sql (ordens,
 // ordem_operacoes, apontamentos, motivos_parada). Enquanto o schema nao
 // estiver aplicado no banco, mostra um aviso amigavel (degradacao graciosa).
-var AP_KEY=null, AP_ORDEM=null, AP_OPS=[], AP_MODOS={}, AP_MOTIVOS=[], AP_EVENTOS={}, _apTick=null;
+var AP_KEY=null, AP_ORDEM=null, AP_OPS=[], AP_MODOS={}, AP_MOTIVOS=[], AP_EVENTOS={}, _apTick=null, AP_PASSO=0;
 var AP_OPERADORES={}, AP_USERS=[];
 function apEventos(id){return AP_EVENTOS[id]||[];}
 function apTs(x){return new Date(x.ts).getTime();}
@@ -3856,6 +3856,32 @@ function setupPorImagens(grupo){return grupoTemPagina(grupo)||grupoEhUnidade(gru
 function apUnidadeLabel(op){
   if(op&&op.unidade_est==='un') return grupoEhUnidade(op&&op.grupo)?'batidas':'páginas';
   return 'metros';
+}
+// Previa (cliente) da etapa por imagens ao mexer em carreiras/repeticoes, ANTES de
+// iniciar o setup. Mesma conta do servidor: etiquetas / (carreiras x repeticoes).
+function apPreviaCalc(op,carr,rep){
+  if(!op)return '';
+  carr=Math.max(1,parseInt(carr)||1); rep=Math.max(1,parseInt(rep)||1);
+  var img=carr*rep;
+  var etiq = (op.unidade_est==='un')
+    ? (Number(op.qtd_est)||0)*(Number(op.carreiras)||1)*(Number(op.repeticoes)||1)
+    : (AP_PASSO>0 ? (Number(op.qtd_est)||0)*(Number(op.carreiras)||1)*1000/AP_PASSO : 0);
+  if(!(etiq>0)) return '<span style="opacity:.7">= '+img+' img/golpe</span>';
+  var liq=etiq/img;
+  var ratio=(Number(op.qtd_est)>0)?(Number(op.qtd_rodar_est)/Number(op.qtd_est)):1;
+  var rodar=liq*ratio;
+  var lbl=grupoEhUnidade(op.grupo)?'batidas':'páginas';
+  var maq=(document.getElementById('ap-maq-'+op.id)||{}).value||op.maquina||'';
+  var sub=(MAQUINAS_SUB_DB||[]).filter(function(s){return s.grupo===op.grupo&&s.nome===maq;})[0];
+  var vel=sub?(sub.por_pagina?(Number(sub.velocidade_pagina)||0):(Number(sub.velocidade)||0)):0;
+  if(!(vel>0)){ var g=(MAQUINAS_GRUPOS_DB||[]).filter(function(x){return x.nome===op.grupo;})[0]; vel=g?(Number(g.velocidade)||0):0; }
+  var tempo=(vel>0)?(' · ~'+formatarTempo(rodar/vel)):'';
+  return '<b>≈ rodar '+fmtQtd(rodar)+' '+lbl+'</b>'+tempo+' <span style="opacity:.7">('+img+' img/golpe)</span>';
+}
+function apPreviaSetup(opId){
+  var op=AP_OPS.find(function(o){return o.id===opId;}); if(!op)return;
+  var el=document.getElementById('ap-prev-'+opId); if(!el)return;
+  el.innerHTML=apPreviaCalc(op,apNum('ap-carr-'+opId),apNum('ap-rep-'+opId));
 }
 
 function abrirApontamento(key){
@@ -4477,6 +4503,8 @@ async function apCarregar(r){
     var ro=await supabaseClient.from('ordens').select('*').eq('pedido',r.pedido).eq('item',r.item).maybeSingle();
     if(ro.error) throw ro.error;
     AP_ORDEM=ro.data;
+    AP_PASSO=0;
+    try{ if(AP_ORDEM&&AP_ORDEM.produto_codigo){ var pp=await supabaseClient.from('produtos').select('alt_etiqueta,gap_etiqueta').eq('codigo_pa',AP_ORDEM.produto_codigo).maybeSingle(); if(pp&&pp.data){ AP_PASSO=(Number(pp.data.alt_etiqueta)||0)+(Number(pp.data.gap_etiqueta)||0); } } }catch(e){ AP_PASSO=0; }
     if(!AP_ORDEM){ apAviso('Esta OS ainda não existe na camada de apontamento.\n\nApós aplicar o schema 13_producao_apontamentos.sql e subir os pedidos em aberto, a OS e suas operações (geradas pela ficha técnica) aparecem aqui.'); return; }
     var rop=await supabaseClient.from('ordem_operacoes').select('*').eq('ordem_id',AP_ORDEM.id).order('etapa_idx');
     if(rop.error) throw rop.error;
@@ -4600,9 +4628,17 @@ function apManualFormHtml(op){
   var ehGestor=PERFIL&&PERFIL.papel==='gestor';
   var operSel=ehGestor?('<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Operador<select class="ap-sel" id="ap-mo-'+op.id+'">'+AP_USERS.map(function(u){return '<option value="'+apEsc(u.id)+'">'+apEsc(u.nome)+'</option>';}).join('')+'</select></label>'):'';
   function fld(lbl,inner){return '<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">'+lbl+inner+'</label>';}
+  // VOREY/batida ainda nao iniciada: no manual tambem informa maquina + carreiras x
+  // repeticoes, para recalcular a etapa (igual ao Iniciar setup) antes de gravar o bloco.
+  var pagManual=(op.status==='aguardando'&&setupPorImagens(op.grupo))
+    ? fld('Máquina','<select class="ap-sel" id="ap-mmaq-'+op.id+'"><option value="">— máquina —</option>'+apSubs(op.grupo).map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>')
+      +fld('Carreiras','<input class="ap-input" type="number" min="1" id="ap-mcarr-'+op.id+'" style="width:76px" value="'+apEsc(op.carreiras||1)+'">')
+      +fld('Repetições','<input class="ap-input" type="number" min="1" id="ap-mrep-'+op.id+'" style="width:76px" value="'+apEsc(op.repeticoes||1)+'">')
+    : '';
   return '<div id="ap-manual-'+op.id+'" style="display:none;margin-top:8px;padding:10px;border:1px dashed #cfd4da;border-radius:8px;background:#fafbfc">'+
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
       fld('Bloco','<select class="ap-sel" id="ap-mb-'+op.id+'"><option value="producao">Produção</option><option value="setup">Setup</option></select>')+
+      pagManual+
       fld('Data','<input class="ap-input" type="date" id="ap-md-'+op.id+'" style="width:140px">')+
       fld('Início','<input class="ap-input" type="time" id="ap-mi-'+op.id+'" style="width:110px">')+
       fld('Fim','<input class="ap-input" type="time" id="ap-mf-'+op.id+'" style="width:110px">')+
@@ -4626,8 +4662,21 @@ async function apManualRegistrar(opId){
   if(isNaN(ini.getTime())||isNaN(fim.getTime())){alert('Data/horário inválidos.');return;}
   if(!(ini<fim)){alert('O fim deve ser depois do início.');return;}
   if(fim.getTime()>Date.now()+5*60000){alert('O fim não pode estar no futuro.');return;}
-  if(m==null||m<0){alert('Informe os metros.');return;}
+  if(m==null||m<0){alert('Informe o valor.');return;}
   var oper=null; var sel=document.getElementById('ap-mo-'+opId); if(sel)oper=sel.value||null;
+  // VOREY/batida ainda aguardando: recalcula a etapa (maquina + carreiras x repeticoes)
+  // ANTES de gravar o bloco, igual ao Iniciar setup. So quando o form mostra esses campos.
+  var opM=AP_OPS.find(function(o){return o.id===opId;});
+  if(opM&&opM.status==='aguardando'&&setupPorImagens(opM.grupo)&&document.getElementById('ap-mmaq-'+opId)){
+    var mmaq=(document.getElementById('ap-mmaq-'+opId)||{}).value||'';
+    var mcarr=parseInt(apNum('ap-mcarr-'+opId))||0, mrep=parseInt(apNum('ap-mrep-'+opId))||0;
+    if(!mmaq){alert('Selecione a máquina.');return;}
+    if(mcarr<=0||mrep<=0){alert('Informe carreiras e repetições.');return;}
+    try{
+      var rr=await supabaseClient.rpc('recalcular_op_imagens',{p_operacao:opId,p_maquina:mmaq,p_carreiras:mcarr,p_repeticoes:mrep});
+      if(rr&&rr.error)throw rr.error;
+    }catch(e){ var mm=(e.message||e)+''; if(/recalcular_op_imagens|PGRST202|function|does not exist/i.test(mm)) alert('Precisa aplicar a migration 29_ (função recalcular_op_imagens).'); else alert('Não foi possível recalcular a etapa.\n'+mm); return; }
+  }
   try{
     var res=await supabaseClient.rpc('apontamento_manual',{p_operacao:opId,p_bloco:bloco,p_ini:ini.toISOString(),p_fim:fim.toISOString(),p_metros:m,p_operador:oper,p_motivo:null});
     if(res.error)throw res.error;
@@ -4672,8 +4721,9 @@ function apRenderOp(r,op,estado){
     // repetições no setup (pré-preenchidas da ficha, editáveis). Recalcula na hora.
     var pagIn = setupPorImagens(op.grupo)
       ? '<span class="ap-hint" style="margin-left:4px">Carreiras × repetições:</span>'+
-        '<input class="ap-input" id="ap-carr-'+op.id+'" type="number" min="1" style="width:84px" title="Carreiras" value="'+apEsc(op.carreiras||1)+'" placeholder="carreiras">'+
-        '<input class="ap-input" id="ap-rep-'+op.id+'" type="number" min="1" style="width:84px" title="Repetições" value="'+apEsc(op.repeticoes||1)+'" placeholder="repetições">'
+        '<input class="ap-input" id="ap-carr-'+op.id+'" type="number" min="1" style="width:84px" title="Carreiras" value="'+apEsc(op.carreiras||1)+'" placeholder="carreiras" oninput="apPreviaSetup(\''+op.id+'\')">'+
+        '<input class="ap-input" id="ap-rep-'+op.id+'" type="number" min="1" style="width:84px" title="Repetições" value="'+apEsc(op.repeticoes||1)+'" placeholder="repetições" oninput="apPreviaSetup(\''+op.id+'\')">'+
+        '<span id="ap-prev-'+op.id+'" class="ap-hint" style="margin-left:4px">'+apPreviaCalc(op,op.carreiras,op.repeticoes)+'</span>'
       : '';
     acoes = sel+pagIn+'<button class="ap-btn" onclick="apIniciarSetup(\''+op.id+'\')"><i class="ti ti-player-play"></i> Iniciar setup</button>';
   } else if(op.status==='em_setup'){
