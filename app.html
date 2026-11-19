@@ -1523,7 +1523,7 @@ async function recarregarDoBanco(silencioso, light){
     // overrides -> mapa por pedido|item
     OVERRIDES={};
     base[0].data.forEach(function(o){
-      OVERRIDES[o.pedido+'|'+o.item+'|'+(o.entrega_key||'SEM-DATA')]={grupo:o.grupo,sub:o.sub,ordem:o.ordem,obs:o.obs,imagens:o.imagens,finalizado_em:o.finalizado_em};
+      OVERRIDES[o.pedido+'|'+o.item+'|'+(o.entrega_key||'SEM-DATA')]={grupo:o.grupo,sub:o.sub,ordem:o.ordem,obs:o.obs,imagens:o.imagens,finalizado_em:o.finalizado_em,prioridade:o.prioridade};
     });
     CATEGORIAS=base[1].data.map(function(c){return c.nome;});
     VENDEDORES_DEPARA={};
@@ -2106,6 +2106,7 @@ function processarTudo(){
       grupoOriginal:calc.grupo,
       sub:subFinal,
       ordem:(ov&&ov.ordem!==undefined&&ov.ordem!==null)?ov.ordem:null,
+      prioridade:!!(ov&&ov.prioridade),
       imagens:(ov&&ov.imagens)?ov.imagens:null,
       hasOverride:!!ov,
       obs:(ov&&ov.obs)?ov.obs:'',
@@ -2126,7 +2127,7 @@ function processarTudo(){
           clienteNome:cli.nomeReduzido||it.clienteNomeOrigem,
           clienteCnpj:cli.cnpj||null, vendedor:cli.vendedor||null,
           status:'EM_PRODUCAO', grupo:pe.grupo, grupoOriginal:pe.grupo, sub:pe.maquina||'',
-          ordem:null, imagens:null, hasOverride:false, obs:'', finalizadoManual:false,
+          ordem:null, prioridade:!!(ov&&ov.prioridade), imagens:null, hasOverride:false, obs:'', finalizadoManual:false,
           apEntry:pe, opAtual:{opId:pe.opId,carreiras:pe.carreiras,unidadeEst:pe.unidadeEst,status:pe.status},
           pedidoCliente:calc.pedidoCliente||it.pedidoClienteAberto||null
         }));
@@ -2928,6 +2929,8 @@ function imprimirFiltro(){
 }
 
 function ordCompare(a,b){
+  // itens com PRIORIDADE vao para o topo da fila (entre eles, a ordem do arraste vale)
+  var pr=(a.prioridade?0:1)-(b.prioridade?0:1); if(pr)return pr;
   var oa=(a.ordem===undefined||a.ordem===null)?null:a.ordem;
   var ob=(b.ordem===undefined||b.ordem===null)?null:b.ordem;
   if(oa!==null&&ob!==null)return oa-ob;
@@ -2946,6 +2949,8 @@ function painelOrdenarModo(){
   return el?el.value:'manual';
 }
 function ordComparePainel(a,b){
+  // prioridade sempre no topo, em qualquer modo de ordenacao
+  var pr=(a.prioridade?0:1)-(b.prioridade?0:1); if(pr)return pr;
   var modo=painelOrdenarModo();
   if(modo==='manual')return ordCompare(a,b);
   var r=0;
@@ -3044,14 +3049,13 @@ function linhaHtml(r,draggable){
   if(r.status==='EM_PRODUCAO'&&grupoApontamentoOn(r.grupo)&&(typeof perm!=='function'||perm('acao_apontar'))){
     maquinaCell+='<button class="btn-apontar" onclick="abrirApontamento(\''+r.key+'\')"><i class="ti ti-stopwatch"></i> Apontamento</button>';
   }
-  if(r.status==='EM_PRODUCAO'&&window._podeEditar&&r.opAtual&&r.opAtual.opId){
-    maquinaCell+='<button class="btn-carr" title="Configurações desta OS" onclick="abrirConfigOS(\''+r.pedido+'\',\''+r.item+'\')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg></button>';
-  }
-  if(r.status==='EM_PRODUCAO'&&r.produto){
-    maquinaCell+='<button class="btn-carr" title="Ver ficha técnica" onclick="verFichaItem('+jsAttr(r.produto)+','+jsAttr(r.pedido)+','+jsAttr(r.item)+')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></button>';
-  }
-  if((r.status==='EM_PRODUCAO'||r.status==='EM_CARTEIRA')&&window._podeEditar){
-    maquinaCell+='<button class="btn-pend'+(pend.length?' on':'')+'" title="Pendência / impedimento" onclick="abrirPendencia(\''+r.pedido+'\',\''+r.item+'\')">⚠ '+(pend.length?'Pendência':'Pend.')+'</button>';
+  // Botao unico "Ações": junta Ver ficha, Configurações da OS, Pendência e Prioridade
+  // (o Apontamento fica a parte). Mostra para EM_PRODUCAO/EM_CARTEIRA quando ha alguma
+  // acao disponivel (gestor/editor, ou ficha p/ qualquer papel). Sino = tem pendencia.
+  if((r.status==='EM_PRODUCAO'||r.status==='EM_CARTEIRA')&&(window._podeEditar||r.produto)){
+    maquinaCell+='<button class="btn-carr'+(pend.length?' pend-on':'')+'" title="Ações" onclick="abrirAcoes(\''+r.key+'\')" style="width:auto;gap:5px;padding:6px 10px">'+
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'+
+      '<span style="font-size:12px">Ações</span>'+(pend.length?' <span style="color:var(--warn)">⚠</span>':'')+'</button>';
   }
   var tempo=r.status==='EM_PRODUCAO'?formatarTempo(tempoHoras(r)):null;
   var tempoCell=tempo?'<span class="tempo-tag">'+tempo+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
@@ -3072,7 +3076,7 @@ function linhaHtml(r,draggable){
   }
   var handle=draggable?'<i class="ti ti-grip-vertical drag-handle"></i>':'';
   return '<tr'+(draggable?' draggable="true" data-key="'+r.key+'" ondragstart="onDragStart(event)" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)" ondragend="onDragEnd(event)"':'')+'>'+
-    '<td>'+handle+r.pedido+'-'+r.item+'</td>'+
+    '<td>'+handle+(r.prioridade?'<span title="Prioridade" style="color:var(--accent);font-weight:800;margin-right:3px">❗</span>':'')+r.pedido+'-'+r.item+'</td>'+
     '<td>'+(r.clienteNome||'')+'</td>'+
     '<td>'+(r.produto||'')+'<div class="desc">'+(r.produtoDesc||'').split(' - ').slice(1).join(' - ')+'</div></td>'+
     '<td>'+apEsc(MP_NOME_POR_PA[r.produto]||'')+'</td>'+
@@ -3316,6 +3320,57 @@ function onDrop(e){
     var selOrd=document.getElementById('painel-ordenar'); if(selOrd)selOrd.value='manual';
     processarTudo();
   })();
+}
+
+// ===================== BOTÃO "AÇÕES" (popup por item do painel) =====================
+// Junta num so lugar: Prioridade (gestor/editor), Ver ficha, Configurações da OS e
+// Pendencia. O Apontamento fica fora (botao proprio). Reusa as funcoes existentes.
+var ACOES_KEY=null;
+function abrirAcoes(key){
+  var r=ITENS.find(function(x){return x.key===key;}); if(!r)return;
+  ACOES_KEY=key;
+  var pode=!!window._podeEditar, btns=[];
+  if(pode){
+    btns.push('<button class="'+(r.prioridade?'ap-btn':'ap-btn-sec')+'" onclick="acaoPrioridade()">'+(r.prioridade?'❗ Remover prioridade':'❗ Marcar prioridade')+'</button>');
+  }
+  if(r.produto){
+    btns.push('<button class="ap-btn-sec" onclick="acaoVerFicha()">📄 Ver ficha técnica</button>');
+  }
+  if(pode && r.status==='EM_PRODUCAO' && r.opAtual && r.opAtual.opId){
+    btns.push('<button class="ap-btn-sec" onclick="acaoConfigOS()">⚙ Configurações desta OS</button>');
+  }
+  if(pode && (r.status==='EM_PRODUCAO'||r.status==='EM_CARTEIRA')){
+    var pend=(PEND[r.pedido+'|'+r.item]||[]);
+    btns.push('<button class="ap-btn-sec" onclick="acaoPendencia()">⚠ Pendência / impedimento'+(pend.length?(' ('+pend.length+')'):'')+'</button>');
+  }
+  var desc=(r.produtoDesc||'').split(' - ').slice(1).join(' - ');
+  var html='<div class="modal-overlay" id="modal-acoes" onclick="if(event.target===this)fecharAcoes()">'+
+    '<div class="modal-box" style="max-width:420px">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Ações · '+apEsc(r.pedido+'-'+r.item)+(r.prioridade?' ❗':'')+'</b><button class="ap-btn-sec" onclick="fecharAcoes()">Fechar</button></div>'+
+      '<div style="font-size:12px;color:var(--text3);margin-bottom:12px">'+apEsc(r.produto||'')+(desc?(' · '+apEsc(desc)):'')+'</div>'+
+      '<div style="display:flex;flex-direction:column;gap:8px">'+(btns.join('')||'<span class="ap-hint">Sem ações disponíveis.</span>')+'</div>'+
+    '</div></div>';
+  var old=document.getElementById('modal-acoes'); if(old)old.parentNode.removeChild(old);
+  document.body.insertAdjacentHTML('beforeend',html);
+}
+function fecharAcoes(){ var el=document.getElementById('modal-acoes'); if(el)el.parentNode.removeChild(el); }
+function acaoItem(){ return ITENS.find(function(x){return x.key===ACOES_KEY;}); }
+function acaoVerFicha(){ var r=acaoItem(); if(!r)return; fecharAcoes(); verFichaItem(r.produto,r.pedido,r.item); }
+function acaoConfigOS(){ var r=acaoItem(); if(!r)return; fecharAcoes(); abrirConfigOS(r.pedido,r.item); }
+function acaoPendencia(){ var r=acaoItem(); if(!r)return; fecharAcoes(); abrirPendencia(r.pedido,r.item); }
+async function acaoPrioridade(){ var r=acaoItem(); if(!r)return; var novo=!r.prioridade; fecharAcoes(); await togglePrioridade(r.pedido,r.item,r.entregaKey,novo); }
+// Marca/desmarca prioridade do item (overrides.prioridade). Gestor/editor.
+async function togglePrioridade(pedido,item,entregaKey,val){
+  var bk=pedido+'|'+item+'|'+(entregaKey||'SEM-DATA');
+  try{
+    var uid=(await supabaseClient.auth.getUser()).data.user.id;
+    OVERRIDES[bk]=Object.assign({},OVERRIDES[bk]||{},{prioridade:!!val});
+    var reg={pedido:parseInt(pedido),item:parseInt(item),entrega_key:entregaKey||'SEM-DATA',
+      prioridade:!!val,atualizado_por:uid,atualizado_em:new Date().toISOString(),ausente_desde:null};
+    var r=await supabaseClient.from('overrides').upsert(reg,{onConflict:'pedido,item,entrega_key'});
+    if(r.error)throw r.error;
+    processarTudo();
+  }catch(e){ alert('Não foi possível alterar a prioridade. A migration 27_ foi aplicada?\n'+(e.message||e)); }
 }
 
 // ===================== CATEGORIAS DE OBSERVAÇÃO =====================
