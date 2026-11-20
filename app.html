@@ -2516,7 +2516,7 @@ function renderKpiTabelas(){
   var pos={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; var a=(pos[k]=pos[k]||{pedido:o.pedido,item:o.item,cliente:o.cliente_nome||'',desc:o.descricao||'',ops:[],despS:0,rodadoAll:0,kbaseAll:0,rodarAll:0,prod:0,prodEst:0,ref:0}); a.ops.push(o); a.despS+=kNum(o.desp_setup_real); a.rodadoAll+=kNum(o.qtd_real); a.kbaseAll+=kBase(o); a.rodarAll+=kRodar(o); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); var r=kpiDataRef(o)||0; if(r>a.ref)a.ref=r; });
   var osList=Object.keys(pos).map(function(k){ var a=pos[k], f=kOsMetros(a.ops)||{}; a.qtd=kNum(f.qtd_real); a.rodar=kRodar(f); a.base=kNum(f.qtd_est); a.dReal=a.qtd-a.base; a.dPrev=a.qtd-a.rodar; return a; }).sort(function(a,b){return b.ref-a.ref;}).slice(0,200);
   var tDet=kOsTabela(osList);
-  // ---- por materia-prima (m2; substrato consumido na 1a etapa que rodou da OS) ----
+  // ---- por materia-prima (m2; substrato consumido na 1a etapa que rodou da OS = producao + setup) ----
   // Independe de maquina/operador/grupo (substrato e consumido uma vez por OS);
   // respeita periodo + cliente + OS. Converte metros->m2 pela largura do produto.
   var matRowsOps=KPI_OPS.filter(function(o){
@@ -2534,7 +2534,10 @@ function renderKpiTabelas(){
     var nome=info.nome?(info.nome+(info.forn?(' · '+info.forn):'')):'(sem matéria-prima)';
     var a=(matAgg[nome]=matAgg[nome]||{nome:nome,nOs:0,m2Est:0,m2Real:0,custo:0,icms:0,ipi:0});
     // custo/impostos por OS (cada OS usa o SEU snapshot de preço) -> soma
-    var m2Est=kRodar(ref)*larg/1000, m2Real=kNum(ref.qtd_real)*larg/1000, custo=m2Real*kNum(info.valor);
+    // substrato consumido = producao + SETUP (o acerto tambem gasta MP):
+    // rodado real = qtd_real + desp_setup_real; estimado = previsto a rodar + desp. setup estimado
+    var mEst=kRodar(ref)+kNum(ref.desp_setup_est), mReal=kNum(ref.qtd_real)+kNum(ref.desp_setup_real);
+    var m2Est=mEst*larg/1000, m2Real=mReal*larg/1000, custo=m2Real*kNum(info.valor);
     a.nOs++; a.m2Est+=m2Est; a.m2Real+=m2Real; a.custo+=custo; a.icms+=custo*kNum(info.icms)/100; a.ipi+=custo*kNum(info.ipi)/100;
   });
   var matArr=Object.keys(matAgg).map(function(k){return matAgg[k];}).sort(function(a,b){return b.m2Real-a.m2Real;});
@@ -2555,7 +2558,7 @@ function renderKpiTabelas(){
   document.getElementById('kpi-conteudo').innerHTML=
     '<h3>Por máquina</h3><div class="kpi-scroll">'+tMaq+'</div>'+
     '<h3>Por operador</h3><div class="kpi-scroll">'+tOp+'</div>'+
-    '<h3>Por matéria-prima <span style="font-weight:400;color:var(--text3);font-size:12px">(m² · custo/ICMS/IPI sobre o rodado · por OS, independe de máquina)</span></h3><div class="kpi-scroll">'+tMat+'</div>'+
+    '<h3>Por matéria-prima <span style="font-weight:400;color:var(--text3);font-size:12px">(m² · custo/ICMS/IPI sobre o rodado = produção + setup · por OS, independe de máquina)</span></h3><div class="kpi-scroll">'+tMat+'</div>'+
     '<h3>Paradas por motivo</h3><div class="kpi-scroll">'+tPar+'</div>'+
     '<h3>Estimado × real por OS <span style="font-weight:400;color:var(--text3);font-size:12px">(clique na linha p/ detalhe · máx. 200)</span></h3><div class="kpi-scroll">'+tDet+'</div>';
 }
