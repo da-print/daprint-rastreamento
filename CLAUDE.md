@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-11-17.
+Última atualização: 2026-11-20.
 
 ## 1. Visão geral
 
@@ -312,7 +312,12 @@ apontamento (ver `aplicar_apontamento`).
 **`22_custo_produto.sql`** (custo do produto vendido: `maquinas_sub.custo_hora`; colunas de custo em `produtos`; tabelas `acabamentos`, `produto_acabamentos`, `ribbons`, `custo_parametros`; idempotente — ver §13) →
 **`23_operador_apontamento.sql`** (operador lê o roteiro inteiro das OS que tocam a máquina dele; idempotente — ver §14) →
 **`24_operador_apontamento_perf.sql`** (RLS do operador por conjunto, evita timeout; idempotente — ver §14) →
-**`25_operador_pedidos_apontamento.sql`** (`item_na_minha_maquina` passa a considerar a etapa atual do apontamento; idempotente — ver §14).
+**`25_operador_pedidos_apontamento.sql`** (`item_na_minha_maquina` passa a considerar a etapa atual do apontamento; idempotente — ver §14) →
+**`26_vorei_pagina.sql`** (`maquinas_sub.por_pagina`/`velocidade_pagina`, `ordem_operacoes.repeticoes`, RPC `iniciar_setup_pagina`; idempotente — ver §15) →
+**`27_prioridade.sql`** (coluna `overrides.prioridade`; idempotente — ver §15) →
+**`28_batida_setup.sql`** (generaliza `iniciar_setup_pagina` p/ o grupo em `modo='unidade'`; idempotente — ver §15) →
+**`29_recalcular_imagens.sql`** (`_recompute_imagens` interna + `recalcular_op_imagens` chamável; lançamento manual recalcula; idempotente — ver §15) →
+**`30_setup_trechos.sql`** (evento `setup_lancamento` + `parada_fim`/`status_operacao_log` cientes da fase setup×produção; idempotente — ver §15).
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -596,3 +601,87 @@ dele** (regra do usuário: CORTE vê CORTE, Digital vê Digital, etc.).
 `ordens` (ex.: 11596-1, 11597-1) **não aparecem** no painel, porque ele é montado a partir de
 `pedidos_abertos`. Para cobrir esses, seria preciso montar a linha do painel também a partir de
 `ordens` (não feito).
+
+## 15. Prioridade, Ações, página/batida no setup e setup por trechos (2026-11-18 a 20)
+
+**Status:** branch `feat/acoes-prioridade` (acumula tudo abaixo). Migrations `26_`–`30_`.
+Validado localmente pelo usuário item a item; **aplicar as migrations e publicar o `app.html`
+pelo fluxo manual** (deploy é do usuário). Tudo aditivo/retrocompatível — **não** altera a
+produção/apontamento legados nem OS antigas.
+
+### Rollout híbrido — encaminhar p/ a FRENTE (não voltar)
+Quando uma etapa ON (ex. CORTE) finaliza e a PRÓXIMA está num grupo OFF (programação manual, ex.
+REVISORA), o item **avança** p/ a etapa manual seguinte em vez de "voltar" p/ a etapa ON anterior
+(ex. DIGITAL). A cadeia segue a ordem do roteiro; a etapa atual é sempre a 1ª não-finalizada
+(mesmo OFF). Itens em grupo OFF ganharam **"Reabrir etapa"** (gestor/editor) p/ desfazer a
+finalização manual de uma etapa (distinto do `reabrirApontamento`/`reabrirItem`).
+
+### Filtro de Situação (painel)
+Seletor na barra de filtros do painel: **aguardando / em setup / em produção / parado / falta de
+material** (pendência de material aberta). Só visual; recorta os itens exibidos pela situação do
+apontamento.
+
+### Prioridade na fila — `27_prioridade.sql`
+Flag `overrides.prioridade` (bool, default false). Gestor/editor marca o item (pelo popup **Ações**)
+→ ele vai p/ o **topo** da fila da máquina dele, com ❗. Entre os priorizados, a ordem do arraste
+vale (`ordCompare`/`ordComparePainel` colocam prioridade primeiro, depois a ordem manual). Decisão
+do usuário: "indico prioridade e lá eu arrasto". Escrita de `overrides` já é `posso_editar()`.
+
+### Popup "Ações" — `abrirAcoes`
+Consolidou os botões por item do painel (**Ver ficha, Configurações da OS, Pendência, Prioridade**)
+num **único** botão "Ações" que abre um popup com essas opções. O botão **Apontamento** fica
+separado (ação principal). Reduz a poluição da linha do painel.
+
+### M/L inclui o setup
+A coluna **M/L** do painel passou a mostrar o **total estimado da etapa = setup (em metros) +
+produção com desperdício** (`desp_setup_est + qtd_rodar_est`), não só a produção.
+
+### VOREY por página — `26_vorei_pagina.sql`
+A sub-máquina **VOREY** (grupo CORTE) calcula **por página**, como a batida: `páginas =
+etiquetas ÷ (carreiras × repetições)`; velocidade em **páginas/h** (`maquinas_sub.velocidade_pagina`,
+flag `maquinas_sub.por_pagina`). **BROTECH** segue em metro. O operador informa carreiras × repetições
+**ao iniciar o setup** (RPC `iniciar_setup_pagina`, SECURITY DEFINER: valida permissão + status
+`aguardando`, insere o `setup_inicio` e recalcula a etapa). Coluna `ordem_operacoes.repeticoes`.
+Helpers no app: `subEhPagina`, `grupoEhUnidade`, `setupPorImagens`, `grupoTemPagina`, `apUnidadeLabel`.
+**Idempotente:** recalcula sempre das **ETIQUETAS da OS** (invariante = `ordens.qtd × conversão`) e
+das **razões** da op (`qtd_rodar/qtd_est`, `desp/qtd`), então reabrir/trocar os valores recalcula
+proporcional, **não compõe** (bug de composição corrigido ao reescrever a RPC a partir do invariante).
+
+### Batida — carreiras × repetições no setup — `28_batida_setup.sql`
+Generaliza `iniciar_setup_pagina` p/ o grupo em `modo='unidade'` (batida): mesma matemática, com
+velocidade da **sub-máquina** (batidas/h) e fallback na velocidade do grupo. O operador informa
+carreiras × repetições **no setup** (antes só na ficha). Igual à VOREY (idempotente pelo invariante).
+
+### Lançamento manual recalcula + rótulos + prévia — `29_recalcular_imagens.sql`
+- **`29_`** (endurecida em 2 revisões de segurança): separa o recálculo numa função **interna**
+  `_recompute_imagens` (**sem grant** a authenticated/anon/public; revalida permissão por defesa em
+  profundidade) e expõe a chamável `recalcular_op_imagens` (`FOR UPDATE`, valida permissão +
+  `status='aguardando'` **antes** de qualquer efeito, depois chama a interna). Serve p/ o
+  **lançamento manual** de VOREY/batida (`apManualRegistrar`) também recalcular a etapa (máquina +
+  carreiras × repetições) antes de gravar o bloco, igual ao Iniciar setup. A `iniciar_setup_pagina`
+  foi realinhada ao mesmo padrão (valida antes, insere `setup_inicio`, recalcula).
+- **Rótulos de unidade** (`apUnidadeLabel(op)`): o modal mostra **"metros" / "páginas" / "batidas"**
+  conforme a etapa, não "metros" fixo — vale p/ lançar, finalizar e lançamento manual.
+- **Prévia em tempo real** (`apPreviaCalc`/`apPreviaSetup`): ao digitar carreiras/repetições no setup
+  de VOREY/batida, mostra ao vivo a estimativa resultante (páginas/batidas + tempo).
+
+### Setup com trechos + paradas — `30_setup_trechos.sql` (2026-11-20)
+O **setup** ganhou o **mesmo módulo da produção**: **lançar acerto por trecho**, **parada com
+motivo** durante o setup e **finalizar** somando os trechos + o valor final (opcional). Para setups
+longos. `30_` (idempotente):
+- Novo evento **`setup_lancamento`** (enum `tipo_apontamento`): **não muda status** (cai no `else`
+  dos triggers, mantém `em_setup`).
+- **`parada_fim` ciente da fase**: se ainda **não** houve `prod_inicio` na op, volta p/ `em_setup`;
+  se já houve, volta p/ `em_producao` (como antes). Aplicado em `aplicar_apontamento` e em
+  `status_operacao_log` (que também **ignora** `setup_lancamento`/`lancamento`/`observacao` ao deduzir).
+- **A view de KPI NÃO muda**: o desperdício de setup segue lido do **`setup_fim.qtd`**, onde o app
+  grava o **TOTAL** (Σ trechos + final) em `apFinalizarSetup`.
+- App: estado `em_setup` com Lançar (`apSetupLancar` → `setup_lancamento`) / Parada (`apSetupParada`)
+  / Finalizar setup (`apFinalizarSetup`, trava zerado com confirmação, aproveita o campo digitado);
+  estado `parado` **ciente da fase** (mostra *Acerto* × *Produzido*; botão "Retomar setup/produção",
+  via `apTemProdInicio`). **Histórico** (`apHistorico`): `setup` virou **bloco** com `lancs` e cada
+  trecho (`slanc`) aninhado sob ele, como os lançamentos na produção (modal `apHistoricoHtml` e popup
+  de KPI `kpiHistHtml`). Helper `apSomaSetupLanc`.
+
+**PENDENTE desta leva:** aplicar `26_`–`30_` no banco e publicar o `app.html` da branch
+`feat/acoes-prioridade`; retomar os **custos** (§13).
