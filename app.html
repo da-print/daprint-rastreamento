@@ -2469,12 +2469,13 @@ function renderKpiTabelas(){
   var opsByOs={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; (opsByOs[k]=opsByOs[k]||[]).push(o); });
   var sQtd=0,sRodar=0,sBase=0,nOs=0; Object.keys(opsByOs).forEach(function(k){ var o=kOsMetros(opsByOs[k]); if(!o)return; sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); sBase+=kNum(o.qtd_est); nOs++; });
   var rodando=sSetup+sProd, desvio=sProd-sProdEst, pctPar=(rodando+sPar)>0?(sPar/(rodando+sPar)*100):0;
-  var dReal=sRodadoAll-sKBase, dPrev=sRodadoAll-sRodarAll; // refugo de producao por etapa (base ja inclui o acerto da proxima); setup fica em Desp. setup
+  var dReal=sRodadoAll-sKBase, dPrev=sRodadoAll-sRodarAll; // refugo de producao por etapa (por maquina)
+  var dRealFis=sQtd-sBase; // DESPERDICIO REAL no nivel-OS = material fisico = rodado da 1a etapa - liquido (NAO soma etapas: mesmo substrato nos 2 passes)
   document.getElementById('kpi-cards').innerHTML=[
     kCard('Tempo rodando',kHM(rodando),'setup '+kHM(sSetup)+' + prod '+kHM(sProd)),
     kCard('Paradas',kHM(sPar),kFmt(pctPar)+'% do tempo'),
     kCard('Produzido (1ª etapa)',kFmt(sQtd)+' m','a rodar '+kFmt(sRodar)+' · líq. '+kFmt(sBase)+' · '+nOs+' OS'),
-    kCard('Desperdício real',(dReal>=0?'+':'')+kFmt(dReal)+' m','operacional (soma por etapa) · '+(sRodadoAll>0?kFmt(dReal/sRodadoAll*100)+'% do rodado':'—')),
+    kCard('Desperdício real',(dRealFis>=0?'+':'')+kFmt(dRealFis)+' m','material · 1ª etapa − líquido · '+(sQtd>0?kFmt(dRealFis/sQtd*100)+'% do rodado':'—')),
     kCard('Desp. vs previsto',(dPrev>=0?'+':'')+kFmt(dPrev)+' m','vs a rodar · '+kPctD(dPrev,sRodarAll)),
     kCard('Desvio produção',(desvio>=0?'+':'')+kFmt(desvio)+' min','real × estim. · '+kPct(sProd,sProdEst)),
     kCard('Desp. setup',kFmt(sDespS)+' m','estim. '+kFmt(sDespSEst)+' m · '+kPct(sDespS,sDespSEst))
@@ -2512,7 +2513,7 @@ function renderKpiTabelas(){
   var tPar=kTbl([{t:'Motivo',l:true},{t:'Ocorrências'},{t:'Tempo'}],parRows);
   // ---- estimado x real por OS (agregado por OS; clique abre o detalhe) ----
   var pos={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; var a=(pos[k]=pos[k]||{pedido:o.pedido,item:o.item,cliente:o.cliente_nome||'',desc:o.descricao||'',ops:[],despS:0,rodadoAll:0,kbaseAll:0,rodarAll:0,prod:0,prodEst:0,ref:0}); a.ops.push(o); a.despS+=kNum(o.desp_setup_real); a.rodadoAll+=kNum(o.qtd_real); a.kbaseAll+=kBase(o); a.rodarAll+=kRodar(o); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); var r=kpiDataRef(o)||0; if(r>a.ref)a.ref=r; });
-  var osList=Object.keys(pos).map(function(k){ var a=pos[k], f=kOsMetros(a.ops)||{}; a.qtd=kNum(f.qtd_real); a.rodar=kRodar(f); a.base=kNum(f.qtd_est); a.dReal=a.rodadoAll-a.kbaseAll; a.dPrev=a.rodadoAll-a.rodarAll; return a; }).sort(function(a,b){return b.ref-a.ref;}).slice(0,200);
+  var osList=Object.keys(pos).map(function(k){ var a=pos[k], f=kOsMetros(a.ops)||{}; a.qtd=kNum(f.qtd_real); a.rodar=kRodar(f); a.base=kNum(f.qtd_est); a.dReal=a.qtd-a.base; a.dPrev=a.rodadoAll-a.rodarAll; return a; }).sort(function(a,b){return b.ref-a.ref;}).slice(0,200);
   var tDet=kOsTabela(osList);
   // ---- por materia-prima (m2; substrato consumido na 1a etapa que rodou da OS) ----
   // Independe de maquina/operador/grupo (substrato e consumido uma vez por OS);
@@ -2564,7 +2565,7 @@ function kOsTabela(list){
     '<tr><th class="l" rowspan="2">OS</th><th class="l" rowspan="2">Cliente</th><th class="l" rowspan="2">Produto</th>'+
     '<th class="grp sep" colspan="3">Metros</th><th class="sep" rowspan="2">Tempo prod. real/est. (min)</th></tr>'+
     '<tr><th class="sep">Produzido real/est.</th><th>Desp. real</th><th>Desp. vs prev</th></tr></thead>';
-  var body=list.map(function(a){ var dReal=kNum(a.dReal), dPrev=kNum(a.dPrev), pctR=a.rodadoAll>0?(dReal/a.rodadoAll*100):null;
+  var body=list.map(function(a){ var dReal=kNum(a.dReal), dPrev=kNum(a.dPrev), pctR=a.qtd>0?(dReal/a.qtd*100):null;
     return '<tr class="kpi-os-row" onclick="kpiAbrirOS('+a.pedido+','+a.item+')">'+
       '<td class="l">'+apEsc(a.pedido+'-'+a.item)+'</td>'+
       '<td class="l">'+apEsc(a.cliente||'—')+'</td>'+
@@ -2607,9 +2608,9 @@ async function kpiAbrirOS(pedido,item){
     '<tr><th class="sep">Setup real/est.</th><th>Produção real/est.</th>'+
     '<th class="sep">Produzido real/est.</th><th>Desp. real</th><th>Desp. vs prev</th><th>Desp. setup</th></tr></thead>';
   // Produzido do total = 1a etapa (metros nao somam); desperdicio = SOMA por etapa; tempos somam
-  var f0=kOsMetros(ops)||{}, tQtd=kNum(f0.qtd_real), tRodar=kRodar(f0);
-  var dRealT=tDReal, dPrevT=tDPrev, pctRT=tRodAll>0?(dRealT/tRodAll*100):null;
-  var foot='<tr style="font-weight:700"><td class="l" colspan="2">Total <span style="font-weight:400">(produzido = 1ª etapa · desp. = soma das etapas)</span></td>'+
+  var f0=kOsMetros(ops)||{}, tQtd=kNum(f0.qtd_real), tRodar=kRodar(f0), tLiq=kNum(f0.qtd_est);
+  var dRealT=tQtd-tLiq, dPrevT=tDPrev, pctRT=tQtd>0?(dRealT/tQtd*100):null; // Total Desp. real = material (1a etapa - liquido); NAO soma etapas
+  var foot='<tr style="font-weight:700"><td class="l" colspan="2">Total <span style="font-weight:400">(produzido e desp. real = 1ª etapa − líquido · desp. vs prev = soma das etapas)</span></td>'+
     '<td class="sep">'+kFmt(tSetup)+' / '+kFmt(tSetupEst)+'</td><td>'+kFmt(tProd)+' / '+kFmt(tProdEst)+'</td>'+
     '<td class="sep">'+kFmt(tQtd)+' / '+kFmt(tRodar)+'</td>'+
     '<td>'+(dRealT>=0?'+':'')+kFmt(dRealT)+(pctRT!=null?(' ('+(pctRT>=0?'+':'')+kFmt(pctRT)+'%)'):'')+'</td>'+
@@ -2618,7 +2619,7 @@ async function kpiAbrirOS(pedido,item){
   document.getElementById('kpi-os-conteudo').innerHTML=
     '<div class="ap-hint" style="margin-bottom:8px">Cliente: <b>'+apEsc(cli)+'</b>'+(desc?' · '+apEsc(desc):'')+'</div>'+
     '<div class="kpi-scroll"><table>'+head+'<tbody>'+linhas+foot+'</tbody></table></div>'+
-    '<div class="ap-hint" style="margin-top:8px">real/est. = realizado / estimado. <b>Desp. real</b> = refugo de <b>produção</b> da etapa = rodado − (o que a próxima precisa rodar + o acerto dela); a <b>última etapa</b> = rodado − líquido do produto. O setup de cada máquina fica <b>só</b> na coluna Desp. setup. O <b>Total</b> soma as etapas. <b>Desp. vs prev</b> = rodado × o que deveria rodar (cascata). Vel. em '+(ops[0].unidade_est==='un'?'un':'m')+'/h.</div>'+
+    '<div class="ap-hint" style="margin-top:8px">real/est. = realizado / estimado. <b>Desp. real</b> (por etapa) = refugo <b>operacional</b> da etapa = rodado − (o que a próxima precisa rodar + o acerto dela); a <b>última etapa</b> = rodado − líquido do produto. O setup de cada máquina fica <b>só</b> na coluna Desp. setup. Já o <b>Total</b> (nível-OS) = <b>material</b> = rodado da 1ª etapa − líquido do produto — <b>não</b> soma as etapas (é o mesmo substrato passando nas duas). <b>Desp. vs prev</b> = rodado × o que deveria rodar (cascata, soma por etapa). Vel. em '+(ops[0].unidade_est==='un'?'un':'m')+'/h.</div>'+
     '<h4 style="margin:14px 0 4px">Ocorrências por etapa</h4>'+
     '<div id="kpi-os-ocorr" class="ap-hint">Carregando apontamentos…</div>';
   document.getElementById('modal-kpi-os').style.display='flex';
