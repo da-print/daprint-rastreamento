@@ -5365,8 +5365,10 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   for(var i=0;i<ests.length;i++){ var md=(ests[i].g.modo||'fixo'); if(md==='por_cor'&&!impr)impr=ests[i]; if(ests[i].est.unit==='m'&&!prm)prm=ests[i]; }
   var refCarr=Math.max(1,Number(prod.carreiras)||Number((impr||prm||{e:{}}).e.carreiras)||1);
   var refRep=Math.max(1,Number(prod.repeticoes)||Number((impr||prm||{e:{}}).e.repeticoes)||1);
-  var metrosRodar=prm?(Number(prm.qtdRodar)||0):0;
-  var m2=metrosRodar*(larS/1000);
+  // metros rodados da 1a etapa em metros = producao c/ cascata (qtdRodar) + o SETUP da
+  // propria etapa (qtdRodar ja traz o setup das SEGUINTES; falta o acerto dela mesma).
+  var metrosRodar=prm?((Number(prm.qtdRodar)||0)+(Number(prm.est.desp)||0)):0;
+  var m2=metrosRodar*(larS/1000);                             // area do substrato rodado (larg. do substrato)
   // ---- FIXOS ----
   var largCm=Math.floor((larE*refCarr+(Number(prod.espaco_carreiras)||0)*(refCarr-1)+(Number(prod.esqueleto_lateral)||0))/10)+4;
   var altCm =Math.round(((alt+gap)*refRep)/10)+4;
