@@ -5419,17 +5419,16 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   // ---- VARIAVEIS ----
   var mp=(prod.materia_prima_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.materia_prima_id);})[0]:null;
   var vSub=0; if(mp){ vSub=m2*(Number(mp.valor_m2)||0); if(vSub>0)linhas.push({g:'mat',label:'Substrato · '+mp.nome,tipo:'V',unid:'m²',qtd:m2,custo:Number(mp.valor_m2)||0,total:vSub}); } // substrato = BRUTO
-  var vHora=0, setupMAcab=acabs.reduce(function(s,a){return s+(Number(a.setup_m)||0);},0);
+  var vHora=0;
   ests.forEach(function(it){
     var sub=custoSubDaEtapa(it.e), gObj=(MAQUINAS_GRUPOS_DB||[]).filter(function(g){return g.nome===it.e.grupo;})[0];
     var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel);
-    var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0); if(vel<=0)return;
     var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
-    var setupM=(Number(it.est.desp)||0)+((it===impr||(!impr&&it===prm))?setupMAcab:0);
-    var hAc=setupM/vel, hPr=(Number(it.qtdRodar)||0)/vel, cAc=hAc*rh, cPr=hPr*rh;
-    vHora+=cAc+cPr;
-    linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+')',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc});
-    linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+')',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr});
+    var hAc=(Number(it.est.setup)||0)/60, cAc=hAc*rh;   // ACERTO = tempo de setup (min -> h) x R$/h
+    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+')',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
+    var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0);
+    if(vel>0){ var hPr=(Number(it.qtdRodar)||0)/vel, cPr=hPr*rh;   // EXECUCAO = metros rodar / velocidade
+      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+')',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
   });
   var digEt=null; for(var di=0;di<ests.length;di++){ if(/digital/i.test(ests[di].e.grupo||'')){ digEt=ests[di]; break; } }
   var digSubPref=null; if(digEt){ var dsub=custoSubDaEtapa(digEt.e); if(dsub)digSubPref=dsub.id; }
@@ -5444,7 +5443,7 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
     vAcab+=c;
   });
   var vRibbon=0, ribbon=(prod.ribbon_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.ribbon_id);})[0]:null;
-  if(ribbon&&Number(ribbon.comprimento_m)>0){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1); var metrosRb=(tot/cr)*passo/1000; vRibbon=metrosRb*((Number(ribbon.valor_rolo)||0)/Number(ribbon.comprimento_m)); if(vRibbon>0)linhas.push({g:'mat',label:'Ribbon · '+ribbon.nome,tipo:'V',unid:'m',qtd:metrosRb,custo:(metrosRb>0?vRibbon/metrosRb:0),total:vRibbon}); }
+  if(ribbon&&Number(ribbon.comprimento_m)>0){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1); var metrosRb=(tot/cr)*passo/1000; var rolos=Math.ceil(metrosRb/Number(ribbon.comprimento_m)); vRibbon=rolos*(Number(ribbon.valor_rolo)||0); if(vRibbon>0)linhas.push({g:'mat',label:'Ribbon · '+ribbon.nome+' ('+apFmt(metrosRb)+' m → '+rolos+' rolo(s))',tipo:'V',unid:'rolo',qtd:rolos,custo:Number(ribbon.valor_rolo)||0,total:vRibbon}); }
   var variavel=vSub+vHora+vTinta+vAcab+vRibbon, totalPedido=variavel+fixo;
   var liqMetros=prm?(Number(prm.est.qtd)||0):0, m2Liq=liqMetros*(larS/1000);
   var detalhes={liqMetros:liqMetros,metrosRodar:metrosRodar,m2Liq:m2Liq,m2:m2,perdaM:Math.max(0,metrosRodar-liqMetros),perdaPct:metrosRodar>0?((metrosRodar-liqMetros)/metrosRodar*100):0};
