@@ -26,7 +26,7 @@
 --    valor_m2/largura_mm/icms_pct/ipi_pct ja existem (20_/21_) e sao reusados.
 -- =====================================================================
 alter table public.materias_primas
-  add column if not exists tipo          text    not null default 'substrato', -- substrato|laminacao|verniz|ribbon|stamping
+  add column if not exists tipo          text    not null default 'substrato', -- substrato|laminacao|verniz|tinta|ribbon|stamping
   add column if not exists gramatura     numeric not null default 0,  -- verniz: fracao do quilo por m2 (ex. 0,003)
   add column if not exists preco_kg      numeric not null default 0,  -- verniz: R$/kg
   add column if not exists comprimento_m numeric not null default 0,  -- ribbon: metros por rolo
@@ -34,7 +34,7 @@ alter table public.materias_primas
   add column if not exists setup_m       numeric not null default 0,  -- acabamento: metros de acerto somados ao setup
   add column if not exists gera_cliche   boolean not null default false, -- verniz localizado / cold stamping -> +1 cliche
   add column if not exists gera_zinco    boolean not null default false; -- hot stamping -> ferramental zinco
-comment on column public.materias_primas.tipo is 'substrato|laminacao|verniz|ribbon|stamping — define quais campos de custo valem.';
+comment on column public.materias_primas.tipo is 'substrato|laminacao|verniz|tinta|ribbon|stamping — define quais campos de custo valem. tinta: preco_kg (flexo, por quilo) e/ou valor_m2 (digital, por m2).';
 
 -- =====================================================================
 -- B) PRODUTOS: ingredientes de custo na ficha (uma ficha so). (repeticoes p/ cliche

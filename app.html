@@ -930,13 +930,14 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
         <option value="substrato">Substrato</option>
         <option value="laminacao">Laminação (filme)</option>
         <option value="verniz">Verniz</option>
+        <option value="tinta">Tinta</option>
         <option value="ribbon">Ribbon</option>
         <option value="stamping">Stamping (fita)</option>
       </select></label>
       <label data-tipos="substrato ribbon">Largura (mm)<input id="mp-larg" type="number" step="0.01" placeholder="ex.: 320"></label>
-      <label data-tipos="substrato laminacao stamping">Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="valor bruto"></label>
-      <label data-tipos="verniz">Gramatura (kg/m²)<input id="mp-gram" type="number" step="0.0001" placeholder="ex.: 0,003"></label>
-      <label data-tipos="verniz">Preço do quilo (R$/kg)<input id="mp-precokg" type="number" step="0.01" placeholder="0"></label>
+      <label data-tipos="substrato laminacao stamping tinta">Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="digital: R$/m²"></label>
+      <label data-tipos="verniz tinta">Gramatura (kg/m²)<input id="mp-gram" type="number" step="0.0001" placeholder="ex.: 0,003"></label>
+      <label data-tipos="verniz tinta">Preço do quilo (R$/kg)<input id="mp-precokg" type="number" step="0.01" placeholder="flexo: R$/kg"></label>
       <label data-tipos="ribbon">Comprimento do rolo (m)<input id="mp-compr" type="number" step="0.01" placeholder="ex.: 450"></label>
       <label data-tipos="ribbon">Valor do rolo (R$)<input id="mp-rolo" type="number" step="0.01" placeholder="0"></label>
       <label data-tipos="laminacao verniz stamping">Acerto/setup (m)<input id="mp-setup" type="number" step="0.01" placeholder="metros de acerto"></label>
@@ -4457,7 +4458,7 @@ async function renderMaterias(){
       '</tr></thead><tbody>'+body+'</tbody></table></div>';
   }catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar as matérias-primas.\n\nProvavelmente o 20_materias_primas.sql ainda não foi aplicado no banco.\n\nDetalhe: '+apEsc(e.message||e)+'</div>'; }
 }
-var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',ribbon:'Ribbon',stamping:'Stamping'};
+var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',tinta:'Tinta',ribbon:'Ribbon',stamping:'Stamping'};
 function mpSet(id,v){ var e=document.getElementById(id); if(e)e.value=(v!=null?v:''); }
 function mpAplicarTipo(tipo){
   tipo=tipo||'substrato';
