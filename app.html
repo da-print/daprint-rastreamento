@@ -5371,11 +5371,11 @@ function custoEsts(prod,etapas,conv,qtd,um){
   return ests;
 }
 function custoTintaFlexo(prod,m2){
-  var P=CUSTO_PARAMS||{};
-  var ft=(MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&m.sub_id==null&&m.ativo!==false;})[0];
-  var gram=ft?(Number(ft.gramatura)||0):(Number(P.tinta_gramatura)||0);
-  var pkg=ft?(Number(ft.preco_kg)||0):(Number(P.tinta_preco_kg)||0);
-  return m2*(gram/1000)*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0); // gram em g/m2 -> kg
+  // SO a MP de tinta flexo (tipo tinta, sem sub). Sem MP -> 0 (nao usa mais valor global antigo).
+  var ft=(MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&!m.sub_id&&m.ativo!==false;})[0];
+  if(!ft)return 0;
+  var gram=Number(ft.gramatura)||0, pkg=Number(ft.preco_kg)||0; // gram em g/m2
+  return m2*(gram/1000)*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0);
 }
 function custoTintaDigital(prod,m2,subIdPref){
   var subId=subIdPref;
