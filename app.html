@@ -4977,7 +4977,7 @@ async function apExcluirObs(id,opId){
 }
 
 // ===================== FICHA TECNICA (produtos) + MATERIALIZACAO =====================
-var FICHA_PA=null, FICHA_ROTEIRO=[], FICHA_CONV=[], FICHA_GRUPOS=[];
+var FICHA_PA=null, FICHA_ROTEIRO=[], FICHA_CONV=[], FICHA_GRUPOS=[], FICHA_ACAB=[];
 function fval(id){var e=document.getElementById(id);return e?e.value:'';}
 function fnum(id){var e=document.getElementById(id);return e&&e.value!==''?parseFloat(e.value):0;}
 function grupoFicha(nome){return FICHA_GRUPOS.filter(function(g){return g.nome===nome;})[0]||{};}
@@ -4998,6 +4998,7 @@ async function abrirFicha(codigoPa){
     FICHA_CONV=(await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',FICHA_PA)).data||[];
     FICHA_ROTEIRO=(await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',FICHA_PA).order('ordem')).data||[];
     if(!FICHA_CONV.length)FICHA_CONV=[{um:'MI',fator:1000}];
+    FICHA_ACAB=await carregarFichaAcab(FICHA_PA);
     renderFicha(prod||{});
   }catch(e){ document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Erro ao carregar a ficha. O schema 13_ foi aplicado?\n'+apEsc(e.message||e)+'</div></div>'; }
 }
@@ -5015,6 +5016,7 @@ async function espelharFicha(pa){
     var src=(await supabaseClient.from('produtos').select('*').eq('codigo_pa',pa).maybeSingle()).data||{};
     FICHA_CONV=((await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[]).map(function(c){return {um:c.um,fator:c.fator};});
     FICHA_ROTEIRO=((await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[]).map(function(e){return {grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao};});
+    FICHA_ACAB=await carregarFichaAcab(pa);
     if(!FICHA_CONV.length)FICHA_CONV=[{um:'MI',fator:1000}];
     // produto "novo" sem codigo_pa (campo fica editavel); demais parametros copiados
     var novo={descricao:src.descricao||'',materia_prima_id:src.materia_prima_id,larg_substrato:src.larg_substrato,
@@ -5052,8 +5054,11 @@ function renderFicha(p){
     (ready?('<label class="f-fld fimp-flexo">Ocupação de tinta (%)<input id="f-ocup" type="number" step="0.01" value="'+apEsc(p.ocupacao_tinta!=null?p.ocupacao_tinta:0)+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-chapado" type="checkbox" '+(p.chapado?'checked':'')+'> Chapado (sem clichê de cor)</label>'):'')+
     (ready?('<label class="f-fld fimp-digital f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-branca" type="checkbox" '+(p.tinta_branca?'checked':'')+'> Tinta branca (digital)</label>'):'')+
-    (ready?('<div class="ap-hint" style="grid-column:1/-1">Verniz, laminação, cold/hot stamping entram na seção de acabamentos (próxima parte).</div>'):'')+
   '</div>'+
+  // ----- Acabamentos -----
+  (ready?('<div class="f-sub">Acabamentos <span class="ap-hint" style="font-weight:400">verniz, laminação, cold/hot stamping</span></div>'+
+    '<div id="f-acab"></div>'+
+    '<div class="f-row" style="margin-top:4px"><select class="ap-sel" id="f-nacab" style="max-width:320px"><option value="">— escolher acabamento —</option>'+fichaAcabAddOptions()+'</select><button class="ap-btn-sec" onclick="fichaAddAcab()">+ Adicionar acabamento</button></div>'):'')+
   // ----- Matéria-prima -----
   '<div class="f-sub">Matéria-prima</div>'+
   '<div class="f-grid">'+
@@ -5078,7 +5083,7 @@ function renderFicha(p){
     '<div class="f-sub">Custos</div><div class="ap-hint">Aplique o 31_custo_mp.sql e clique em “Recarregar do banco” para liberar os campos de custo.</div>')+
   '<div class="ap-actions" style="margin-top:16px"><button class="ap-btn" onclick="salvarFicha()"><i class="ti ti-check"></i> Salvar ficha e materializar</button></div>';
   document.getElementById('ficha-conteudo').innerHTML=html;
-  renderFichaConv(); renderFichaRoteiro();
+  renderFichaConv(); renderFichaRoteiro(); renderFichaAcab();
   var impSel=document.getElementById('f-imp'); if(impSel)impSel.value=(p.impressao||'flexo');
   fichaAplicarImpressao();
 }
@@ -5254,6 +5259,38 @@ function fichaRibbonOptions(sel){
   });
   return opts;
 }
+// ---- Acabamentos aplicados ao produto (produto_acabamentos) ----
+async function carregarFichaAcab(pa){
+  if(!window._mpTipoReady)return [];
+  var r=await supabaseClient.from('produto_acabamentos').select('*').eq('produto_codigo',pa).order('ordem');
+  if(!r||r.error)return [];
+  return (r.data||[]).map(function(a){return {materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco};});
+}
+function fichaAcabOptions(){ return (MATERIAS_PRIMAS||[]).filter(function(m){return ['verniz','laminacao','stamping'].indexOf(m.tipo)>=0 && m.ativo!==false;}); }
+function fichaAcabAddOptions(){ return fichaAcabOptions().map(function(m){return '<option value="'+m.id+'">'+apEsc((MPTIPO_LABEL[m.tipo]||m.tipo)+': '+m.nome+(m.fornecedor?(' · '+m.fornecedor):''))+'</option>';}).join(''); }
+function renderFichaAcab(){
+  var cont=document.getElementById('f-acab'); if(!cont)return;
+  if(!FICHA_ACAB.length){ cont.innerHTML='<div class="ap-hint">Nenhum acabamento aplicado.</div>'; return; }
+  cont.innerHTML=FICHA_ACAB.map(function(a,i){
+    var mp=(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(a.materia_prima_id);})[0]||{};
+    var tipo=mp.tipo||'';
+    var nome='<b style="min-width:170px">'+apEsc(mp.nome||'(MP removida)')+(mp.fornecedor?(' · '+apEsc(mp.fornecedor)):'')+'</b><span class="ap-chip">'+apEsc(MPTIPO_LABEL[tipo]||tipo)+(mp.gera_cliche?' · clichê':'')+(mp.gera_zinco?' · zinco':'')+'</span>';
+    var params='';
+    if(tipo==='verniz'&&mp.gera_cliche){ params+='<span class="ap-hint">Ocupação (%)</span><input class="ap-input" type="number" step="0.01" style="width:90px" value="'+apEsc(a.ocupacao!=null?a.ocupacao:0)+'" onchange="FICHA_ACAB['+i+'].ocupacao=parseFloat(this.value)||0">'; }
+    if(tipo==='stamping'){
+      params+='<span class="ap-hint">Fita L×A (mm)</span><input class="ap-input" type="number" step="0.01" style="width:66px" value="'+apEsc(a.fita_larg_mm!=null?a.fita_larg_mm:'')+'" onchange="FICHA_ACAB['+i+'].fita_larg_mm=parseFloat(this.value)||0"> × <input class="ap-input" type="number" step="0.01" style="width:66px" value="'+apEsc(a.fita_alt_mm!=null?a.fita_alt_mm:'')+'" onchange="FICHA_ACAB['+i+'].fita_alt_mm=parseFloat(this.value)||0">';
+      if(mp.gera_zinco){ params+='<span class="ap-hint">Zinco (R$)</span><input class="ap-input" type="number" step="0.01" style="width:90px" value="'+apEsc(a.valor_zinco!=null?a.valor_zinco:0)+'" onchange="FICHA_ACAB['+i+'].valor_zinco=parseFloat(this.value)||0">'; }
+    }
+    return '<div class="f-row" style="margin-bottom:6px;flex-wrap:wrap;gap:8px;align-items:center">'+nome+params+'<button class="ap-btn-sec" onclick="FICHA_ACAB.splice('+i+',1);renderFichaAcab()">remover</button></div>';
+  }).join('');
+}
+function fichaAddAcab(){
+  var sel=document.getElementById('f-nacab'); if(!sel||!sel.value)return;
+  var id=Number(sel.value);
+  if(FICHA_ACAB.some(function(a){return String(a.materia_prima_id)===String(id);})){ alert('Esse acabamento já foi adicionado.'); return; }
+  FICHA_ACAB.push({materia_prima_id:id,ocupacao:0,fita_larg_mm:null,fita_alt_mm:null,valor_zinco:0});
+  sel.value=''; renderFichaAcab();
+}
 function fichaCustoHtml(p){
   p=p||{};
   return '<div class="f-sub">Custos do produto <span class="ap-hint" style="font-weight:400">campos do cálculo de custo</span></div>'+
@@ -5299,6 +5336,12 @@ async function salvarFicha(){
     if(FICHA_CONV.length){ var ic=await supabaseClient.from('produto_conversoes').insert(FICHA_CONV.filter(function(c){return c.um;}).map(function(c){return {produto_codigo:pa,um:c.um,fator:c.fator};})); if(ic.error)throw ic.error; }
     await supabaseClient.from('produto_etapas').delete().eq('produto_codigo',pa);
     if(FICHA_ROTEIRO.length){ var ie=await supabaseClient.from('produto_etapas').insert(FICHA_ROTEIRO.map(function(e,i){return {produto_codigo:pa,ordem:i+1,grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao};})); if(ie.error)throw ie.error; }
+    // acabamentos aplicados (custo) — tabela propria, NAO lida pela producao/painel
+    if(window._mpTipoReady){
+      await supabaseClient.from('produto_acabamentos').delete().eq('produto_codigo',pa);
+      var _ac=FICHA_ACAB.filter(function(a){return a.materia_prima_id;});
+      if(_ac.length){ var iac=await supabaseClient.from('produto_acabamentos').insert(_ac.map(function(a,idx){return {produto_codigo:pa,materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao||0,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco||0,ordem:idx+1};})); if(iac.error)throw iac.error; }
+    }
     var n=await materializarProduto(pa);
     fecharFicha();
     alert('Ficha salva. Operações materializadas em '+n+' OS.');
