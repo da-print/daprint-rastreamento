@@ -4498,7 +4498,8 @@ function mpPreencher(mp){
   mpSet('mp-larg',mp.largura_mm); mpSet('mp-valor',mp.valor_m2);
   mpSet('mp-icms',mp.icms_pct); mpSet('mp-ipi',mp.ipi_pct);
   var subSel=document.getElementById('mp-sub');
-  if(subSel)subSel.innerHTML='<option value="">—</option>'+(MAQUINAS_SUB_DB||[]).map(function(s){return '<option value="'+s.id+'">'+apEsc((s.grupo||'')+' · '+(s.nome||''))+'</option>';}).join('');
+  if(subSel){ var digSubs=(MAQUINAS_SUB_DB||[]).filter(function(s){return /digital/i.test(s.grupo||'');});
+    subSel.innerHTML='<option value="">—</option>'+digSubs.map(function(s){return '<option value="'+s.id+'">'+apEsc((s.grupo||'')+' · '+(s.nome||''))+'</option>';}).join(''); }
   var ready=!!window._mpTipoReady, tl=document.getElementById('mp-tipo-label');
   if(tl)tl.style.display=ready?'':'none';
   if(ready){
