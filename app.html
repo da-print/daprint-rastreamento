@@ -5014,7 +5014,10 @@ async function espelharFicha(pa){
     if(!FICHA_CONV.length)FICHA_CONV=[{um:'MI',fator:1000}];
     // produto "novo" sem codigo_pa (campo fica editavel); demais parametros copiados
     var novo={descricao:src.descricao||'',materia_prima_id:src.materia_prima_id,larg_substrato:src.larg_substrato,
-      larg_etiqueta:src.larg_etiqueta,alt_etiqueta:src.alt_etiqueta,gap_etiqueta:src.gap_etiqueta,cores:src.cores};
+      larg_etiqueta:src.larg_etiqueta,alt_etiqueta:src.alt_etiqueta,gap_etiqueta:src.gap_etiqueta,cores:src.cores,
+      custo_faca:src.custo_faca,ocupacao_tinta:src.ocupacao_tinta,espaco_carreiras:src.espaco_carreiras,
+      esqueleto_lateral:src.esqueleto_lateral,ribbon_id:src.ribbon_id,carreiras_ribbon:src.carreiras_ribbon,
+      chapado:src.chapado,tinta_branca:src.tinta_branca};
     renderFicha(novo);
   }catch(e){ document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Erro ao espelhar a ficha.\n'+apEsc(e.message||e)+'</div></div>'; }
 }
@@ -5022,6 +5025,8 @@ async function espelharFicha(pa){
 function renderFicha(p){
   var grupos=FICHA_GRUPOS.slice().sort(function(a,b){return (a.ordem_exibicao||0)-(b.ordem_exibicao||0);});
   var optsGrupo=grupos.map(function(g){return '<option value="'+apEsc(g.nome)+'">'+apEsc(g.display||g.nome)+'</option>';}).join('');
+  var ready=!!window._mpTipoReady;
+  var custoHtml=ready?fichaCustoHtml(p):'';
   var html='<div class="f-grid">'+
     '<label class="f-fld">Código (PA)<input id="f-pa" value="'+apEsc(FICHA_PA)+'" placeholder="PA000000000000"'+(FICHA_PA?' readonly':'')+'></label>'+
     '<label class="f-fld" style="grid-column:1/-1">Descrição<input id="f-desc" value="'+apEsc(p.descricao||'')+'"></label>'+
@@ -5031,6 +5036,7 @@ function renderFicha(p){
     '<label class="f-fld">Altura etiqueta (mm)<input id="f-aet" type="number" value="'+apEsc(p.alt_etiqueta!=null?p.alt_etiqueta:'')+'" oninput="renderFichaRoteiro()"></label>'+
     '<label class="f-fld">Gap (mm)<input id="f-gap" type="number" value="'+apEsc(p.gap_etiqueta!=null?p.gap_etiqueta:0)+'" oninput="renderFichaRoteiro()"></label>'+
     '<label class="f-fld">Nº de cores<input id="f-cores" type="number" value="'+apEsc(p.cores!=null?p.cores:0)+'" oninput="renderFichaRoteiro()"></label>'+
+    (ready?('<label class="f-fld f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-branca" type="checkbox" '+(p.tinta_branca?'checked':'')+'> Tinta branca (digital)</label>'):'')+
   '</div>'+
   '<div class="f-sub">Unidades de medida (conversão) <span class="ap-hint" style="font-weight:400">unidade da base → etiquetas</span></div>'+
   '<div id="f-conv"></div>'+
@@ -5038,6 +5044,7 @@ function renderFicha(p){
   '<div class="f-sub">Roteiro de produção <span class="ap-hint" style="font-weight:400">grupos na ordem; acabamento por etapa</span></div>'+
   '<div id="f-roteiro"></div>'+
   '<div class="f-row" style="margin-top:4px"><select class="ap-sel" id="f-netapa" style="max-width:220px">'+optsGrupo+'</select><button class="ap-btn-sec" onclick="fichaAddEtapa()">+ Adicionar etapa</button></div>'+
+  custoHtml+
   '<div class="ap-actions" style="margin-top:16px"><button class="ap-btn" onclick="salvarFicha()"><i class="ti ti-check"></i> Salvar ficha e materializar</button></div>';
   document.getElementById('ficha-conteudo').innerHTML=html;
   renderFichaConv(); renderFichaRoteiro();
@@ -5080,7 +5087,7 @@ function renderFichaRoteiro(){
     return '<div class="f-et"><div class="f-row"><b>'+(i+1)+'. '+apEsc(g.display||e.grupo)+'</b>'+
       '<span class="ap-chip">'+apEsc(AP_LABEL_MODO[g.modo]||g.modo||'fixo')+'</span>'+
       '<span class="ap-hint">Carreiras</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.carreiras||1)+'" onchange="FICHA_ROTEIRO['+i+'].carreiras=parseInt(this.value)||1;renderFichaRoteiro()">'+
-      (modo==='unidade'?('<span class="ap-hint">Repetições</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.repeticoes||1)+'" onchange="FICHA_ROTEIRO['+i+'].repeticoes=parseInt(this.value)||1;renderFichaRoteiro()">'):'')+
+      ((modo==='unidade'||modo==='por_cor')?('<span class="ap-hint">Repetições'+(modo==='por_cor'?' <span style="opacity:.7">(clichê)</span>':'')+'</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.repeticoes||1)+'" onchange="FICHA_ROTEIRO['+i+'].repeticoes=parseInt(this.value)||1;renderFichaRoteiro()">'):'')+
       '<button class="ap-btn-sec" onclick="fichaMoveEtapa('+i+',-1)">↑</button><button class="ap-btn-sec" onclick="fichaMoveEtapa('+i+',1)">↓</button>'+
       '<button class="ap-btn-sec" onclick="FICHA_ROTEIRO.splice('+i+',1);renderFichaRoteiro()">remover</button></div>'+acab+estLine+'</div>';
   }).join('')||'<div class="ap-hint">Sem etapas. Adicione os grupos de máquina do roteiro.</div>';
@@ -5201,6 +5208,26 @@ function fichaMPChange(){
   if(!mp)return;
   if(mp.largura_mm!=null){ var l=document.getElementById('f-lsub'); if(l)l.value=mp.largura_mm; }
 }
+function fichaRibbonOptions(sel){
+  var opts='<option value="">— sem ribbon —</option>';
+  (MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='ribbon'&&m.ativo!==false;}).forEach(function(m){
+    opts+='<option value="'+m.id+'"'+(String(m.id)===String(sel)?' selected':'')+'>'+apEsc(m.nome+(m.fornecedor?(' · '+m.fornecedor):''))+'</option>';
+  });
+  return opts;
+}
+function fichaCustoHtml(p){
+  p=p||{};
+  return '<div class="f-sub">Custos do produto <span class="ap-hint" style="font-weight:400">campos do cálculo de custo</span></div>'+
+    '<div class="f-grid">'+
+      '<label class="f-fld">Faca (R$) <span class="ap-hint" style="font-weight:400">fixo por pedido</span><input id="f-faca" type="number" step="0.01" value="'+apEsc(p.custo_faca!=null?p.custo_faca:0)+'"></label>'+
+      '<label class="f-fld">Ocupação de tinta (%)<input id="f-ocup" type="number" step="0.01" value="'+apEsc(p.ocupacao_tinta!=null?p.ocupacao_tinta:0)+'"></label>'+
+      '<label class="f-fld">Espaço entre carreiras (mm)<input id="f-espcarr" type="number" step="0.01" value="'+apEsc(p.espaco_carreiras!=null?p.espaco_carreiras:0)+'"></label>'+
+      '<label class="f-fld">Esqueleto lateral (mm)<input id="f-esq" type="number" step="0.01" value="'+apEsc(p.esqueleto_lateral!=null?p.esqueleto_lateral:0)+'"></label>'+
+      '<label class="f-fld">Ribbon<select id="f-ribbon">'+fichaRibbonOptions(p.ribbon_id)+'</select></label>'+
+      '<label class="f-fld">Carreiras de ribbon<input id="f-carrib" type="number" min="1" value="'+apEsc(p.carreiras_ribbon!=null?p.carreiras_ribbon:1)+'"></label>'+
+      '<label class="f-fld f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-chapado" type="checkbox" '+(p.chapado?'checked':'')+'> Chapado (sem clichê de cor)</label>'+
+    '</div>';
+}
 async function salvarFicha(){
   try{
     var pa=FICHA_PA||((fval('f-pa')||'').trim().toUpperCase());
@@ -5214,6 +5241,17 @@ async function salvarFicha(){
       gap_etiqueta:fnum('f-gap'),cores:fnum('f-cores'),atualizado_em:new Date().toISOString()};
     // so envia materia_prima_id quando o 20_ ja foi aplicado (senao a coluna nao existe)
     if(window._mpReady)prod.materia_prima_id=mpId;
+    // campos de custo (ficha unica) — so com o 31_ aplicado (_mpTipoReady)
+    if(window._mpTipoReady){
+      prod.custo_faca=fnum('f-faca')||0;
+      prod.ocupacao_tinta=fnum('f-ocup')||0;
+      prod.espaco_carreiras=fnum('f-espcarr')||0;
+      prod.esqueleto_lateral=fnum('f-esq')||0;
+      var _rib=document.getElementById('f-ribbon'); prod.ribbon_id=(_rib&&_rib.value)?Number(_rib.value):null;
+      prod.carreiras_ribbon=parseInt(fnum('f-carrib'))||1;
+      prod.chapado=!!(document.getElementById('f-chapado')||{}).checked;
+      prod.tinta_branca=!!(document.getElementById('f-branca')||{}).checked;
+    }
     var up=await supabaseClient.from('produtos').upsert(prod); if(up.error)throw up.error;
     await supabaseClient.from('produto_conversoes').delete().eq('produto_codigo',pa);
     if(FICHA_CONV.length){ var ic=await supabaseClient.from('produto_conversoes').insert(FICHA_CONV.filter(function(c){return c.um;}).map(function(c){return {produto_codigo:pa,um:c.um,fator:c.fator};})); if(ic.error)throw ic.error; }
