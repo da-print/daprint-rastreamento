@@ -5375,7 +5375,7 @@ function custoTintaFlexo(prod,m2){
   var ft=(MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&!m.sub_id&&m.ativo!==false;})[0];
   if(!ft)return 0;
   var gram=Number(ft.gramatura)||0, pkg=Number(ft.preco_kg)||0; // gram em g/m2
-  return m2*(gram/1000)*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0);
+  return m2*(gram/1000)*((Number(prod.ocupacao_tinta)||0)/100)*pkg; // NAO multiplica por nº de cores
 }
 function custoTintaDigital(prod,m2,subIdPref){
   var subId=subIdPref;
@@ -5429,13 +5429,13 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   var vHora=0;
   ests.forEach(function(it){
     var sub=custoSubDaEtapa(it.e), gObj=(MAQUINAS_GRUPOS_DB||[]).filter(function(g){return g.nome===it.e.grupo;})[0];
-    var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel);
+    var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel), uL=(it.est.unit==='un'?'un':'m');
     var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
     var hAc=(Number(it.est.setup)||0)/60, cAc=hAc*rh;   // ACERTO = tempo de setup (min -> h) x R$/h
-    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' m',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
+    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' '+uL,tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
     var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0);
     if(vel>0){ var hPr=(Number(it.qtdRodar)||0)/vel, cPr=hPr*rh;   // EXECUCAO = metros rodar / velocidade
-      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' m',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
+      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' '+uL+' · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
   });
   var digEt=null; for(var di=0;di<ests.length;di++){ if(/digital/i.test(ests[di].e.grupo||'')){ digEt=ests[di]; break; } }
   var digSubPref=null; if(digEt){ var dsub=custoSubDaEtapa(digEt.e); if(dsub)digSubPref=dsub.id; }
@@ -5529,11 +5529,11 @@ async function renderCusto(){
   var lab='display:flex;flex-direction:column;font-size:12px;color:var(--text3);gap:3px';
   var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px';
   var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao').order('codigo_pa')).data||[];
-  var opts=prods.map(function(p){return '<option value="'+apEsc(p.codigo_pa)+'">'+apEsc(p.codigo_pa+' · '+(p.descricao||''))+'</option>';}).join('');
+  var opts=prods.map(function(p){return '<option value="'+apEsc(p.codigo_pa+' · '+(p.descricao||''))+'"></option>';}).join('');
   el.innerHTML=
     '<div class="ap-hint" style="margin-bottom:10px">Clichê, tinta, substrato, laminação, ribbon e acabamentos são cadastrados nas <b>Matérias-primas</b> (por tipo). O <b>R$/h por sub-máquina</b> fica em <b>Máquinas</b>; a <b>sub-máquina de custo</b> por etapa é definida na <b>ficha</b> do produto.</div>'+
     '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Simulador</div>'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="sim-pa" style="'+inp+';min-width:280px"><option value="">— produto —</option>'+opts+'</select>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="sim-pa" list="sim-pa-list" placeholder="digite o código ou a descrição" style="'+inp+';min-width:300px"><datalist id="sim-pa-list">'+opts+'</datalist>'+
       '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000"><select id="sim-um" style="'+inp+';width:90px"><option>UN</option><option>MI</option></select>'+
       '<button class="btn-primary" onclick="custoSimular()">Calcular</button></div>'+
       '<div id="sim-res" style="margin-top:10px"></div></div>';
@@ -5545,7 +5545,7 @@ async function salvarCustoParam(campo,val){
   catch(e){ alert('Não foi possível salvar o parâmetro.\n'+(e.message||e)); }
 }
 async function custoSimular(){
-  var pa=(document.getElementById('sim-pa')||{}).value; if(!pa){alert('Escolha um produto.');return;}
+  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim(); if(!pa){alert('Escolha um produto.');return;}
   var qtd=parseFloat((document.getElementById('sim-qtd')||{}).value)||0, um=(document.getElementById('sim-um')||{}).value||'UN';
   var box=document.getElementById('sim-res'); if(box)box.innerHTML='<div class="ap-hint">Calculando…</div>';
   await ensureCustoData();
