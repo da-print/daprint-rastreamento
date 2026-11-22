@@ -5412,42 +5412,74 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   var cFaca=Number(prod.custo_faca)||0;
   var cZinco=acabs.reduce(function(s,a){return s+(a.gera_zinco?(Number(a.valor_zinco)||0):0);},0);
   var fixo=cCliche+cFaca+cZinco;
+  var linhas=[];
+  if(cCliche>0)linhas.push({g:'fix',label:'Clichê ('+nCliche+'× · '+apFmt(largCm)+'×'+apFmt(altCm)+' cm)',tipo:'F',unid:'un',qtd:nCliche,custo:(nCliche>0?cCliche/nCliche:0),total:cCliche});
+  if(cFaca>0)linhas.push({g:'fix',label:'Faca',tipo:'F',unid:'un',qtd:1,custo:cFaca,total:cFaca});
+  if(cZinco>0)linhas.push({g:'fix',label:'Zinco (hot stamping)',tipo:'F',unid:'un',qtd:1,custo:cZinco,total:cZinco});
   // ---- VARIAVEIS ----
   var mp=(prod.materia_prima_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.materia_prima_id);})[0]:null;
-  var vSub=0; if(mp){ vSub=m2*(Number(mp.valor_m2)||0); } // substrato = BRUTO (sem ICMS/IPI; impostos ficam p/ um DRE futuro)
+  var vSub=0; if(mp){ vSub=m2*(Number(mp.valor_m2)||0); if(vSub>0)linhas.push({g:'mat',label:'Substrato · '+mp.nome,tipo:'V',unid:'m²',qtd:m2,custo:Number(mp.valor_m2)||0,total:vSub}); } // substrato = BRUTO
   var vHora=0, setupMAcab=acabs.reduce(function(s,a){return s+(Number(a.setup_m)||0);},0);
   ests.forEach(function(it){
-    var sub=custoSubDaEtapa(it.e);
+    var sub=custoSubDaEtapa(it.e), gObj=(MAQUINAS_GRUPOS_DB||[]).filter(function(g){return g.nome===it.e.grupo;})[0];
+    var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel);
     var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0); if(vel<=0)return;
     var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
     var setupM=(Number(it.est.desp)||0)+((it===impr||(!impr&&it===prm))?setupMAcab:0);
-    var minutos=(Number(it.qtdRodar)||0)/vel*60 + setupM/vel*60;
-    vHora+=minutos/60*rh;
+    var hAc=setupM/vel, hPr=(Number(it.qtdRodar)||0)/vel, cAc=hAc*rh, cPr=hPr*rh;
+    vHora+=cAc+cPr;
+    linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+')',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc});
+    linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+')',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr});
   });
   var digEt=null; for(var di=0;di<ests.length;di++){ if(/digital/i.test(ests[di].e.grupo||'')){ digEt=ests[di]; break; } }
   var digSubPref=null; if(digEt){ var dsub=custoSubDaEtapa(digEt.e); if(dsub)digSubPref=dsub.id; }
   var vTinta=(imp==='flexo')?custoTintaFlexo(prod,m2):(imp==='digital')?custoTintaDigital(prod,m2,digSubPref):0;
+  if(vTinta>0)linhas.push({g:'mat',label:(imp==='digital'?'Insumo digital':'Tinta flexo'),tipo:'V',unid:'m²',qtd:m2,custo:(m2>0?vTinta/m2:0),total:vTinta});
   var vAcab=0;
   acabs.forEach(function(a){
-    if(a.tipo_calculo==='filme'){ vAcab+=m2*(Number(a.valor_m2)||0); }
-    else if(a.tipo_calculo==='verniz'){ vAcab+=m2*(Number(a.gramatura)||0)*((Number(a.ocupacao)||0)/100)*(Number(a.preco_kg)||0); }
-    else if(a.tipo_calculo==='stamping'){ var af=((Number(a.fita_larg_mm)||0)*(Number(a.fita_alt_mm)||0))/1e6; vAcab+=af*tot*(Number(a.valor_m2)||0); }
+    var c=0;
+    if(a.tipo_calculo==='filme'){ c=m2*(Number(a.valor_m2)||0); if(c>0)linhas.push({g:'mat',label:'Laminação · '+a.nome,tipo:'V',unid:'m²',qtd:m2,custo:Number(a.valor_m2)||0,total:c}); }
+    else if(a.tipo_calculo==='verniz'){ c=m2*(Number(a.gramatura)||0)*((Number(a.ocupacao)||0)/100)*(Number(a.preco_kg)||0); if(c>0)linhas.push({g:'mat',label:'Verniz · '+a.nome,tipo:'V',unid:'m²',qtd:m2,custo:(m2>0?c/m2:0),total:c}); }
+    else if(a.tipo_calculo==='stamping'){ var af=((Number(a.fita_larg_mm)||0)*(Number(a.fita_alt_mm)||0))/1e6; c=af*tot*(Number(a.valor_m2)||0); if(c>0)linhas.push({g:'mat',label:'Stamping · '+a.nome,tipo:'V',unid:'et',qtd:tot,custo:(tot>0?c/tot:0),total:c}); }
+    vAcab+=c;
   });
   var vRibbon=0, ribbon=(prod.ribbon_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.ribbon_id);})[0]:null;
-  if(ribbon&&Number(ribbon.comprimento_m)>0){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1); var metrosRb=(tot/cr)*passo/1000; vRibbon=metrosRb*((Number(ribbon.valor_rolo)||0)/Number(ribbon.comprimento_m)); }
+  if(ribbon&&Number(ribbon.comprimento_m)>0){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1); var metrosRb=(tot/cr)*passo/1000; vRibbon=metrosRb*((Number(ribbon.valor_rolo)||0)/Number(ribbon.comprimento_m)); if(vRibbon>0)linhas.push({g:'mat',label:'Ribbon · '+ribbon.nome,tipo:'V',unid:'m',qtd:metrosRb,custo:(metrosRb>0?vRibbon/metrosRb:0),total:vRibbon}); }
   var variavel=vSub+vHora+vTinta+vAcab+vRibbon, totalPedido=variavel+fixo;
-  return {etiquetas:tot,m2:m2,metrosRodar:metrosRodar,
+  var liqMetros=prm?(Number(prm.est.qtd)||0):0, m2Liq=liqMetros*(larS/1000);
+  var detalhes={liqMetros:liqMetros,metrosRodar:metrosRodar,m2Liq:m2Liq,m2:m2,perdaM:Math.max(0,metrosRodar-liqMetros),perdaPct:metrosRodar>0?((metrosRodar-liqMetros)/metrosRodar*100):0};
+  return {etiquetas:tot,m2:m2,metrosRodar:metrosRodar,linhas:linhas,detalhes:detalhes,
     fixo:{cliche:cCliche,faca:cFaca,zinco:cZinco,total:fixo,nCliche:nCliche,areaCliche:areaCliche,largCm:largCm,altCm:altCm},
     variavel:{substrato:vSub,hora:vHora,tinta:vTinta,acabamentos:vAcab,ribbon:vRibbon,total:variavel},
     totalPedido:totalPedido, varUnit:tot>0?variavel/tot:0, unitComFixo:tot>0?totalPedido/tot:0};
 }
 function cBRL(v){ return 'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function custoResumoHtml(r,titulo){
-  return '<div class="f-sub">'+apEsc(titulo||'Custo')+'</div>'+
-  '<div class="ap-est" style="flex-wrap:wrap;gap:14px"><span>Etiquetas: <b>'+apFmt(r.etiquetas)+'</b></span><span>m² (c/ desp.): <b>'+apFmt(r.m2)+'</b></span></div>'+
-  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Fixos</u>: <b>'+cBRL(r.fixo.total)+'</b></span><span>clichê '+cBRL(r.fixo.cliche)+' ('+r.fixo.nCliche+'× · '+apFmt(r.fixo.largCm)+'×'+apFmt(r.fixo.altCm)+' cm)</span><span>faca '+cBRL(r.fixo.faca)+'</span><span>zinco '+cBRL(r.fixo.zinco)+'</span></div>'+
-  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Variáveis</u>: <b>'+cBRL(r.variavel.total)+'</b></span><span>substrato '+cBRL(r.variavel.substrato)+'</span><span>hora-máq '+cBRL(r.variavel.hora)+'</span><span>tinta '+cBRL(r.variavel.tinta)+'</span><span>acab. '+cBRL(r.variavel.acabamentos)+'</span><span>ribbon '+cBRL(r.variavel.ribbon)+'</span></div>'+
-  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px;font-weight:700"><span>Total do pedido: '+cBRL(r.totalPedido)+'</span><span>Unitário (c/ fixo diluído): '+cBRL(r.unitComFixo)+'</span><span>Variável/un: '+cBRL(r.varUnit)+'</span></div>';
+  var tot=r.totalPedido||0;
+  function pct(v){ return tot>0?apFmt(v/tot*100)+'%':'—'; }
+  function sec(nome,g){
+    var ls=(r.linhas||[]).filter(function(x){return x.g===g;}); if(!ls.length)return '';
+    var sub=ls.reduce(function(a,x){return a+(x.total||0);},0);
+    return '<tr class="cs-h"><td class="l" colspan="7">'+apEsc(nome)+'</td></tr>'+ls.map(function(x){
+      return '<tr><td class="l">'+apEsc(x.label)+'</td><td>'+x.tipo+'</td><td>'+apEsc(x.unid)+'</td><td>'+apFmt(x.qtd)+'</td><td>'+cBRL(x.custo)+'</td><td>'+cBRL(x.total)+'</td><td>'+pct(x.total)+'</td></tr>';
+    }).join('')+'<tr class="cs-s"><td class="l">Subtotal '+apEsc(nome)+'</td><td colspan="4"></td><td>'+cBRL(sub)+'</td><td>'+pct(sub)+'</td></tr>';
+  }
+  var d=r.detalhes||{};
+  return '<style>.csT{width:100%;border-collapse:collapse;font-size:12px}.csT td,.csT th{padding:3px 7px;text-align:right;border-bottom:1px solid var(--border)}.csT td.l,.csT th.l{text-align:left}.csT .cs-h td{background:var(--bg,rgba(0,0,0,.04));font-weight:700;color:var(--text3);text-transform:uppercase;font-size:11px}.csT .cs-s td{font-weight:700}.csT .cs-t td{font-weight:800;border-top:2px solid var(--border)}</style>'+
+    '<div class="f-sub">'+apEsc(titulo||'Custo')+'</div>'+
+    '<div style="overflow-x:auto"><table class="csT">'+
+    '<thead><tr><th class="l">Descrição</th><th>Tipo</th><th>Un.</th><th>Qtd</th><th>R$ unit.</th><th>Total</th><th>%</th></tr></thead><tbody>'+
+    sec('Fabricação','fab')+sec('Materiais','mat')+sec('Fixos (1×/pedido)','fix')+
+    '<tr class="cs-t"><td class="l">Custo total do pedido</td><td colspan="4"></td><td>'+cBRL(r.totalPedido)+'</td><td>100%</td></tr>'+
+    '<tr class="cs-s"><td class="l">Unitário (c/ fixo diluído)</td><td colspan="4"></td><td>'+cBRL(r.unitComFixo)+'</td><td></td></tr>'+
+    '<tr><td class="l">Variável por unidade</td><td colspan="4"></td><td>'+cBRL(r.varUnit)+'</td><td></td></tr>'+
+    '</tbody></table></div>'+
+    '<div class="ap-hint" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:16px">'+
+      '<span>Etiquetas: <b>'+apFmt(r.etiquetas)+'</b></span>'+
+      '<span>Metros líq./rodado: <b>'+apFmt(d.liqMetros)+'</b> / <b>'+apFmt(d.metrosRodar)+'</b></span>'+
+      '<span>m² líq./rodado: <b>'+apFmt(d.m2Liq)+'</b> / <b>'+apFmt(d.m2)+'</b></span>'+
+      '<span>Perda: <b>'+apFmt(d.perdaM)+' m</b> (<b>'+apFmt(d.perdaPct)+'%</b>)</span>'+
+    '</div>';
 }
 function prodFromFicha(){
   function gv(id){ var e=document.getElementById(id); return e?e.value:''; }
