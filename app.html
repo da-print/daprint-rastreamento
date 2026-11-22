@@ -939,7 +939,7 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
       <label id="mpf-aplic">Aplicação<select id="mp-tinta-aplic" onchange="mpAplicarTipo((document.getElementById('mp-tipo')||{}).value)"><option value="flexo">Flexo (R$/kg)</option><option value="digital">Digital (R$/m²)</option></select></label>
       <label id="mpf-larg">Largura (mm)<input id="mp-larg" type="number" step="0.01" placeholder="ex.: 320"></label>
       <label id="mpf-valor">Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="digital: R$/m²"></label>
-      <label id="mpf-gram">Gramatura (kg/m²)<input id="mp-gram" type="number" step="0.0001" placeholder="ex.: 0,003"></label>
+      <label id="mpf-gram">Gramatura (g/m²)<input id="mp-gram" type="number" step="0.01" placeholder="ex.: 3"></label>
       <label id="mpf-precokg">Preço do quilo (R$/kg)<input id="mp-precokg" type="number" step="0.01" placeholder="flexo: R$/kg"></label>
       <label id="mpf-sub">Sub-máquina (digital)<select id="mp-sub"><option value="">—</option></select></label>
       <label id="mpf-compr">Comprimento do rolo (m)<input id="mp-compr" type="number" step="0.01" placeholder="ex.: 450"></label>
@@ -4467,17 +4467,24 @@ async function renderMaterias(){
         '<td class="l">'+vfEsc(mp.fornecedor)+'</td>'+
         (ready?('<td class="l">'+apEsc(mpTipoDesc(mp))+'</td>'):'')+
         '<td>'+mpFmt(mp.largura_mm)+'</td>'+
-        '<td>'+mpFmt(mp.valor_m2)+'</td>'+
+        '<td>'+(ready?mpValorCol(mp):mpFmt(mp.valor_m2))+'</td>'+
         '<td>'+mpFmt(mp.icms_pct)+'</td>'+
         '<td>'+mpFmt(mp.ipi_pct)+'</td>'+
         '<td class="l">'+acts+'</td></tr>';
     }).join('');
     el.innerHTML='<div class="mp-card" style="padding:0;overflow-x:auto"><table><thead><tr>'+
-      '<th class="l">Matéria-prima</th><th class="l">Fornecedor</th>'+(ready?'<th class="l">Tipo</th>':'')+'<th>Largura (mm)</th><th>Valor/m² (R$)</th><th>ICMS (%)</th><th>IPI (%)</th><th class="l"></th>'+
+      '<th class="l">Matéria-prima</th><th class="l">Fornecedor</th>'+(ready?'<th class="l">Tipo</th>':'')+'<th>Largura (mm)</th><th>Valor (R$)</th><th>ICMS (%)</th><th>IPI (%)</th><th class="l"></th>'+
       '</tr></thead><tbody>'+body+'</tbody></table></div>';
   }catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar as matérias-primas.\n\nProvavelmente o 20_materias_primas.sql ainda não foi aplicado no banco.\n\nDetalhe: '+apEsc(e.message||e)+'</div>'; }
 }
 var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',tinta:'Tinta',cliche:'Clichê',ribbon:'Ribbon',stamping:'Stamping'};
+function mpValorCol(mp){
+  var t=mp.tipo||'substrato';
+  if(t==='ribbon')return mpFmt(mp.valor_rolo)+' <span style="color:var(--text3);font-size:11px">/rolo</span>';
+  if(t==='verniz'||(t==='tinta'&&mp.sub_id==null))return mpFmt(mp.preco_kg)+' <span style="color:var(--text3);font-size:11px">/kg</span>';
+  if(t==='cliche')return mpFmt(mp.valor_m2)+' <span style="color:var(--text3);font-size:11px">/cm²</span>';
+  return mpFmt(mp.valor_m2)+' <span style="color:var(--text3);font-size:11px">/m²</span>';
+}
 function mpTipoDesc(mp){
   var t=MPTIPO_LABEL[mp.tipo]||mp.tipo||'Substrato';
   if(mp.tipo==='tinta'){
@@ -5368,7 +5375,7 @@ function custoTintaFlexo(prod,m2){
   var ft=(MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&m.sub_id==null&&m.ativo!==false;})[0];
   var gram=ft?(Number(ft.gramatura)||0):(Number(P.tinta_gramatura)||0);
   var pkg=ft?(Number(ft.preco_kg)||0):(Number(P.tinta_preco_kg)||0);
-  return m2*gram*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0);
+  return m2*(gram/1000)*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0); // gram em g/m2 -> kg
 }
 function custoTintaDigital(prod,m2,subIdPref){
   var subId=subIdPref;
@@ -5425,7 +5432,7 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
     var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel);
     var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
     var hAc=(Number(it.est.setup)||0)/60, cAc=hAc*rh;   // ACERTO = tempo de setup (min -> h) x R$/h
-    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+')',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
+    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' m',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
     var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0);
     if(vel>0){ var hPr=(Number(it.qtdRodar)||0)/vel, cPr=hPr*rh;   // EXECUCAO = metros rodar / velocidade
       vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' m',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
@@ -5440,7 +5447,7 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
     var c=0;
     var icmsA=0;
     if(a.tipo_calculo==='filme'){ c=m2*(Number(a.valor_m2)||0); icmsA=c*(Number(a.icms_pct)||0)/100; if(c>0)linhas.push({g:'mat',label:'Laminação · '+a.nome,tipo:'V',unid:'m²',qtd:m2,custo:Number(a.valor_m2)||0,total:c,icms:icmsA}); }
-    else if(a.tipo_calculo==='verniz'){ c=m2*(Number(a.gramatura)||0)*((Number(a.ocupacao)||0)/100)*(Number(a.preco_kg)||0); icmsA=c*(Number(a.icms_pct)||0)/100; if(c>0)linhas.push({g:'mat',label:'Verniz · '+a.nome,tipo:'V',unid:'m²',qtd:m2,custo:(m2>0?c/m2:0),total:c,icms:icmsA}); }
+    else if(a.tipo_calculo==='verniz'){ var ocpV=((Number(a.ocupacao)||0)>0?Number(a.ocupacao):100); c=m2*((Number(a.gramatura)||0)/1000)*(ocpV/100)*(Number(a.preco_kg)||0); icmsA=c*(Number(a.icms_pct)||0)/100; if(c>0)linhas.push({g:'mat',label:'Verniz · '+a.nome,tipo:'V',unid:'m²',qtd:m2,custo:(m2>0?c/m2:0),total:c,icms:icmsA}); }
     else if(a.tipo_calculo==='stamping'){ var af=((Number(a.fita_larg_mm)||0)*(Number(a.fita_alt_mm)||0))/1e6; c=af*tot*(Number(a.valor_m2)||0); icmsA=c*(Number(a.icms_pct)||0)/100; if(c>0)linhas.push({g:'mat',label:'Stamping · '+a.nome,tipo:'V',unid:'et',qtd:tot,custo:(tot>0?c/tot:0),total:c,icms:icmsA}); }
     vAcab+=c;
   });
