@@ -1554,8 +1554,12 @@ async function recarregarDoBanco(silencioso, light){
     // _mpReady=true so quando a tabela existe (= coluna produtos.materia_prima_id tambem,
     // pois vem na mesma migration); gate p/ nao quebrar o salvar-ficha antes do 20_.
     try{ var rmp=await supabaseClient.from('materias_primas').select('*').order('nome');
-      if(rmp&&!rmp.error){ MATERIAS_PRIMAS=rmp.data||[]; window._mpReady=true; }
-      else { MATERIAS_PRIMAS=[]; window._mpReady=false; } }catch(e){ MATERIAS_PRIMAS=[]; window._mpReady=false; }
+      if(rmp&&!rmp.error){ MATERIAS_PRIMAS=rmp.data||[]; window._mpReady=true;
+        // _mpTipoReady = o 31_ (custo) foi aplicado -> libera os campos de custo na ficha/MP
+        if(MATERIAS_PRIMAS.length){ window._mpTipoReady=('tipo' in MATERIAS_PRIMAS[0]); }
+        else { try{ var _pt=await supabaseClient.from('materias_primas').select('tipo').limit(1); window._mpTipoReady=!_pt.error; }catch(_e){ window._mpTipoReady=false; } }
+      }
+      else { MATERIAS_PRIMAS=[]; window._mpReady=false; window._mpTipoReady=false; } }catch(e){ MATERIAS_PRIMAS=[]; window._mpReady=false; window._mpTipoReady=false; }
     // Mapa leve produto -> nome da materia-prima (p/ ordenar a fila do painel por MP).
     // Degrada em silencio: se nao der, a ordenacao por MP so fica vazia.
     try{ var mpById={}; (MATERIAS_PRIMAS||[]).forEach(function(m){mpById[String(m.id)]=m.nome;});
@@ -5026,7 +5030,7 @@ function renderFicha(p){
   var grupos=FICHA_GRUPOS.slice().sort(function(a,b){return (a.ordem_exibicao||0)-(b.ordem_exibicao||0);});
   var optsGrupo=grupos.map(function(g){return '<option value="'+apEsc(g.nome)+'">'+apEsc(g.display||g.nome)+'</option>';}).join('');
   var ready=!!window._mpTipoReady;
-  var custoHtml=ready?fichaCustoHtml(p):'';
+  var custoHtml=ready?fichaCustoHtml(p):'<div class="f-sub">Custos do produto</div><div class="ap-hint">Aplique o 31_custo_mp.sql e clique em “Recarregar do banco” para liberar os campos de custo.</div>';
   var html='<div class="f-grid">'+
     '<label class="f-fld">Código (PA)<input id="f-pa" value="'+apEsc(FICHA_PA)+'" placeholder="PA000000000000"'+(FICHA_PA?' readonly':'')+'></label>'+
     '<label class="f-fld" style="grid-column:1/-1">Descrição<input id="f-desc" value="'+apEsc(p.descricao||'')+'"></label>'+
