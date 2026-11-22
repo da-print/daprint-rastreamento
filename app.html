@@ -598,6 +598,7 @@ body.sb-collapsed .sb-badge{ display:none !important }
     <a class="sb-i" data-aba="fichas" href="#" onclick="navAba('fichas');return false" title="Fichas técnicas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg><span>Fichas técnicas</span></a>
     <a class="sb-i" data-aba="materias" href="#" onclick="navAba('materias');return false" title="Matérias-primas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg><span>Matérias-primas</span></a>
     <a class="sb-i" data-aba="maquinas" href="#" onclick="navAba('maquinas');return false" title="Máquinas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><rect x="7" y="14" width="10" height="6"/></svg><span>Máquinas</span></a>
+    <a class="sb-i" data-aba="custo" href="#" onclick="navAba('custo');return false" title="Custo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.4 0-2.5.9-2.5 2s1.1 1.7 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2A2.5 2 0 0 1 9.5 15"/><line x1="12" y1="6" x2="12" y2="18"/></svg><span>Custo</span></a>
     <a class="sb-i" data-aba="vendedores" href="#" onclick="navAba('vendedores');return false" title="Vendedores"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="3" y1="12" x2="21" y2="12"/></svg><span>Vendedores</span></a>
     <a class="sb-i" data-aba="usuarios" href="#" onclick="navAba('usuarios');return false" title="Usuários"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M21 20a6 6 0 0 0-4.5-5.8"/></svg><span>Usuários</span></a>
     <a class="sb-i" data-aba="historico" href="#" onclick="navAba('historico');return false" title="Histórico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 15 14"/></svg><span>Histórico</span></a>
@@ -955,6 +956,11 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     </div>
   </div>
   <div id="materias-conteudo"></div>
+</div>
+
+<div id="custo-view" style="display:none">
+  <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Custo</h2><div style="font-size:12px;color:var(--text3)">Parâmetros globais + simulador. Hora-máquina (R$/h) fica em Máquinas; acabamentos/ribbon/tinta nas Matérias-primas.</div></div>
+  <div id="custo-conteudo"></div>
 </div>
 
 <div id="kpis-view" style="display:none">
@@ -1438,7 +1444,7 @@ function desligarRealtime(){
 // Mostra/esconde recursos conforme o papel do usuario.
 // ===================== PERMISSÕES POR PAPEL (flags; gestor edita na aba Permissões) =====================
 var _PERMS={}; // papel -> {chave:bool}
-var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','usuarios','historico','listas','permissoes'];
+var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','usuarios','historico','listas','permissoes'];
 function permDefault(papel,chave){
   if(chave.indexOf('ver_')===0){ var aba=chave.slice(4); return PERM_GESTOR_TABS.indexOf(aba)<0; } // só gestor nas abas de cadastro; demais visíveis
   if(chave==='acao_editar')return papel==='editor';
@@ -1455,7 +1461,7 @@ async function carregarPermissoes(){
   catch(e){}
 }
 var PERM_PAPEIS=[['editor','Editor'],['visualizador','Visualizador'],['visualizador_maquina','Operador'],['representante','Representante']];
-var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
+var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
 var PERM_ACOES=[['acao_editar','Editar programação / finalizar'],['acao_upload','Subir planilhas (upload)'],['acao_apontar','Apontar produção']];
 async function permSet(papel,chave,val){
   try{ var r=await supabaseClient.from('papel_permissoes').upsert({papel:papel,chave:chave,permitido:!!val},{onConflict:'papel,chave'}); if(r.error)throw r.error;
@@ -1560,6 +1566,7 @@ async function recarregarDoBanco(silencioso, light){
         else { try{ var _pt=await supabaseClient.from('materias_primas').select('tipo').limit(1); window._mpTipoReady=!_pt.error; }catch(_e){ window._mpTipoReady=false; } }
       }
       else { MATERIAS_PRIMAS=[]; window._mpReady=false; window._mpTipoReady=false; } }catch(e){ MATERIAS_PRIMAS=[]; window._mpReady=false; window._mpTipoReady=false; }
+    if(window._mpTipoReady){ try{ await carregarCustoHoraSub(); }catch(_e2){} }  // R$/h por sub (p/ a aba Maquinas e o custo)
     // Mapa leve produto -> nome da materia-prima (p/ ordenar a fila do painel por MP).
     // Degrada em silencio: se nao der, a ordenacao por MP so fica vazia.
     try{ var mpById={}; (MATERIAS_PRIMAS||[]).forEach(function(m){mpById[String(m.id)]=m.nome;});
@@ -2298,6 +2305,9 @@ function mudarAba(aba){
   var matv=document.getElementById('materias-view');
   if(matv)matv.style.display=aba==='materias'?'block':'none';
   if(aba==='materias'&&typeof renderMaterias==='function')renderMaterias();
+  var cuv=document.getElementById('custo-view');
+  if(cuv)cuv.style.display=aba==='custo'?'block':'none';
+  if(aba==='custo'&&typeof renderCusto==='function')renderCusto();
   if(aba==='usuarios'){uAtualizarCampos();carregarListaUsuarios();}
   var ha=document.getElementById('header-acoes');
   if(ha)ha.style.display=(aba==='painel')?'flex':'none';
@@ -3557,6 +3567,7 @@ function renderMaquinas(){
             '<span style="flex:0 0 200px;font-weight:600">'+apEsc(s.nome)+'</span>'+
             '<span style="font-size:12px;color:var(--text3)">Velocidade:</span>'+
             '<input class="obs-input" style="width:110px" type="number" value="'+(s.velocidade!=null?s.velocidade:'')+'" placeholder="usa grupo" onchange="atualizarVelocidadeSub('+s.id+',this.value)">'+
+            (window._mpTipoReady?('<span style="font-size:12px;color:var(--text3)">R$/h:</span><input class="obs-input" style="width:90px" type="number" step="0.01" value="'+(CUSTO_HORA_SUB[String(s.id)]!=null?CUSTO_HORA_SUB[String(s.id)]:'')+'" placeholder="0,00" onchange="atualizarCustoHoraSub('+s.id+',this.value)">'):'')+
             '<label style="font-size:12px;color:var(--text);display:inline-flex;align-items:center;gap:4px" title="Calcula por página (carreiras × repetições), como a batida. Ex.: VOREY."><input type="checkbox" '+(s.por_pagina?'checked':'')+' onchange="atualizarPorPaginaSub('+s.id+',this.checked)"> por página</label>'+
             (s.por_pagina?('<span style="font-size:12px;color:var(--text3)">Págs/h:</span><input class="obs-input" style="width:100px" type="number" value="'+(s.velocidade_pagina!=null?s.velocidade_pagina:'')+'" placeholder="páginas/h" onchange="atualizarVelocidadePaginaSub('+s.id+',this.value)">'):'')+
             '<button class="btn-sec" onclick="removerSubMaquina('+s.id+')">Remover</button>'+
@@ -5299,6 +5310,11 @@ async function carregarCustoHoraSub(){
     CUSTO_HORA_SUB={}; if(r&&!r.error){ (r.data||[]).forEach(function(x){ CUSTO_HORA_SUB[String(x.sub_id)]=Number(x.custo_hora)||0; }); return true; }
     return false; }catch(e){ CUSTO_HORA_SUB={}; return false; }
 }
+async function atualizarCustoHoraSub(id,val){
+  var c=parseFloat(val)||0;
+  try{ var r=await supabaseClient.from('maquinas_sub_custo').upsert({sub_id:id,custo_hora:c,atualizado_em:new Date().toISOString()}); if(r.error)throw r.error; CUSTO_HORA_SUB[String(id)]=c; }
+  catch(e){ alert('Não foi possível salvar o R$/h.\n'+(e.message||e)); }
+}
 async function ensureCustoData(force){
   if(window._custoReady && !force) return true;
   try{
@@ -5381,7 +5397,7 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   var fixo=cCliche+cFaca+cZinco;
   // ---- VARIAVEIS ----
   var mp=(prod.materia_prima_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.materia_prima_id);})[0]:null;
-  var vSub=0, vImp=0; if(mp){ var bruto=m2*(Number(mp.valor_m2)||0); vSub=bruto; vImp=bruto*((Number(mp.icms_pct)||0)+(Number(mp.ipi_pct)||0))/100; } // substrato = BRUTO; impostos separados
+  var vSub=0; if(mp){ vSub=m2*(Number(mp.valor_m2)||0); } // substrato = BRUTO (sem ICMS/IPI; impostos ficam p/ um DRE futuro)
   var vHora=0, setupMAcab=acabs.reduce(function(s,a){return s+(Number(a.setup_m)||0);},0);
   ests.forEach(function(it){
     var vel=Number(it.est.vel)||0; if(vel<=0)return;
@@ -5399,10 +5415,10 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   });
   var vRibbon=0, ribbon=(prod.ribbon_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.ribbon_id);})[0]:null;
   if(ribbon&&Number(ribbon.comprimento_m)>0){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1); var metrosRb=(tot/cr)*passo/1000; vRibbon=metrosRb*((Number(ribbon.valor_rolo)||0)/Number(ribbon.comprimento_m)); }
-  var variavel=vSub+vImp+vHora+vTinta+vAcab+vRibbon, totalPedido=variavel+fixo;
+  var variavel=vSub+vHora+vTinta+vAcab+vRibbon, totalPedido=variavel+fixo;
   return {etiquetas:tot,m2:m2,metrosRodar:metrosRodar,
     fixo:{cliche:cCliche,faca:cFaca,zinco:cZinco,total:fixo,nCliche:nCliche,areaCliche:areaCliche,largCm:largCm,altCm:altCm},
-    variavel:{substrato:vSub,impostos:vImp,hora:vHora,tinta:vTinta,acabamentos:vAcab,ribbon:vRibbon,total:variavel},
+    variavel:{substrato:vSub,hora:vHora,tinta:vTinta,acabamentos:vAcab,ribbon:vRibbon,total:variavel},
     totalPedido:totalPedido, varUnit:tot>0?variavel/tot:0, unitComFixo:tot>0?totalPedido/tot:0};
 }
 function cBRL(v){ return 'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
@@ -5410,7 +5426,7 @@ function custoResumoHtml(r,titulo){
   return '<div class="f-sub">'+apEsc(titulo||'Custo')+'</div>'+
   '<div class="ap-est" style="flex-wrap:wrap;gap:14px"><span>Etiquetas: <b>'+apFmt(r.etiquetas)+'</b></span><span>m² (c/ desp.): <b>'+apFmt(r.m2)+'</b></span></div>'+
   '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Fixos</u>: <b>'+cBRL(r.fixo.total)+'</b></span><span>clichê '+cBRL(r.fixo.cliche)+' ('+r.fixo.nCliche+'× · '+apFmt(r.fixo.largCm)+'×'+apFmt(r.fixo.altCm)+' cm)</span><span>faca '+cBRL(r.fixo.faca)+'</span><span>zinco '+cBRL(r.fixo.zinco)+'</span></div>'+
-  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Variáveis</u>: <b>'+cBRL(r.variavel.total)+'</b></span><span>substrato '+cBRL(r.variavel.substrato)+'</span><span>impostos '+cBRL(r.variavel.impostos)+'</span><span>hora-máq '+cBRL(r.variavel.hora)+'</span><span>tinta '+cBRL(r.variavel.tinta)+'</span><span>acab. '+cBRL(r.variavel.acabamentos)+'</span><span>ribbon '+cBRL(r.variavel.ribbon)+'</span></div>'+
+  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Variáveis</u>: <b>'+cBRL(r.variavel.total)+'</b></span><span>substrato '+cBRL(r.variavel.substrato)+'</span><span>hora-máq '+cBRL(r.variavel.hora)+'</span><span>tinta '+cBRL(r.variavel.tinta)+'</span><span>acab. '+cBRL(r.variavel.acabamentos)+'</span><span>ribbon '+cBRL(r.variavel.ribbon)+'</span></div>'+
   '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px;font-weight:700"><span>Total do pedido: '+cBRL(r.totalPedido)+'</span><span>Unitário (c/ fixo diluído): '+cBRL(r.unitComFixo)+'</span><span>Variável/un: '+cBRL(r.varUnit)+'</span></div>';
 }
 function prodFromFicha(){
@@ -5429,7 +5445,50 @@ async function custoFichaPreview(){
   await ensureCustoData();
   var prod=prodFromFicha(), acabs=custoAcabsNorm(FICHA_ACAB);
   var r=custoProduto(prod,FICHA_ROTEIRO,FICHA_CONV,acabs,1000,'UN');
-  if(box)box.innerHTML=custoResumoHtml(r,'Prévia de custo · 1.000 etiquetas')+'<div class="ap-hint" style="margin-top:4px">hora-máquina usa o R$/h por sub (aba Máquinas — ainda a cadastrar). Calcula sobre o estado atual do formulário.</div>';
+  if(box)box.innerHTML=custoResumoHtml(r,'Prévia de custo · 1.000 etiquetas')+'<div class="ap-hint" style="margin-top:4px">hora-máquina usa o R$/h por sub (aba Máquinas). Calcula sobre o estado atual do formulário.</div>';
+}
+// ---- Aba Custo: parametros globais + simulador ----
+async function renderCusto(){
+  var el=document.getElementById('custo-conteudo'); if(!el)return;
+  if(!window._mpTipoReady){ el.innerHTML='<div class="ap-hint">Aplique o 31_custo_mp.sql e recarregue para liberar os custos.</div>'; return; }
+  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  await ensureCustoData(true);
+  var pode=!!window._podeEditar, P=CUSTO_PARAMS||{}, ro=pode?'':' disabled';
+  var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
+  var grid='display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px';
+  var lab='display:flex;flex-direction:column;font-size:12px;color:var(--text3);gap:3px';
+  var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px';
+  var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao').order('codigo_pa')).data||[];
+  var opts=prods.map(function(p){return '<option value="'+apEsc(p.codigo_pa)+'">'+apEsc(p.codigo_pa+' · '+(p.descricao||''))+'</option>';}).join('');
+  el.innerHTML=
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Parâmetros globais</div><div style="'+grid+'">'+
+      '<label style="'+lab+'">R$/cm² do clichê<input style="'+inp+'" type="number" step="0.0001" value="'+apEsc(P.preco_cliche_cm2!=null?P.preco_cliche_cm2:0.17)+'"'+ro+' onchange="salvarCustoParam(\'preco_cliche_cm2\',this.value)"></label>'+
+      '<label style="'+lab+'">Tinta flexo — gramatura (kg/m²)<input style="'+inp+'" type="number" step="0.0001" value="'+apEsc(P.tinta_gramatura!=null?P.tinta_gramatura:0)+'"'+ro+' onchange="salvarCustoParam(\'tinta_gramatura\',this.value)"></label>'+
+      '<label style="'+lab+'">Tinta flexo — R$/kg<input style="'+inp+'" type="number" step="0.01" value="'+apEsc(P.tinta_preco_kg!=null?P.tinta_preco_kg:0)+'"'+ro+' onchange="salvarCustoParam(\'tinta_preco_kg\',this.value)"></label>'+
+    '</div><div class="ap-hint" style="margin-top:6px">A tinta flexo usa estes parâmetros (ou uma MP tinta flexo, se cadastrada, que tem prioridade). R$/h por sub fica em Máquinas; tinta digital e acabamentos nas Matérias-primas.</div></div>'+
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Simulador</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="sim-pa" style="'+inp+';min-width:280px"><option value="">— produto —</option>'+opts+'</select>'+
+      '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000"><select id="sim-um" style="'+inp+';width:90px"><option>UN</option><option>MI</option></select>'+
+      '<button class="btn-primary" onclick="custoSimular()">Calcular</button></div>'+
+      '<div id="sim-res" style="margin-top:10px"></div></div>';
+}
+async function salvarCustoParam(campo,val){
+  if(!window._podeEditar)return;
+  var p={}; p[campo]=parseFloat(val)||0; p.atualizado_em=new Date().toISOString();
+  try{ var r=await supabaseClient.from('custo_parametros').update(p).eq('id',1); if(r.error)throw r.error; if(CUSTO_PARAMS)CUSTO_PARAMS[campo]=p[campo]; }
+  catch(e){ alert('Não foi possível salvar o parâmetro.\n'+(e.message||e)); }
+}
+async function custoSimular(){
+  var pa=(document.getElementById('sim-pa')||{}).value; if(!pa){alert('Escolha um produto.');return;}
+  var qtd=parseFloat((document.getElementById('sim-qtd')||{}).value)||0, um=(document.getElementById('sim-um')||{}).value||'UN';
+  var box=document.getElementById('sim-res'); if(box)box.innerHTML='<div class="ap-hint">Calculando…</div>';
+  await ensureCustoData();
+  var prod=(await supabaseClient.from('produtos').select('*').eq('codigo_pa',pa).maybeSingle()).data||{};
+  var etapas=(await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[];
+  var conv=(await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[];
+  var acab=custoAcabsNorm(await carregarFichaAcab(pa));
+  var r=custoProduto(prod,etapas,conv,acab,qtd,um);
+  if(box)box.innerHTML=custoResumoHtml(r,'Custo · '+apEsc(pa)+' · '+apFmt(qtd)+' '+apEsc(um));
 }
 function fichaCustoHtml(p){
   p=p||{};
