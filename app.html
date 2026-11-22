@@ -5021,7 +5021,7 @@ async function espelharFicha(pa){
       larg_etiqueta:src.larg_etiqueta,alt_etiqueta:src.alt_etiqueta,gap_etiqueta:src.gap_etiqueta,cores:src.cores,
       custo_faca:src.custo_faca,ocupacao_tinta:src.ocupacao_tinta,espaco_carreiras:src.espaco_carreiras,
       esqueleto_lateral:src.esqueleto_lateral,ribbon_id:src.ribbon_id,carreiras_ribbon:src.carreiras_ribbon,
-      chapado:src.chapado,tinta_branca:src.tinta_branca};
+      chapado:src.chapado,tinta_branca:src.tinta_branca,impressao:src.impressao,carreiras:src.carreiras,repeticoes:src.repeticoes};
     renderFicha(novo);
   }catch(e){ document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Erro ao espelhar a ficha.\n'+apEsc(e.message||e)+'</div></div>'; }
 }
@@ -5030,28 +5030,63 @@ function renderFicha(p){
   var grupos=FICHA_GRUPOS.slice().sort(function(a,b){return (a.ordem_exibicao||0)-(b.ordem_exibicao||0);});
   var optsGrupo=grupos.map(function(g){return '<option value="'+apEsc(g.nome)+'">'+apEsc(g.display||g.nome)+'</option>';}).join('');
   var ready=!!window._mpTipoReady;
-  var custoHtml=ready?fichaCustoHtml(p):'<div class="f-sub">Custos do produto</div><div class="ap-hint">Aplique o 31_custo_mp.sql e clique em “Recarregar do banco” para liberar os campos de custo.</div>';
-  var html='<div class="f-grid">'+
+  var html=
+  // ----- Dados técnicos -----
+  '<div class="f-sub">Dados técnicos</div>'+
+  '<div class="f-grid">'+
     '<label class="f-fld">Código (PA)<input id="f-pa" value="'+apEsc(FICHA_PA)+'" placeholder="PA000000000000"'+(FICHA_PA?' readonly':'')+'></label>'+
+    '<label class="f-fld">Impressão<select id="f-imp" onchange="fichaAplicarImpressao()"><option value="sem">Sem impressão</option><option value="digital">Digital</option><option value="flexo">Flexográfica</option></select></label>'+
     '<label class="f-fld" style="grid-column:1/-1">Descrição<input id="f-desc" value="'+apEsc(p.descricao||'')+'"></label>'+
-    '<label class="f-fld">Matéria-prima<select id="f-mp" onchange="fichaMPChange()">'+fichaMPOptions(p.materia_prima_id)+'</select></label>'+
-    '<label class="f-fld">Largura substrato (mm) <span class="ap-hint" style="font-weight:400">p/ conversão m²</span><input id="f-lsub" type="number" value="'+apEsc(p.larg_substrato!=null?p.larg_substrato:'')+'"></label>'+
     '<label class="f-fld">Largura etiqueta (mm)<input id="f-let" type="number" value="'+apEsc(p.larg_etiqueta!=null?p.larg_etiqueta:'')+'"></label>'+
     '<label class="f-fld">Altura etiqueta (mm)<input id="f-aet" type="number" value="'+apEsc(p.alt_etiqueta!=null?p.alt_etiqueta:'')+'" oninput="renderFichaRoteiro()"></label>'+
-    '<label class="f-fld">Gap (mm)<input id="f-gap" type="number" value="'+apEsc(p.gap_etiqueta!=null?p.gap_etiqueta:0)+'" oninput="renderFichaRoteiro()"></label>'+
-    '<label class="f-fld">Nº de cores<input id="f-cores" type="number" value="'+apEsc(p.cores!=null?p.cores:0)+'" oninput="renderFichaRoteiro()"></label>'+
-    (ready?('<label class="f-fld f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-branca" type="checkbox" '+(p.tinta_branca?'checked':'')+'> Tinta branca (digital)</label>'):'')+
+    '<label class="f-fld">Gap / espaço entre repetições (mm)<input id="f-gap" type="number" value="'+apEsc(p.gap_etiqueta!=null?p.gap_etiqueta:0)+'" oninput="renderFichaRoteiro()"></label>'+
+    (ready?('<label class="f-fld fimp-flexo">Espaço entre carreiras (mm)<input id="f-espcarr" type="number" step="0.01" value="'+apEsc(p.espaco_carreiras!=null?p.espaco_carreiras:0)+'"></label>'):'')+
+    (ready?('<label class="f-fld fimp-flexo">Número de carreiras<input id="f-carr" type="number" min="1" value="'+apEsc(p.carreiras!=null?p.carreiras:1)+'"></label>'):'')+
+    (ready?('<label class="f-fld fimp-flexo">Repetições (altura+gap)<input id="f-rep" type="number" min="1" value="'+apEsc(p.repeticoes!=null?p.repeticoes:1)+'"></label>'):'')+
+    (ready?('<label class="f-fld fimp-flexo">Esqueleto lateral (mm)<input id="f-esq" type="number" step="0.01" value="'+apEsc(p.esqueleto_lateral!=null?p.esqueleto_lateral:0)+'"></label>'):'')+
   '</div>'+
+  // ----- Cores e processos (só impresso) -----
+  '<div class="f-sub fimp-impresso">Cores e processos</div>'+
+  '<div class="f-grid fimp-impresso">'+
+    '<label class="f-fld">Nº de cores<input id="f-cores" type="number" value="'+apEsc(p.cores!=null?p.cores:0)+'" oninput="renderFichaRoteiro()"></label>'+
+    (ready?('<label class="f-fld fimp-flexo">Ocupação de tinta (%)<input id="f-ocup" type="number" step="0.01" value="'+apEsc(p.ocupacao_tinta!=null?p.ocupacao_tinta:0)+'"></label>'):'')+
+    (ready?('<label class="f-fld fimp-flexo f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-chapado" type="checkbox" '+(p.chapado?'checked':'')+'> Chapado (sem clichê de cor)</label>'):'')+
+    (ready?('<label class="f-fld fimp-digital f-chk" style="flex-direction:row;align-items:center;gap:6px"><input id="f-branca" type="checkbox" '+(p.tinta_branca?'checked':'')+'> Tinta branca (digital)</label>'):'')+
+    (ready?('<div class="ap-hint" style="grid-column:1/-1">Verniz, laminação, cold/hot stamping entram na seção de acabamentos (próxima parte).</div>'):'')+
+  '</div>'+
+  // ----- Matéria-prima -----
+  '<div class="f-sub">Matéria-prima</div>'+
+  '<div class="f-grid">'+
+    '<label class="f-fld">Substrato<select id="f-mp" onchange="fichaMPChange()">'+fichaMPOptions(p.materia_prima_id)+'</select></label>'+
+    '<label class="f-fld">Largura substrato (mm) <span class="ap-hint" style="font-weight:400">p/ conversão m²</span><input id="f-lsub" type="number" value="'+apEsc(p.larg_substrato!=null?p.larg_substrato:'')+'"></label>'+
+  '</div>'+
+  // ----- Ribbon -----
+  (ready?('<div class="f-sub">Ribbon</div><div class="f-grid">'+
+    '<label class="f-fld">Ribbon<select id="f-ribbon">'+fichaRibbonOptions(p.ribbon_id)+'</select></label>'+
+    '<label class="f-fld">Carreiras de ribbon<input id="f-carrib" type="number" min="1" value="'+apEsc(p.carreiras_ribbon!=null?p.carreiras_ribbon:1)+'"></label>'+
+  '</div>'):'')+
+  // ----- Conversões -----
   '<div class="f-sub">Unidades de medida (conversão) <span class="ap-hint" style="font-weight:400">unidade da base → etiquetas</span></div>'+
   '<div id="f-conv"></div>'+
   '<div class="f-row" style="margin-top:4px"><input class="ap-input" id="f-nconv-um" placeholder="Unidade (ROLO, CAIXA)" style="width:160px"><input class="ap-input" id="f-nconv-f" type="number" placeholder="etiquetas" style="width:110px"><button class="ap-btn-sec" onclick="fichaAddConv()">+ Adicionar</button></div>'+
+  // ----- Roteiro de produção (INALTERADO — o painel/produção lê daqui) -----
   '<div class="f-sub">Roteiro de produção <span class="ap-hint" style="font-weight:400">grupos na ordem; acabamento por etapa</span></div>'+
   '<div id="f-roteiro"></div>'+
   '<div class="f-row" style="margin-top:4px"><select class="ap-sel" id="f-netapa" style="max-width:220px">'+optsGrupo+'</select><button class="ap-btn-sec" onclick="fichaAddEtapa()">+ Adicionar etapa</button></div>'+
-  custoHtml+
+  // ----- Custos -----
+  (ready?('<div class="f-sub">Custos</div><div class="f-grid"><label class="f-fld">Faca (R$) <span class="ap-hint" style="font-weight:400">fixo por pedido</span><input id="f-faca" type="number" step="0.01" value="'+apEsc(p.custo_faca!=null?p.custo_faca:0)+'"></label></div>'):
+    '<div class="f-sub">Custos</div><div class="ap-hint">Aplique o 31_custo_mp.sql e clique em “Recarregar do banco” para liberar os campos de custo.</div>')+
   '<div class="ap-actions" style="margin-top:16px"><button class="ap-btn" onclick="salvarFicha()"><i class="ti ti-check"></i> Salvar ficha e materializar</button></div>';
   document.getElementById('ficha-conteudo').innerHTML=html;
   renderFichaConv(); renderFichaRoteiro();
+  var impSel=document.getElementById('f-imp'); if(impSel)impSel.value=(p.impressao||'flexo');
+  fichaAplicarImpressao();
+}
+function fichaAplicarImpressao(){
+  var imp=((document.getElementById('f-imp')||{}).value)||'flexo';
+  var impresso=(imp==='digital'||imp==='flexo'), root=document.getElementById('ficha-conteudo'); if(!root)return;
+  function setCls(cls,on){ var es=root.querySelectorAll('.'+cls); for(var i=0;i<es.length;i++)es[i].style.display=on?'':'none'; }
+  setCls('fimp-impresso',impresso); setCls('fimp-flexo',imp==='flexo'); setCls('fimp-digital',imp==='digital');
 }
 function renderFichaConv(){
   document.getElementById('f-conv').innerHTML=FICHA_CONV.map(function(c,i){
@@ -5091,7 +5126,7 @@ function renderFichaRoteiro(){
     return '<div class="f-et"><div class="f-row"><b>'+(i+1)+'. '+apEsc(g.display||e.grupo)+'</b>'+
       '<span class="ap-chip">'+apEsc(AP_LABEL_MODO[g.modo]||g.modo||'fixo')+'</span>'+
       '<span class="ap-hint">Carreiras</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.carreiras||1)+'" onchange="FICHA_ROTEIRO['+i+'].carreiras=parseInt(this.value)||1;renderFichaRoteiro()">'+
-      ((modo==='unidade'||modo==='por_cor')?('<span class="ap-hint">Repetições'+(modo==='por_cor'?' <span style="opacity:.7">(clichê)</span>':'')+'</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.repeticoes||1)+'" onchange="FICHA_ROTEIRO['+i+'].repeticoes=parseInt(this.value)||1;renderFichaRoteiro()">'):'')+
+      (modo==='unidade'?('<span class="ap-hint">Repetições</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.repeticoes||1)+'" onchange="FICHA_ROTEIRO['+i+'].repeticoes=parseInt(this.value)||1;renderFichaRoteiro()">'):'')+
       '<button class="ap-btn-sec" onclick="fichaMoveEtapa('+i+',-1)">↑</button><button class="ap-btn-sec" onclick="fichaMoveEtapa('+i+',1)">↓</button>'+
       '<button class="ap-btn-sec" onclick="FICHA_ROTEIRO.splice('+i+',1);renderFichaRoteiro()">remover</button></div>'+acab+estLine+'</div>';
   }).join('')||'<div class="ap-hint">Sem etapas. Adicione os grupos de máquina do roteiro.</div>';
@@ -5247,6 +5282,9 @@ async function salvarFicha(){
     if(window._mpReady)prod.materia_prima_id=mpId;
     // campos de custo (ficha unica) — so com o 31_ aplicado (_mpTipoReady)
     if(window._mpTipoReady){
+      prod.impressao=((document.getElementById('f-imp')||{}).value)||'flexo';
+      prod.carreiras=parseInt(fnum('f-carr'))||1;
+      prod.repeticoes=parseInt(fnum('f-rep'))||1;
       prod.custo_faca=fnum('f-faca')||0;
       prod.ocupacao_tinta=fnum('f-ocup')||0;
       prod.espaco_carreiras=fnum('f-espcarr')||0;

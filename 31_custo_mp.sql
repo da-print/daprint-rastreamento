@@ -58,7 +58,10 @@ alter table public.produtos
   add column if not exists ocupacao_tinta    numeric  not null default 0,  -- % ocupacao media de tinta
   add column if not exists ribbon_id         bigint,                       -- -> materias_primas (tipo ribbon)
   add column if not exists carreiras_ribbon  integer  not null default 1,
-  add column if not exists tinta_branca      boolean  not null default false; -- flag na ficha: usa tinta branca (digital)
+  add column if not exists tinta_branca      boolean  not null default false, -- flag na ficha: usa tinta branca (digital)
+  add column if not exists impressao         text     not null default 'flexo', -- sem|digital|flexo (gatilho da ficha; so CUSTO/UI)
+  add column if not exists carreiras         integer  not null default 1,     -- dados tecnicos p/ CLICHE (nao usado na producao)
+  add column if not exists repeticoes        integer  not null default 1;     -- dados tecnicos p/ CLICHE (nao usado na producao)
 -- FK soft ribbon_id -> materias_primas(id) (on delete set null)
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'produtos_ribbon_mp_fkey') then
