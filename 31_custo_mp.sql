@@ -66,8 +66,13 @@ alter table public.produtos
   add column if not exists impressao         text     not null default 'flexo', -- sem|digital|flexo (gatilho da ficha; so CUSTO/UI)
   add column if not exists carreiras         integer  not null default 1,     -- dados tecnicos p/ CLICHE (nao usado na producao)
   add column if not exists repeticoes        integer  not null default 1;     -- dados tecnicos p/ CLICHE (nao usado na producao)
--- FK soft ribbon_id -> materias_primas(id) (on delete set null)
+-- FK soft ribbon_id -> materias_primas(id) (on delete set null).
+-- Se o 22_ (orfao) foi aplicado, existe a FK antiga produtos_ribbon_id_fkey
+-- (ribbon_id -> ribbons) que conflita; removemos antes de criar a nova.
 do $$ begin
+  if exists (select 1 from pg_constraint where conname = 'produtos_ribbon_id_fkey') then
+    alter table public.produtos drop constraint produtos_ribbon_id_fkey;
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'produtos_ribbon_mp_fkey') then
     alter table public.produtos
       add constraint produtos_ribbon_mp_fkey
@@ -89,6 +94,20 @@ create table if not exists public.produto_acabamentos (
   ordem            integer not null default 1,
   unique (produto_codigo, materia_prima_id)
 );
+-- Reconciliacao: se o 22_ (orfao) criou produto_acabamentos com o schema antigo
+-- (acabamento_id -> acabamentos), o create acima e no-op. Ajusta p/ o novo schema.
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema='public' and table_name='produto_acabamentos' and column_name='acabamento_id') then
+    alter table public.produto_acabamentos add column if not exists materia_prima_id bigint;
+    begin alter table public.produto_acabamentos alter column acabamento_id drop not null; exception when others then null; end;
+    if exists (select 1 from pg_constraint where conname='produto_acabamentos_acabamento_id_fkey') then
+      alter table public.produto_acabamentos drop constraint produto_acabamentos_acabamento_id_fkey;
+    end if;
+    if not exists (select 1 from pg_constraint where conname='produto_acabamentos_materia_prima_id_fkey') then
+      alter table public.produto_acabamentos add constraint produto_acabamentos_materia_prima_id_fkey foreign key (materia_prima_id) references public.materias_primas(id) on delete cascade;
+    end if;
+  end if;
+end $$;
 
 -- =====================================================================
 -- D) HORA-MAQUINA + INSUMO DIGITAL por sub-maquina (tabela separada e RESTRITA,
