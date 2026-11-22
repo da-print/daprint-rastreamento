@@ -932,6 +932,7 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
         <option value="laminacao">Laminação (filme)</option>
         <option value="verniz">Verniz</option>
         <option value="tinta">Tinta</option>
+        <option value="cliche">Clichê</option>
         <option value="ribbon">Ribbon</option>
         <option value="stamping">Stamping (fita)</option>
       </select></label>
@@ -4476,7 +4477,7 @@ async function renderMaterias(){
       '</tr></thead><tbody>'+body+'</tbody></table></div>';
   }catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar as matérias-primas.\n\nProvavelmente o 20_materias_primas.sql ainda não foi aplicado no banco.\n\nDetalhe: '+apEsc(e.message||e)+'</div>'; }
 }
-var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',tinta:'Tinta',ribbon:'Ribbon',stamping:'Stamping'};
+var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',tinta:'Tinta',cliche:'Clichê',ribbon:'Ribbon',stamping:'Stamping'};
 function mpTipoDesc(mp){
   var t=MPTIPO_LABEL[mp.tipo]||mp.tipo||'Substrato';
   if(mp.tipo==='tinta'){
@@ -4490,10 +4491,11 @@ function mpAplicarTipo(tipo){
   tipo=tipo||'substrato';
   var aplic=((document.getElementById('mp-tinta-aplic')||{}).value)||'flexo';
   var td=(tipo==='tinta'&&aplic==='digital'), tf=(tipo==='tinta'&&aplic==='flexo');
+  var vl=document.getElementById('mpf-valor'); if(vl&&vl.childNodes[0])vl.childNodes[0].nodeValue=(tipo==='cliche'?'R$/cm² do clichê':'Valor por m² (R$)');
   var show={
     'mpf-aplic': tipo==='tinta',
     'mpf-larg':  (tipo==='substrato'||tipo==='ribbon'),
-    'mpf-valor': (tipo==='substrato'||tipo==='laminacao'||tipo==='stamping'||td),
+    'mpf-valor': (tipo==='substrato'||tipo==='laminacao'||tipo==='stamping'||tipo==='cliche'||td),
     'mpf-gram':  (tipo==='verniz'||tf),
     'mpf-precokg':(tipo==='verniz'||tf),
     'mpf-sub':   td,
@@ -5026,7 +5028,7 @@ async function espelharFicha(pa){
     FICHA_GRUPOS=(await supabaseClient.from('maquinas_grupos').select('*')).data||[];
     var src=(await supabaseClient.from('produtos').select('*').eq('codigo_pa',pa).maybeSingle()).data||{};
     FICHA_CONV=((await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[]).map(function(c){return {um:c.um,fator:c.fator};});
-    FICHA_ROTEIRO=((await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[]).map(function(e){return {grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao};});
+    FICHA_ROTEIRO=((await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[]).map(function(e){return {grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao,maquina_custo:e.maquina_custo||null};});
     FICHA_ACAB=await carregarFichaAcab(pa);
     if(!FICHA_CONV.length)FICHA_CONV=[{um:'MI',fator:1000}];
     // produto "novo" sem codigo_pa (campo fica editavel); demais parametros copiados
@@ -5144,13 +5146,19 @@ function renderFichaRoteiro(){
       '<span class="ap-chip">'+apEsc(AP_LABEL_MODO[g.modo]||g.modo||'fixo')+'</span>'+
       '<span class="ap-hint">Carreiras</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.carreiras||1)+'" onchange="FICHA_ROTEIRO['+i+'].carreiras=parseInt(this.value)||1;renderFichaRoteiro()">'+
       (modo==='unidade'?('<span class="ap-hint">Repetições</span><input class="ap-input" type="number" min="1" style="width:70px" value="'+apEsc(e.repeticoes||1)+'" onchange="FICHA_ROTEIRO['+i+'].repeticoes=parseInt(this.value)||1;renderFichaRoteiro()">'):'')+
+      (window._mpTipoReady&&modo!=='validacao'?('<span class="ap-hint" title="Sub-máquina usada só na estruturação de custo; a produção/painel continua pelo grupo">Máq. custo</span><select class="ap-sel" style="max-width:160px" onchange="FICHA_ROTEIRO['+i+'].maquina_custo=this.value||null">'+fichaSubCustoOptions(e.grupo,e.maquina_custo)+'</select>'):'')+
       '<button class="ap-btn-sec" onclick="fichaMoveEtapa('+i+',-1)">↑</button><button class="ap-btn-sec" onclick="fichaMoveEtapa('+i+',1)">↓</button>'+
       '<button class="ap-btn-sec" onclick="FICHA_ROTEIRO.splice('+i+',1);renderFichaRoteiro()">remover</button></div>'+acab+estLine+'</div>';
   }).join('')||'<div class="ap-hint">Sem etapas. Adicione os grupos de máquina do roteiro.</div>';
 }
 function fichaAddEtapa(){
   var grupo=fval('f-netapa'); if(!grupo)return;
-  FICHA_ROTEIRO.push({grupo:grupo,carreiras:1,repeticoes:1,acab_verniz:false,acab_laminacao:false}); renderFichaRoteiro();
+  FICHA_ROTEIRO.push({grupo:grupo,carreiras:1,repeticoes:1,acab_verniz:false,acab_laminacao:false,maquina_custo:null}); renderFichaRoteiro();
+}
+function fichaSubCustoOptions(grupo,sel){
+  var opts='<option value="">(média do grupo)</option>';
+  (MAQUINAS_SUB_DB||[]).filter(function(s){return s.grupo===grupo;}).forEach(function(s){ opts+='<option value="'+apEsc(s.nome)+'"'+(String(s.nome)===String(sel)?' selected':'')+'>'+apEsc(s.nome)+'</option>'; });
+  return opts;
 }
 function fichaMoveEtapa(i,d){var j=i+d;if(j<0||j>=FICHA_ROTEIRO.length)return;var t=FICHA_ROTEIRO[i];FICHA_ROTEIRO[i]=FICHA_ROTEIRO[j];FICHA_ROTEIRO[j]=t;renderFichaRoteiro();}
 
@@ -5333,6 +5341,16 @@ function custoHoraGrupo(grupoNome){
   if(!vals.length)return 0;
   return vals.reduce(function(a,v){return a+v;},0)/vals.length;
 }
+// sub-maquina de CUSTO escolhida na ficha (e.maquina_custo); null = usa a media do grupo.
+function custoSubDaEtapa(e){
+  if(e&&e.maquina_custo){ var s=(MAQUINAS_SUB_DB||[]).filter(function(x){return x.grupo===e.grupo&&x.nome===e.maquina_custo;})[0]; if(s)return s; }
+  return null;
+}
+// R$/cm2 do cliche: da MP tipo 'cliche' (valor_m2); fallback ao parametro global.
+function custoClichePreco(){
+  var mc=(MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='cliche'&&m.ativo!==false;})[0];
+  return mc?(Number(mc.valor_m2)||0):(Number((CUSTO_PARAMS||{}).preco_cliche_cm2)||0);
+}
 // Cascata "quanto rodar" por etapa — ESPELHA materializarProduto (nao mexe na producao).
 function custoEsts(prod,etapas,conv,qtd,um){
   var gmap=custoGmap();
@@ -5352,10 +5370,9 @@ function custoTintaFlexo(prod,m2){
   var pkg=ft?(Number(ft.preco_kg)||0):(Number(P.tinta_preco_kg)||0);
   return m2*gram*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0);
 }
-function custoTintaDigital(prod,m2){
-  var digSubs=(MAQUINAS_SUB_DB||[]).filter(function(s){return /digital/i.test(s.grupo||'');});
-  if(!digSubs.length)return 0;
-  var subId=digSubs[0].id;  // estimativa: 1a sub digital
+function custoTintaDigital(prod,m2,subIdPref){
+  var subId=subIdPref;
+  if(!subId){ var digSubs=(MAQUINAS_SUB_DB||[]).filter(function(s){return /digital/i.test(s.grupo||'');}); if(!digSubs.length)return 0; subId=digSubs[0].id; }
   function tintaDe(branca){ return (MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&String(m.sub_id)===String(subId)&&(!!m.tinta_branca)===branca&&m.ativo!==false;})[0]; }
   var base=tintaDe(false), br=prod.tinta_branca?tintaDe(true):null;
   return m2*((base?(Number(base.valor_m2)||0):0)+(br?(Number(br.valor_m2)||0):0));
@@ -5391,7 +5408,7 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   var areaCliche=Math.max(0,largCm)*Math.max(0,altCm);
   var corCliche=(prod.chapado||imp!=='flexo')?0:cores;       // digital/sem NAO gera cliche de cor
   var nCliche=corCliche+acabs.filter(function(a){return a.gera_cliche;}).length;
-  var cCliche=areaCliche*(Number(P.preco_cliche_cm2)||0)*nCliche;
+  var cCliche=areaCliche*custoClichePreco()*nCliche;
   var cFaca=Number(prod.custo_faca)||0;
   var cZinco=acabs.reduce(function(s,a){return s+(a.gera_zinco?(Number(a.valor_zinco)||0):0);},0);
   var fixo=cCliche+cFaca+cZinco;
@@ -5400,13 +5417,16 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   var vSub=0; if(mp){ vSub=m2*(Number(mp.valor_m2)||0); } // substrato = BRUTO (sem ICMS/IPI; impostos ficam p/ um DRE futuro)
   var vHora=0, setupMAcab=acabs.reduce(function(s,a){return s+(Number(a.setup_m)||0);},0);
   ests.forEach(function(it){
-    var vel=Number(it.est.vel)||0; if(vel<=0)return;
-    var rh=custoHoraGrupo(it.e.grupo); if(rh<=0)return;
+    var sub=custoSubDaEtapa(it.e);
+    var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0); if(vel<=0)return;
+    var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
     var setupM=(Number(it.est.desp)||0)+((it===impr||(!impr&&it===prm))?setupMAcab:0);
     var minutos=(Number(it.qtdRodar)||0)/vel*60 + setupM/vel*60;
     vHora+=minutos/60*rh;
   });
-  var vTinta=(imp==='flexo')?custoTintaFlexo(prod,m2):(imp==='digital')?custoTintaDigital(prod,m2):0;
+  var digEt=null; for(var di=0;di<ests.length;di++){ if(/digital/i.test(ests[di].e.grupo||'')){ digEt=ests[di]; break; } }
+  var digSubPref=null; if(digEt){ var dsub=custoSubDaEtapa(digEt.e); if(dsub)digSubPref=dsub.id; }
+  var vTinta=(imp==='flexo')?custoTintaFlexo(prod,m2):(imp==='digital')?custoTintaDigital(prod,m2,digSubPref):0;
   var vAcab=0;
   acabs.forEach(function(a){
     if(a.tipo_calculo==='filme'){ vAcab+=m2*(Number(a.valor_m2)||0); }
@@ -5461,11 +5481,7 @@ async function renderCusto(){
   var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao').order('codigo_pa')).data||[];
   var opts=prods.map(function(p){return '<option value="'+apEsc(p.codigo_pa)+'">'+apEsc(p.codigo_pa+' · '+(p.descricao||''))+'</option>';}).join('');
   el.innerHTML=
-    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Parâmetros globais</div><div style="'+grid+'">'+
-      '<label style="'+lab+'">R$/cm² do clichê<input style="'+inp+'" type="number" step="0.0001" value="'+apEsc(P.preco_cliche_cm2!=null?P.preco_cliche_cm2:0.17)+'"'+ro+' onchange="salvarCustoParam(\'preco_cliche_cm2\',this.value)"></label>'+
-      '<label style="'+lab+'">Tinta flexo — gramatura (kg/m²)<input style="'+inp+'" type="number" step="0.0001" value="'+apEsc(P.tinta_gramatura!=null?P.tinta_gramatura:0)+'"'+ro+' onchange="salvarCustoParam(\'tinta_gramatura\',this.value)"></label>'+
-      '<label style="'+lab+'">Tinta flexo — R$/kg<input style="'+inp+'" type="number" step="0.01" value="'+apEsc(P.tinta_preco_kg!=null?P.tinta_preco_kg:0)+'"'+ro+' onchange="salvarCustoParam(\'tinta_preco_kg\',this.value)"></label>'+
-    '</div><div class="ap-hint" style="margin-top:6px">A tinta flexo usa estes parâmetros (ou uma MP tinta flexo, se cadastrada, que tem prioridade). R$/h por sub fica em Máquinas; tinta digital e acabamentos nas Matérias-primas.</div></div>'+
+    '<div class="ap-hint" style="margin-bottom:10px">Clichê, tinta, substrato, laminação, ribbon e acabamentos são cadastrados nas <b>Matérias-primas</b> (por tipo). O <b>R$/h por sub-máquina</b> fica em <b>Máquinas</b>; a <b>sub-máquina de custo</b> por etapa é definida na <b>ficha</b> do produto.</div>'+
     '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Simulador</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="sim-pa" style="'+inp+';min-width:280px"><option value="">— produto —</option>'+opts+'</select>'+
       '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000"><select id="sim-um" style="'+inp+';width:90px"><option>UN</option><option>MI</option></select>'+
@@ -5534,7 +5550,7 @@ async function salvarFicha(){
     await supabaseClient.from('produto_conversoes').delete().eq('produto_codigo',pa);
     if(FICHA_CONV.length){ var ic=await supabaseClient.from('produto_conversoes').insert(FICHA_CONV.filter(function(c){return c.um;}).map(function(c){return {produto_codigo:pa,um:c.um,fator:c.fator};})); if(ic.error)throw ic.error; }
     await supabaseClient.from('produto_etapas').delete().eq('produto_codigo',pa);
-    if(FICHA_ROTEIRO.length){ var ie=await supabaseClient.from('produto_etapas').insert(FICHA_ROTEIRO.map(function(e,i){return {produto_codigo:pa,ordem:i+1,grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao};})); if(ie.error)throw ie.error; }
+    if(FICHA_ROTEIRO.length){ var ie=await supabaseClient.from('produto_etapas').insert(FICHA_ROTEIRO.map(function(e,i){var row={produto_codigo:pa,ordem:i+1,grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao}; if(window._mpTipoReady)row.maquina_custo=e.maquina_custo||null; return row;})); if(ie.error)throw ie.error; }
     // acabamentos aplicados (custo) — tabela propria, NAO lida pela producao/painel
     if(window._mpTipoReady){
       await supabaseClient.from('produto_acabamentos').delete().eq('produto_codigo',pa);

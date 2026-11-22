@@ -36,7 +36,11 @@ alter table public.materias_primas
   add column if not exists gera_zinco    boolean not null default false, -- hot stamping -> ferramental zinco
   add column if not exists sub_id        bigint,                         -- tinta DIGITAL: sub-maquina (Bobst/Conica) a que o insumo pertence
   add column if not exists tinta_branca  boolean not null default false; -- tinta DIGITAL: e o add-on de branco (soma ao base da mesma sub)
-comment on column public.materias_primas.tipo is 'substrato|laminacao|verniz|tinta|ribbon|stamping — define quais campos de custo valem. tinta: preco_kg (flexo, por quilo) OU valor_m2+sub_id (digital, por m2).';
+comment on column public.materias_primas.tipo is 'substrato|laminacao|verniz|tinta|cliche|ribbon|stamping — define quais campos de custo valem. tinta: preco_kg (flexo) OU valor_m2+sub_id (digital). cliche: valor_m2 = R$/cm2.';
+
+-- maquina de CUSTO por etapa do roteiro (sub-maquina pre-definida p/ a estruturacao de
+-- custo). A PRODUCAO/PAINEL NAO le isto (continua pelo grupo + sub escolhida ao rodar).
+alter table public.produto_etapas add column if not exists maquina_custo text;
 -- FK soft sub_id -> maquinas_sub (tinta digital vinculada a uma sub)
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'materias_primas_sub_fkey') then
