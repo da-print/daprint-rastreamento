@@ -5081,6 +5081,7 @@ function renderFicha(p){
   // ----- Custos -----
   (ready?('<div class="f-sub">Custos</div><div class="f-grid"><label class="f-fld">Faca (R$) <span class="ap-hint" style="font-weight:400">fixo por pedido</span><input id="f-faca" type="number" step="0.01" value="'+apEsc(p.custo_faca!=null?p.custo_faca:0)+'"></label></div>'):
     '<div class="f-sub">Custos</div><div class="ap-hint">Aplique o 31_custo_mp.sql e clique em “Recarregar do banco” para liberar os campos de custo.</div>')+
+  (ready?('<div id="f-custo-prev" style="margin-top:8px"></div><div class="f-row" style="margin-top:6px"><button class="ap-btn-sec" onclick="custoFichaPreview()">Calcular custo (1.000 et.)</button></div>'):'')+
   '<div class="ap-actions" style="margin-top:16px"><button class="ap-btn" onclick="salvarFicha()"><i class="ti ti-check"></i> Salvar ficha e materializar</button></div>';
   document.getElementById('ficha-conteudo').innerHTML=html;
   renderFichaConv(); renderFichaRoteiro(); renderFichaAcab();
@@ -5290,6 +5291,143 @@ function fichaAddAcab(){
   if(FICHA_ACAB.some(function(a){return String(a.materia_prima_id)===String(id);})){ alert('Esse acabamento já foi adicionado.'); return; }
   FICHA_ACAB.push({materia_prima_id:id,ocupacao:0,fita_larg_mm:null,fita_alt_mm:null,valor_zinco:0});
   sel.value=''; renderFichaAcab();
+}
+// ===================== MOTOR DE CUSTO =====================
+var CUSTO_PARAMS=null, CUSTO_HORA_SUB={};
+async function carregarCustoHoraSub(){
+  try{ var r=await supabaseClient.from('maquinas_sub_custo').select('sub_id,custo_hora');
+    CUSTO_HORA_SUB={}; if(r&&!r.error){ (r.data||[]).forEach(function(x){ CUSTO_HORA_SUB[String(x.sub_id)]=Number(x.custo_hora)||0; }); return true; }
+    return false; }catch(e){ CUSTO_HORA_SUB={}; return false; }
+}
+async function ensureCustoData(force){
+  if(window._custoReady && !force) return true;
+  try{
+    var p=await supabaseClient.from('custo_parametros').select('*').eq('id',1).maybeSingle();
+    if(p&&p.error){ window._custoReady=false; return false; }
+    CUSTO_PARAMS=(p&&p.data)||{preco_cliche_cm2:0.17,tinta_gramatura:0,tinta_preco_kg:0};
+    await carregarCustoHoraSub();
+    window._custoReady=true; return true;
+  }catch(e){ window._custoReady=false; return false; }
+}
+function custoGmap(){ var m={}; (MAQUINAS_GRUPOS_DB||[]).forEach(function(g){m[g.nome]=g;}); return m; }
+// R$/h do grupo = media das subs com custo_hora>0 (estimativa; o real por OS usaria a sub que rodou)
+function custoHoraGrupo(grupoNome){
+  var subs=(MAQUINAS_SUB_DB||[]).filter(function(s){return s.grupo===grupoNome;});
+  var vals=subs.map(function(s){return Number(CUSTO_HORA_SUB[String(s.id)])||0;}).filter(function(v){return v>0;});
+  if(!vals.length)return 0;
+  return vals.reduce(function(a,v){return a+v;},0)/vals.length;
+}
+// Cascata "quanto rodar" por etapa — ESPELHA materializarProduto (nao mexe na producao).
+function custoEsts(prod,etapas,conv,qtd,um){
+  var gmap=custoGmap();
+  var ests=(etapas||[]).map(function(e){ var g=gmap[e.grupo]||{}; return {e:e,g:g,est:estimarEtapa(prod,{qtd:qtd,um:um},g,e,conv)}; });
+  for(var i=0;i<ests.length;i++){
+    var pct=0,setupNext=0;
+    for(var k=i;k<ests.length;k++){ pct+=(Number(ests[k].g.desp_prod_pct)||0)/100; }
+    for(var k2=i+1;k2<ests.length;k2++){ if(ests[k2].est.unit===ests[i].est.unit) setupNext+=(Number(ests[k2].est.desp)||0); }
+    ests[i].qtdRodar=(Number(ests[i].est.qtd)||0)/Math.max(0.05,1-pct)+setupNext;
+  }
+  return ests;
+}
+function custoTintaFlexo(prod,m2){
+  var P=CUSTO_PARAMS||{};
+  var ft=(MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&m.sub_id==null&&m.ativo!==false;})[0];
+  var gram=ft?(Number(ft.gramatura)||0):(Number(P.tinta_gramatura)||0);
+  var pkg=ft?(Number(ft.preco_kg)||0):(Number(P.tinta_preco_kg)||0);
+  return m2*gram*((Number(prod.ocupacao_tinta)||0)/100)*pkg*(Number(prod.cores)||0);
+}
+function custoTintaDigital(prod,m2){
+  var digSubs=(MAQUINAS_SUB_DB||[]).filter(function(s){return /digital/i.test(s.grupo||'');});
+  if(!digSubs.length)return 0;
+  var subId=digSubs[0].id;  // estimativa: 1a sub digital
+  function tintaDe(branca){ return (MATERIAS_PRIMAS||[]).filter(function(m){return m.tipo==='tinta'&&String(m.sub_id)===String(subId)&&(!!m.tinta_branca)===branca&&m.ativo!==false;})[0]; }
+  var base=tintaDe(false), br=prod.tinta_branca?tintaDe(true):null;
+  return m2*((base?(Number(base.valor_m2)||0):0)+(br?(Number(br.valor_m2)||0):0));
+}
+// acabamento (MP) -> {tipo_calculo, ...} : laminacao->filme, stamping->stamping, verniz->verniz
+function custoAcabsNorm(lista){
+  return (lista||[]).map(function(pa){
+    var mp=(MATERIAS_PRIMAS||[]).filter(function(x){return String(x.id)===String(pa.materia_prima_id);})[0]; if(!mp)return null;
+    var tc=(mp.tipo==='laminacao')?'filme':(mp.tipo==='stamping')?'stamping':'verniz';
+    return {nome:mp.nome,tipo_calculo:tc,valor_m2:mp.valor_m2,gramatura:mp.gramatura,preco_kg:mp.preco_kg,setup_m:mp.setup_m,
+      gera_cliche:mp.gera_cliche,gera_zinco:mp.gera_zinco,ocupacao:pa.ocupacao,fita_larg_mm:pa.fita_larg_mm,fita_alt_mm:pa.fita_alt_mm,valor_zinco:pa.valor_zinco};
+  }).filter(Boolean);
+}
+function custoProduto(prod,etapas,conv,acabs,qtd,um){
+  prod=prod||{}; acabs=acabs||[];
+  var P=CUSTO_PARAMS||{preco_cliche_cm2:0.17,tinta_gramatura:0,tinta_preco_kg:0};
+  var tot=(Number(qtd)||0)*fatorConvFicha(conv,um);           // etiquetas liquidas
+  var alt=Number(prod.alt_etiqueta)||0, gap=Number(prod.gap_etiqueta)||0, passo=alt+gap;
+  var cores=Number(prod.cores)||0, imp=prod.impressao||'flexo';
+  var larS=Number(prod.larg_substrato)||0, larE=Number(prod.larg_etiqueta)||0;
+  var ests=custoEsts(prod,etapas,conv,qtd,um);
+  var impr=null, prm=null;
+  for(var i=0;i<ests.length;i++){ var md=(ests[i].g.modo||'fixo'); if(md==='por_cor'&&!impr)impr=ests[i]; if(ests[i].est.unit==='m'&&!prm)prm=ests[i]; }
+  var refCarr=Math.max(1,Number(prod.carreiras)||Number((impr||prm||{e:{}}).e.carreiras)||1);
+  var refRep=Math.max(1,Number(prod.repeticoes)||Number((impr||prm||{e:{}}).e.repeticoes)||1);
+  var metrosRodar=prm?(Number(prm.qtdRodar)||0):0;
+  var m2=metrosRodar*(larS/1000);
+  // ---- FIXOS ----
+  var largCm=Math.floor((larE*refCarr+(Number(prod.espaco_carreiras)||0)*(refCarr-1)+(Number(prod.esqueleto_lateral)||0))/10)+4;
+  var altCm =Math.round(((alt+gap)*refRep)/10)+4;
+  var areaCliche=Math.max(0,largCm)*Math.max(0,altCm);
+  var corCliche=(prod.chapado||imp!=='flexo')?0:cores;       // digital/sem NAO gera cliche de cor
+  var nCliche=corCliche+acabs.filter(function(a){return a.gera_cliche;}).length;
+  var cCliche=areaCliche*(Number(P.preco_cliche_cm2)||0)*nCliche;
+  var cFaca=Number(prod.custo_faca)||0;
+  var cZinco=acabs.reduce(function(s,a){return s+(a.gera_zinco?(Number(a.valor_zinco)||0):0);},0);
+  var fixo=cCliche+cFaca+cZinco;
+  // ---- VARIAVEIS ----
+  var mp=(prod.materia_prima_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.materia_prima_id);})[0]:null;
+  var vSub=0; if(mp){ var bruto=m2*(Number(mp.valor_m2)||0); vSub=bruto*(1+(Number(mp.icms_pct)||0)/100+(Number(mp.ipi_pct)||0)/100); }
+  var vHora=0, setupMAcab=acabs.reduce(function(s,a){return s+(Number(a.setup_m)||0);},0);
+  ests.forEach(function(it){
+    var vel=Number(it.est.vel)||0; if(vel<=0)return;
+    var rh=custoHoraGrupo(it.e.grupo); if(rh<=0)return;
+    var setupM=(Number(it.est.desp)||0)+((it===impr||(!impr&&it===prm))?setupMAcab:0);
+    var minutos=(Number(it.qtdRodar)||0)/vel*60 + setupM/vel*60;
+    vHora+=minutos/60*rh;
+  });
+  var vTinta=(imp==='flexo')?custoTintaFlexo(prod,m2):(imp==='digital')?custoTintaDigital(prod,m2):0;
+  var vAcab=0;
+  acabs.forEach(function(a){
+    if(a.tipo_calculo==='filme'){ vAcab+=m2*(Number(a.valor_m2)||0); }
+    else if(a.tipo_calculo==='verniz'){ vAcab+=m2*(Number(a.gramatura)||0)*((Number(a.ocupacao)||0)/100)*(Number(a.preco_kg)||0); }
+    else if(a.tipo_calculo==='stamping'){ var af=((Number(a.fita_larg_mm)||0)*(Number(a.fita_alt_mm)||0))/1e6; vAcab+=af*tot*(Number(a.valor_m2)||0); }
+  });
+  var vRibbon=0, ribbon=(prod.ribbon_id!=null)?(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.ribbon_id);})[0]:null;
+  if(ribbon&&Number(ribbon.comprimento_m)>0){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1); var metrosRb=(tot/cr)*passo/1000; vRibbon=metrosRb*((Number(ribbon.valor_rolo)||0)/Number(ribbon.comprimento_m)); }
+  var variavel=vSub+vHora+vTinta+vAcab+vRibbon, totalPedido=variavel+fixo;
+  return {etiquetas:tot,m2:m2,metrosRodar:metrosRodar,
+    fixo:{cliche:cCliche,faca:cFaca,zinco:cZinco,total:fixo,nCliche:nCliche,areaCliche:areaCliche,largCm:largCm,altCm:altCm},
+    variavel:{substrato:vSub,hora:vHora,tinta:vTinta,acabamentos:vAcab,ribbon:vRibbon,total:variavel},
+    totalPedido:totalPedido, varUnit:tot>0?variavel/tot:0, unitComFixo:tot>0?totalPedido/tot:0};
+}
+function cBRL(v){ return 'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function custoResumoHtml(r,titulo){
+  return '<div class="f-sub">'+apEsc(titulo||'Custo')+'</div>'+
+  '<div class="ap-est" style="flex-wrap:wrap;gap:14px"><span>Etiquetas: <b>'+apFmt(r.etiquetas)+'</b></span><span>m² (c/ desp.): <b>'+apFmt(r.m2)+'</b></span></div>'+
+  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Fixos</u>: <b>'+cBRL(r.fixo.total)+'</b></span><span>clichê '+cBRL(r.fixo.cliche)+' ('+r.fixo.nCliche+'× · '+apFmt(r.fixo.largCm)+'×'+apFmt(r.fixo.altCm)+' cm)</span><span>faca '+cBRL(r.fixo.faca)+'</span><span>zinco '+cBRL(r.fixo.zinco)+'</span></div>'+
+  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px"><span><u>Variáveis</u>: <b>'+cBRL(r.variavel.total)+'</b></span><span>substrato '+cBRL(r.variavel.substrato)+'</span><span>hora-máq '+cBRL(r.variavel.hora)+'</span><span>tinta '+cBRL(r.variavel.tinta)+'</span><span>acab. '+cBRL(r.variavel.acabamentos)+'</span><span>ribbon '+cBRL(r.variavel.ribbon)+'</span></div>'+
+  '<div class="ap-est" style="flex-wrap:wrap;gap:14px;margin-top:4px;font-weight:700"><span>Total do pedido: '+cBRL(r.totalPedido)+'</span><span>Unitário (c/ fixo diluído): '+cBRL(r.unitComFixo)+'</span><span>Variável/un: '+cBRL(r.varUnit)+'</span></div>';
+}
+function prodFromFicha(){
+  function gv(id){ var e=document.getElementById(id); return e?e.value:''; }
+  return { codigo_pa:FICHA_PA, descricao:fval('f-desc'),
+    larg_substrato:fnum('f-lsub'), larg_etiqueta:fnum('f-let'), alt_etiqueta:fnum('f-aet'), gap_etiqueta:fnum('f-gap'),
+    cores:fnum('f-cores'), impressao:(gv('f-imp')||'flexo'),
+    carreiras:parseInt(fnum('f-carr'))||1, repeticoes:parseInt(fnum('f-rep'))||1,
+    espaco_carreiras:fnum('f-espcarr'), esqueleto_lateral:fnum('f-esq'), chapado:!!(document.getElementById('f-chapado')||{}).checked,
+    ocupacao_tinta:fnum('f-ocup'), custo_faca:fnum('f-faca'), tinta_branca:!!(document.getElementById('f-branca')||{}).checked,
+    materia_prima_id:gv('f-mp')?Number(gv('f-mp')):null, ribbon_id:gv('f-ribbon')?Number(gv('f-ribbon')):null,
+    carreiras_ribbon:parseInt(fnum('f-carrib'))||1 };
+}
+async function custoFichaPreview(){
+  var box=document.getElementById('f-custo-prev'); if(box)box.innerHTML='<div class="ap-hint">Calculando…</div>';
+  await ensureCustoData();
+  var prod=prodFromFicha(), acabs=custoAcabsNorm(FICHA_ACAB);
+  var r=custoProduto(prod,FICHA_ROTEIRO,FICHA_CONV,acabs,1000,'UN');
+  if(box)box.innerHTML=custoResumoHtml(r,'Prévia de custo · 1.000 etiquetas')+'<div class="ap-hint" style="margin-top:4px">hora-máquina usa o R$/h por sub (aba Máquinas — ainda a cadastrar). Calcula sobre o estado atual do formulário.</div>';
 }
 function fichaCustoHtml(p){
   p=p||{};
