@@ -917,7 +917,7 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
     <div>
       <h2 style="font-size:16px;margin:0">Matérias-primas</h2>
-      <div style="font-size:12px;color:var(--text3)">Cadastro de substratos: largura, valor por m², ICMS e IPI. A ficha do produto seleciona a matéria-prima daqui.</div>
+      <div style="font-size:12px;color:var(--text3)">Cadastro de insumos por tipo (substrato, laminação, verniz, ribbon, stamping) — cada tipo com seu critério de cálculo. A ficha do produto seleciona daqui.</div>
     </div>
     <button class="btn-primary" onclick="mpNovo()">+ Nova matéria-prima</button>
   </div>
@@ -926,10 +926,24 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     <div class="mp-grid">
       <label style="grid-column:1/-1">Nome / descrição<input id="mp-nome" placeholder="ex.: COUCHÊ ADESIVO 90g"></label>
       <label>Fornecedor<input id="mp-forn" placeholder="ex.: Fornecedor X"></label>
-      <label>Largura padrão (mm)<input id="mp-larg" type="number" step="0.01" placeholder="ex.: 320"></label>
-      <label>Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="valor bruto"></label>
+      <label id="mp-tipo-label">Tipo<select id="mp-tipo" onchange="mpAplicarTipo(this.value)">
+        <option value="substrato">Substrato</option>
+        <option value="laminacao">Laminação (filme)</option>
+        <option value="verniz">Verniz</option>
+        <option value="ribbon">Ribbon</option>
+        <option value="stamping">Stamping (fita)</option>
+      </select></label>
+      <label data-tipos="substrato ribbon">Largura (mm)<input id="mp-larg" type="number" step="0.01" placeholder="ex.: 320"></label>
+      <label data-tipos="substrato laminacao stamping">Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="valor bruto"></label>
+      <label data-tipos="verniz">Gramatura (kg/m²)<input id="mp-gram" type="number" step="0.0001" placeholder="ex.: 0,003"></label>
+      <label data-tipos="verniz">Preço do quilo (R$/kg)<input id="mp-precokg" type="number" step="0.01" placeholder="0"></label>
+      <label data-tipos="ribbon">Comprimento do rolo (m)<input id="mp-compr" type="number" step="0.01" placeholder="ex.: 450"></label>
+      <label data-tipos="ribbon">Valor do rolo (R$)<input id="mp-rolo" type="number" step="0.01" placeholder="0"></label>
+      <label data-tipos="laminacao verniz stamping">Acerto/setup (m)<input id="mp-setup" type="number" step="0.01" placeholder="metros de acerto"></label>
       <label>ICMS (%)<input id="mp-icms" type="number" step="0.01" placeholder="0"></label>
       <label>IPI (%)<input id="mp-ipi" type="number" step="0.01" placeholder="0"></label>
+      <label data-tipos="verniz stamping" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-gcliche" type="checkbox" style="width:auto">Gera clichê (localizado/cold)</label>
+      <label data-tipos="stamping" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-gzinco" type="checkbox" style="width:auto">Gera zinco (hot stamping)</label>
     </div>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="btn-primary" onclick="mpSalvar()">Salvar</button>
@@ -4417,6 +4431,9 @@ async function renderMaterias(){
     var r=await supabaseClient.from('materias_primas').select('*').order('nome');
     if(r.error)throw r.error;
     MATERIAS_PRIMAS=r.data||[];
+    if(MATERIAS_PRIMAS.length){ window._mpTipoReady=('tipo' in MATERIAS_PRIMAS[0]); }
+    else { try{ var pr=await supabaseClient.from('materias_primas').select('tipo').limit(1); window._mpTipoReady=!pr.error; }catch(_){ window._mpTipoReady=false; } }
+    var ready=!!window._mpTipoReady;
     var pode=!!window._podeEditar;
     if(!MATERIAS_PRIMAS.length){ el.innerHTML='<div class="ap-hint">Nenhuma matéria-prima cadastrada ainda.'+(pode?' Use “+ Nova matéria-prima”.':'')+'</div>'; return; }
     var body=MATERIAS_PRIMAS.map(function(mp){
@@ -4428,6 +4445,7 @@ async function renderMaterias(){
       return '<tr'+(inativo?' class="off"':'')+'>'+
         '<td class="l">'+apEsc(mp.nome)+(inativo?'<span class="mp-tag">inativo</span>':'')+'</td>'+
         '<td class="l">'+vfEsc(mp.fornecedor)+'</td>'+
+        (ready?('<td class="l">'+apEsc(MPTIPO_LABEL[mp.tipo]||mp.tipo||'Substrato')+'</td>'):'')+
         '<td>'+mpFmt(mp.largura_mm)+'</td>'+
         '<td>'+mpFmt(mp.valor_m2)+'</td>'+
         '<td>'+mpFmt(mp.icms_pct)+'</td>'+
@@ -4435,19 +4453,35 @@ async function renderMaterias(){
         '<td class="l">'+acts+'</td></tr>';
     }).join('');
     el.innerHTML='<div class="mp-card" style="padding:0;overflow-x:auto"><table><thead><tr>'+
-      '<th class="l">Matéria-prima</th><th class="l">Fornecedor</th><th>Largura (mm)</th><th>Valor/m² (R$)</th><th>ICMS (%)</th><th>IPI (%)</th><th class="l"></th>'+
+      '<th class="l">Matéria-prima</th><th class="l">Fornecedor</th>'+(ready?'<th class="l">Tipo</th>':'')+'<th>Largura (mm)</th><th>Valor/m² (R$)</th><th>ICMS (%)</th><th>IPI (%)</th><th class="l"></th>'+
       '</tr></thead><tbody>'+body+'</tbody></table></div>';
   }catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar as matérias-primas.\n\nProvavelmente o 20_materias_primas.sql ainda não foi aplicado no banco.\n\nDetalhe: '+apEsc(e.message||e)+'</div>'; }
 }
+var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',ribbon:'Ribbon',stamping:'Stamping'};
+function mpSet(id,v){ var e=document.getElementById(id); if(e)e.value=(v!=null?v:''); }
+function mpAplicarTipo(tipo){
+  tipo=tipo||'substrato';
+  var labs=document.querySelectorAll('#mp-form [data-tipos]');
+  for(var i=0;i<labs.length;i++){ var ts=(labs[i].getAttribute('data-tipos')||'').split(' '); labs[i].style.display=(ts.indexOf(tipo)>=0)?'':'none'; }
+}
 function mpPreencher(mp){
   mp=mp||{};
-  document.getElementById('mp-id').value=mp.id!=null?mp.id:'';
-  document.getElementById('mp-nome').value=mp.nome||'';
-  document.getElementById('mp-forn').value=mp.fornecedor||'';
-  document.getElementById('mp-larg').value=mp.largura_mm!=null?mp.largura_mm:'';
-  document.getElementById('mp-valor').value=mp.valor_m2!=null?mp.valor_m2:'';
-  document.getElementById('mp-icms').value=mp.icms_pct!=null?mp.icms_pct:'';
-  document.getElementById('mp-ipi').value=mp.ipi_pct!=null?mp.ipi_pct:'';
+  mpSet('mp-id',mp.id!=null?mp.id:'');
+  mpSet('mp-nome',mp.nome||''); mpSet('mp-forn',mp.fornecedor||'');
+  mpSet('mp-larg',mp.largura_mm); mpSet('mp-valor',mp.valor_m2);
+  mpSet('mp-icms',mp.icms_pct); mpSet('mp-ipi',mp.ipi_pct);
+  var ready=!!window._mpTipoReady, tl=document.getElementById('mp-tipo-label');
+  if(tl)tl.style.display=ready?'':'none';
+  if(ready){
+    mpSet('mp-tipo',mp.tipo||'substrato');
+    mpSet('mp-gram',mp.gramatura); mpSet('mp-precokg',mp.preco_kg);
+    mpSet('mp-compr',mp.comprimento_m); mpSet('mp-rolo',mp.valor_rolo); mpSet('mp-setup',mp.setup_m);
+    var gc=document.getElementById('mp-gcliche'); if(gc)gc.checked=!!mp.gera_cliche;
+    var gz=document.getElementById('mp-gzinco'); if(gz)gz.checked=!!mp.gera_zinco;
+    mpAplicarTipo(mp.tipo||'substrato');
+  } else {
+    mpAplicarTipo('substrato'); // sem o 31_: so os campos de substrato
+  }
   document.getElementById('mp-form').style.display='block';
 }
 function mpNovo(){ if(!window._podeEditar){alert('Sem permissão para editar.');return;} mpPreencher({}); document.getElementById('mp-nome').focus(); }
@@ -4463,6 +4497,16 @@ async function mpSalvar(){
     icms_pct:mpNum(document.getElementById('mp-icms').value)||0,
     ipi_pct:mpNum(document.getElementById('mp-ipi').value)||0,
     atualizado_em:new Date().toISOString()};
+  if(window._mpTipoReady){
+    payload.tipo=(document.getElementById('mp-tipo')||{}).value||'substrato';
+    payload.gramatura=mpNum(document.getElementById('mp-gram').value)||0;
+    payload.preco_kg=mpNum(document.getElementById('mp-precokg').value)||0;
+    payload.comprimento_m=mpNum(document.getElementById('mp-compr').value)||0;
+    payload.valor_rolo=mpNum(document.getElementById('mp-rolo').value)||0;
+    payload.setup_m=mpNum(document.getElementById('mp-setup').value)||0;
+    payload.gera_cliche=!!(document.getElementById('mp-gcliche')||{}).checked;
+    payload.gera_zinco=!!(document.getElementById('mp-gzinco')||{}).checked;
+  }
   try{
     var r;
     if(id){ r=await supabaseClient.from('materias_primas').update(payload).eq('id',Number(id)); }
