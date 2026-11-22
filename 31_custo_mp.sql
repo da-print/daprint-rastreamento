@@ -33,8 +33,18 @@ alter table public.materias_primas
   add column if not exists valor_rolo    numeric not null default 0,  -- ribbon: R$/rolo
   add column if not exists setup_m       numeric not null default 0,  -- acabamento: metros de acerto somados ao setup
   add column if not exists gera_cliche   boolean not null default false, -- verniz localizado / cold stamping -> +1 cliche
-  add column if not exists gera_zinco    boolean not null default false; -- hot stamping -> ferramental zinco
-comment on column public.materias_primas.tipo is 'substrato|laminacao|verniz|tinta|ribbon|stamping — define quais campos de custo valem. tinta: preco_kg (flexo, por quilo) e/ou valor_m2 (digital, por m2).';
+  add column if not exists gera_zinco    boolean not null default false, -- hot stamping -> ferramental zinco
+  add column if not exists sub_id        bigint,                         -- tinta DIGITAL: sub-maquina (Bobst/Conica) a que o insumo pertence
+  add column if not exists tinta_branca  boolean not null default false; -- tinta DIGITAL: e o add-on de branco (soma ao base da mesma sub)
+comment on column public.materias_primas.tipo is 'substrato|laminacao|verniz|tinta|ribbon|stamping — define quais campos de custo valem. tinta: preco_kg (flexo, por quilo) OU valor_m2+sub_id (digital, por m2).';
+-- FK soft sub_id -> maquinas_sub (tinta digital vinculada a uma sub)
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'materias_primas_sub_fkey') then
+    alter table public.materias_primas
+      add constraint materias_primas_sub_fkey
+      foreign key (sub_id) references public.maquinas_sub(id) on delete set null;
+  end if;
+end $$;
 
 -- =====================================================================
 -- B) PRODUTOS: ingredientes de custo na ficha (uma ficha so). (repeticoes p/ cliche
@@ -47,7 +57,8 @@ alter table public.produtos
   add column if not exists custo_faca        numeric  not null default 0,  -- R$ fixo por pedido
   add column if not exists ocupacao_tinta    numeric  not null default 0,  -- % ocupacao media de tinta
   add column if not exists ribbon_id         bigint,                       -- -> materias_primas (tipo ribbon)
-  add column if not exists carreiras_ribbon  integer  not null default 1;
+  add column if not exists carreiras_ribbon  integer  not null default 1,
+  add column if not exists tinta_branca      boolean  not null default false; -- flag na ficha: usa tinta branca (digital)
 -- FK soft ribbon_id -> materias_primas(id) (on delete set null)
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'produtos_ribbon_mp_fkey') then

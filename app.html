@@ -934,17 +934,20 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
         <option value="ribbon">Ribbon</option>
         <option value="stamping">Stamping (fita)</option>
       </select></label>
-      <label data-tipos="substrato ribbon">Largura (mm)<input id="mp-larg" type="number" step="0.01" placeholder="ex.: 320"></label>
-      <label data-tipos="substrato laminacao stamping tinta">Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="digital: R$/m²"></label>
-      <label data-tipos="verniz tinta">Gramatura (kg/m²)<input id="mp-gram" type="number" step="0.0001" placeholder="ex.: 0,003"></label>
-      <label data-tipos="verniz tinta">Preço do quilo (R$/kg)<input id="mp-precokg" type="number" step="0.01" placeholder="flexo: R$/kg"></label>
-      <label data-tipos="ribbon">Comprimento do rolo (m)<input id="mp-compr" type="number" step="0.01" placeholder="ex.: 450"></label>
-      <label data-tipos="ribbon">Valor do rolo (R$)<input id="mp-rolo" type="number" step="0.01" placeholder="0"></label>
-      <label data-tipos="laminacao verniz stamping">Acerto/setup (m)<input id="mp-setup" type="number" step="0.01" placeholder="metros de acerto"></label>
+      <label id="mpf-aplic">Aplicação<select id="mp-tinta-aplic" onchange="mpAplicarTipo((document.getElementById('mp-tipo')||{}).value)"><option value="flexo">Flexo (R$/kg)</option><option value="digital">Digital (R$/m²)</option></select></label>
+      <label id="mpf-larg">Largura (mm)<input id="mp-larg" type="number" step="0.01" placeholder="ex.: 320"></label>
+      <label id="mpf-valor">Valor por m² (R$)<input id="mp-valor" type="number" step="0.0001" placeholder="digital: R$/m²"></label>
+      <label id="mpf-gram">Gramatura (kg/m²)<input id="mp-gram" type="number" step="0.0001" placeholder="ex.: 0,003"></label>
+      <label id="mpf-precokg">Preço do quilo (R$/kg)<input id="mp-precokg" type="number" step="0.01" placeholder="flexo: R$/kg"></label>
+      <label id="mpf-sub">Sub-máquina (digital)<select id="mp-sub"><option value="">—</option></select></label>
+      <label id="mpf-compr">Comprimento do rolo (m)<input id="mp-compr" type="number" step="0.01" placeholder="ex.: 450"></label>
+      <label id="mpf-rolo">Valor do rolo (R$)<input id="mp-rolo" type="number" step="0.01" placeholder="0"></label>
+      <label id="mpf-setup">Acerto/setup (m)<input id="mp-setup" type="number" step="0.01" placeholder="metros de acerto"></label>
       <label>ICMS (%)<input id="mp-icms" type="number" step="0.01" placeholder="0"></label>
       <label>IPI (%)<input id="mp-ipi" type="number" step="0.01" placeholder="0"></label>
-      <label data-tipos="verniz stamping" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-gcliche" type="checkbox" style="width:auto">Gera clichê (localizado/cold)</label>
-      <label data-tipos="stamping" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-gzinco" type="checkbox" style="width:auto">Gera zinco (hot stamping)</label>
+      <label id="mpf-branca" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-branca" type="checkbox" style="width:auto">É tinta branca (add-on sobre o base)</label>
+      <label id="mpf-gcliche" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-gcliche" type="checkbox" style="width:auto">Gera clichê (localizado/cold)</label>
+      <label id="mpf-gzinco" style="flex-direction:row;align-items:center;gap:6px"><input id="mp-gzinco" type="checkbox" style="width:auto">Gera zinco (hot stamping)</label>
     </div>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="btn-primary" onclick="mpSalvar()">Salvar</button>
@@ -4446,7 +4449,7 @@ async function renderMaterias(){
       return '<tr'+(inativo?' class="off"':'')+'>'+
         '<td class="l">'+apEsc(mp.nome)+(inativo?'<span class="mp-tag">inativo</span>':'')+'</td>'+
         '<td class="l">'+vfEsc(mp.fornecedor)+'</td>'+
-        (ready?('<td class="l">'+apEsc(MPTIPO_LABEL[mp.tipo]||mp.tipo||'Substrato')+'</td>'):'')+
+        (ready?('<td class="l">'+apEsc(mpTipoDesc(mp))+'</td>'):'')+
         '<td>'+mpFmt(mp.largura_mm)+'</td>'+
         '<td>'+mpFmt(mp.valor_m2)+'</td>'+
         '<td>'+mpFmt(mp.icms_pct)+'</td>'+
@@ -4459,11 +4462,34 @@ async function renderMaterias(){
   }catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar as matérias-primas.\n\nProvavelmente o 20_materias_primas.sql ainda não foi aplicado no banco.\n\nDetalhe: '+apEsc(e.message||e)+'</div>'; }
 }
 var MPTIPO_LABEL={substrato:'Substrato',laminacao:'Laminação',verniz:'Verniz',tinta:'Tinta',ribbon:'Ribbon',stamping:'Stamping'};
+function mpTipoDesc(mp){
+  var t=MPTIPO_LABEL[mp.tipo]||mp.tipo||'Substrato';
+  if(mp.tipo==='tinta'){
+    if(mp.sub_id!=null){ var s=(MAQUINAS_SUB_DB||[]).filter(function(x){return String(x.id)===String(mp.sub_id);})[0]; t+=' · digital'+(s?(' '+s.nome):'')+(mp.tinta_branca?' (branca)':''); }
+    else t+=' · flexo';
+  }
+  return t;
+}
 function mpSet(id,v){ var e=document.getElementById(id); if(e)e.value=(v!=null?v:''); }
 function mpAplicarTipo(tipo){
   tipo=tipo||'substrato';
-  var labs=document.querySelectorAll('#mp-form [data-tipos]');
-  for(var i=0;i<labs.length;i++){ var ts=(labs[i].getAttribute('data-tipos')||'').split(' '); labs[i].style.display=(ts.indexOf(tipo)>=0)?'':'none'; }
+  var aplic=((document.getElementById('mp-tinta-aplic')||{}).value)||'flexo';
+  var td=(tipo==='tinta'&&aplic==='digital'), tf=(tipo==='tinta'&&aplic==='flexo');
+  var show={
+    'mpf-aplic': tipo==='tinta',
+    'mpf-larg':  (tipo==='substrato'||tipo==='ribbon'),
+    'mpf-valor': (tipo==='substrato'||tipo==='laminacao'||tipo==='stamping'||td),
+    'mpf-gram':  (tipo==='verniz'||tf),
+    'mpf-precokg':(tipo==='verniz'||tf),
+    'mpf-sub':   td,
+    'mpf-branca':td,
+    'mpf-compr': tipo==='ribbon',
+    'mpf-rolo':  tipo==='ribbon',
+    'mpf-setup': (tipo==='laminacao'||tipo==='verniz'||tipo==='stamping'),
+    'mpf-gcliche':(tipo==='verniz'||tipo==='stamping'),
+    'mpf-gzinco':tipo==='stamping'
+  };
+  Object.keys(show).forEach(function(id){ var e=document.getElementById(id); if(e)e.style.display=show[id]?'':'none'; });
 }
 function mpPreencher(mp){
   mp=mp||{};
@@ -4471,6 +4497,8 @@ function mpPreencher(mp){
   mpSet('mp-nome',mp.nome||''); mpSet('mp-forn',mp.fornecedor||'');
   mpSet('mp-larg',mp.largura_mm); mpSet('mp-valor',mp.valor_m2);
   mpSet('mp-icms',mp.icms_pct); mpSet('mp-ipi',mp.ipi_pct);
+  var subSel=document.getElementById('mp-sub');
+  if(subSel)subSel.innerHTML='<option value="">—</option>'+(MAQUINAS_SUB_DB||[]).map(function(s){return '<option value="'+s.id+'">'+apEsc((s.grupo||'')+' · '+(s.nome||''))+'</option>';}).join('');
   var ready=!!window._mpTipoReady, tl=document.getElementById('mp-tipo-label');
   if(tl)tl.style.display=ready?'':'none';
   if(ready){
@@ -4479,6 +4507,9 @@ function mpPreencher(mp){
     mpSet('mp-compr',mp.comprimento_m); mpSet('mp-rolo',mp.valor_rolo); mpSet('mp-setup',mp.setup_m);
     var gc=document.getElementById('mp-gcliche'); if(gc)gc.checked=!!mp.gera_cliche;
     var gz=document.getElementById('mp-gzinco'); if(gz)gz.checked=!!mp.gera_zinco;
+    var ap=document.getElementById('mp-tinta-aplic'); if(ap)ap.value=(mp.sub_id!=null?'digital':'flexo');
+    if(subSel)subSel.value=(mp.sub_id!=null?String(mp.sub_id):'');
+    var br=document.getElementById('mp-branca'); if(br)br.checked=!!mp.tinta_branca;
     mpAplicarTipo(mp.tipo||'substrato');
   } else {
     mpAplicarTipo('substrato'); // sem o 31_: so os campos de substrato
@@ -4507,6 +4538,11 @@ async function mpSalvar(){
     payload.setup_m=mpNum(document.getElementById('mp-setup').value)||0;
     payload.gera_cliche=!!(document.getElementById('mp-gcliche')||{}).checked;
     payload.gera_zinco=!!(document.getElementById('mp-gzinco')||{}).checked;
+    var _aplic=((document.getElementById('mp-tinta-aplic')||{}).value)||'flexo';
+    if(payload.tipo==='tinta'&&_aplic==='digital'){
+      payload.sub_id=Number((document.getElementById('mp-sub')||{}).value)||null;
+      payload.tinta_branca=!!(document.getElementById('mp-branca')||{}).checked;
+    } else { payload.sub_id=null; payload.tinta_branca=false; }
   }
   try{
     var r;
