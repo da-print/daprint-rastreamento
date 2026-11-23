@@ -599,6 +599,7 @@ body.sb-collapsed .sb-badge{ display:none !important }
     <a class="sb-i" data-aba="materias" href="#" onclick="navAba('materias');return false" title="Matérias-primas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg><span>Matérias-primas</span></a>
     <a class="sb-i" data-aba="maquinas" href="#" onclick="navAba('maquinas');return false" title="Máquinas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><rect x="7" y="14" width="10" height="6"/></svg><span>Máquinas</span></a>
     <a class="sb-i" data-aba="custo" href="#" onclick="navAba('custo');return false" title="Custo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.4 0-2.5.9-2.5 2s1.1 1.7 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2A2.5 2 0 0 1 9.5 15"/><line x1="12" y1="6" x2="12" y2="18"/></svg><span>Custo</span></a>
+    <a class="sb-i" data-aba="impostos" href="#" onclick="navAba('impostos');return false" title="Impostos"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg><span>Impostos</span></a>
     <a class="sb-i" data-aba="vendedores" href="#" onclick="navAba('vendedores');return false" title="Vendedores"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="3" y1="12" x2="21" y2="12"/></svg><span>Vendedores</span></a>
     <a class="sb-i" data-aba="usuarios" href="#" onclick="navAba('usuarios');return false" title="Usuários"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M21 20a6 6 0 0 0-4.5-5.8"/></svg><span>Usuários</span></a>
     <a class="sb-i" data-aba="historico" href="#" onclick="navAba('historico');return false" title="Histórico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 15 14"/></svg><span>Histórico</span></a>
@@ -962,6 +963,11 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 <div id="custo-view" style="display:none">
   <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Custo</h2><div style="font-size:12px;color:var(--text3)">Parâmetros globais + simulador. Hora-máquina (R$/h) fica em Máquinas; acabamentos/ribbon/tinta nas Matérias-primas.</div></div>
   <div id="custo-conteudo"></div>
+</div>
+
+<div id="impostos-view" style="display:none">
+  <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Impostos</h2><div style="font-size:12px;color:var(--text3)">ICMS por UF de destino + PIS/COFINS. Usados no cálculo de margem. IPI vem do IPI da matéria-prima do item.</div></div>
+  <div id="impostos-conteudo"></div>
 </div>
 
 <div id="kpis-view" style="display:none">
@@ -1445,7 +1451,7 @@ function desligarRealtime(){
 // Mostra/esconde recursos conforme o papel do usuario.
 // ===================== PERMISSÕES POR PAPEL (flags; gestor edita na aba Permissões) =====================
 var _PERMS={}; // papel -> {chave:bool}
-var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','usuarios','historico','listas','permissoes'];
+var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','impostos','usuarios','historico','listas','permissoes'];
 function permDefault(papel,chave){
   if(chave.indexOf('ver_')===0){ var aba=chave.slice(4); return PERM_GESTOR_TABS.indexOf(aba)<0; } // só gestor nas abas de cadastro; demais visíveis
   if(chave==='acao_editar')return papel==='editor';
@@ -1462,7 +1468,7 @@ async function carregarPermissoes(){
   catch(e){}
 }
 var PERM_PAPEIS=[['editor','Editor'],['visualizador','Visualizador'],['visualizador_maquina','Operador'],['representante','Representante']];
-var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
+var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
 var PERM_ACOES=[['acao_editar','Editar programação / finalizar'],['acao_upload','Subir planilhas (upload)'],['acao_apontar','Apontar produção']];
 async function permSet(papel,chave,val){
   try{ var r=await supabaseClient.from('papel_permissoes').upsert({papel:papel,chave:chave,permitido:!!val},{onConflict:'papel,chave'}); if(r.error)throw r.error;
@@ -2309,6 +2315,9 @@ function mudarAba(aba){
   var cuv=document.getElementById('custo-view');
   if(cuv)cuv.style.display=aba==='custo'?'block':'none';
   if(aba==='custo'&&typeof renderCusto==='function')renderCusto();
+  var imv=document.getElementById('impostos-view');
+  if(imv)imv.style.display=aba==='impostos'?'block':'none';
+  if(aba==='impostos'&&typeof renderImpostos==='function')renderImpostos();
   if(aba==='usuarios'){uAtualizarCampos();carregarListaUsuarios();}
   var ha=document.getElementById('header-acoes');
   if(ha)ha.style.display=(aba==='painel')?'flex':'none';
@@ -5556,6 +5565,49 @@ async function custoSimular(){
   var r=custoProduto(prod,etapas,conv,acab,qtd,um);
   if(box)box.innerHTML=custoResumoHtml(r,'Custo · '+apEsc(pa)+' · '+apFmt(qtd)+' '+apEsc(um));
 }
+// ===================== ABA IMPOSTOS (ICMS por UF + PIS/COFINS) =====================
+var IMPOSTO_UF=[], IMPOSTO_PARAMS=null;
+async function ensureImpostos(){
+  try{
+    var u=await supabaseClient.from('imposto_uf').select('*').order('uf');
+    var p=await supabaseClient.from('custo_parametros').select('pis_cofins_pct').eq('id',1).maybeSingle();
+    if((u&&u.error)||(p&&p.error))return false;
+    IMPOSTO_UF=(u&&u.data)||[]; IMPOSTO_PARAMS=(p&&p.data)||{pis_cofins_pct:0}; return true;
+  }catch(e){ return false; }
+}
+async function renderImpostos(){
+  var el=document.getElementById('impostos-conteudo'); if(!el)return;
+  var pode=!!window._podeEditar; el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  if(!(await ensureImpostos())){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os impostos.\nAplique o 32_margem.sql e recarregue.</div>'; return; }
+  var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
+  var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px', ro=pode?'':' disabled';
+  var rows=IMPOSTO_UF.map(function(x){
+    return '<tr><td class="l" style="font-weight:600;padding:4px 8px">'+apEsc(x.uf||'')+'</td>'+
+      '<td style="padding:4px 8px"><input type="number" step="0.01" value="'+apEsc(x.icms_pct!=null?x.icms_pct:0)+'" style="'+inp+';width:100px"'+ro+' onchange="impSalvarIcms(\''+apEsc(x.uf)+'\',this.value)"></td>'+
+      '<td class="l" style="padding:4px 8px">'+(pode?('<button class="btn-sec" onclick="impRemoverUF(\''+apEsc(x.uf)+'\')">✕</button>'):'')+'</td></tr>';
+  }).join('');
+  el.innerHTML=
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">PIS/COFINS <span class="ap-hint" style="font-weight:400">aplicado "por dentro" antes do ICMS</span></div>'+
+      '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text3);max-width:220px">Alíquota (%)<input type="number" step="0.01" value="'+apEsc(IMPOSTO_PARAMS.pis_cofins_pct!=null?IMPOSTO_PARAMS.pis_cofins_pct:0)+'" style="'+inp+'"'+ro+' onchange="impSalvarPC(this.value)"></label></div>'+
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">ICMS por UF de destino <span class="ap-hint" style="font-weight:400">saindo de SP</span></div>'+
+      '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px"><thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th class="l" style="text-align:left;padding:4px 8px">UF</th><th class="l" style="text-align:left;padding:4px 8px">ICMS (%)</th><th></th></tr></thead><tbody>'+(rows||'<tr><td class="l" colspan="3" style="padding:6px;color:var(--text3)">Nenhuma UF cadastrada.</td></tr>')+'</tbody></table></div>'+
+      (pode?('<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><input id="imp-nova-uf" placeholder="UF" maxlength="2" style="'+inp+';width:70px;text-transform:uppercase"><input id="imp-nova-icms" type="number" step="0.01" placeholder="ICMS %" style="'+inp+';width:110px"><button class="btn-primary" onclick="impAddUF()">+ Adicionar UF</button></div>'):'')+
+    '</div>';
+}
+async function impSalvarPC(val){ if(!window._podeEditar)return;
+  try{ var r=await supabaseClient.from('custo_parametros').update({pis_cofins_pct:parseFloat(val)||0,atualizado_em:new Date().toISOString()}).eq('id',1); if(r.error)throw r.error; if(IMPOSTO_PARAMS)IMPOSTO_PARAMS.pis_cofins_pct=parseFloat(val)||0; }
+  catch(e){ alert('Não foi possível salvar o PIS/COFINS.\n'+(e.message||e)); } }
+async function impSalvarIcms(uf,val){ if(!window._podeEditar)return;
+  try{ var r=await supabaseClient.from('imposto_uf').update({icms_pct:parseFloat(val)||0,atualizado_em:new Date().toISOString()}).eq('uf',uf); if(r.error)throw r.error; var x=IMPOSTO_UF.filter(function(y){return y.uf===uf;})[0]; if(x)x.icms_pct=parseFloat(val)||0; }
+  catch(e){ alert('Não foi possível salvar o ICMS.\n'+(e.message||e)); } }
+async function impAddUF(){ if(!window._podeEditar)return;
+  var uf=((document.getElementById('imp-nova-uf')||{}).value||'').trim().toUpperCase(), icms=parseFloat((document.getElementById('imp-nova-icms')||{}).value)||0;
+  if(uf.length!==2){ alert('Informe a UF (2 letras).'); return; }
+  try{ var r=await supabaseClient.from('imposto_uf').upsert({uf:uf,icms_pct:icms,atualizado_em:new Date().toISOString()}); if(r.error)throw r.error; renderImpostos(); }
+  catch(e){ alert('Não foi possível adicionar.\n'+(e.message||e)); } }
+async function impRemoverUF(uf){ if(!window._podeEditar)return; if(!confirm('Remover a UF '+uf+'?'))return;
+  try{ var r=await supabaseClient.from('imposto_uf').delete().eq('uf',uf); if(r.error)throw r.error; renderImpostos(); }
+  catch(e){ alert('Não foi possível remover.\n'+(e.message||e)); } }
 function fichaCustoHtml(p){
   p=p||{};
   return '<div class="f-sub">Custos do produto <span class="ap-hint" style="font-weight:400">campos do cálculo de custo</span></div>'+
