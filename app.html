@@ -5722,25 +5722,28 @@ function margemBlocoHtml(r,v,qtd,um){
   var finalPct=taxasFinal.reduce(function(a,t){return a+(Number(t.aliquota)||0);},0)+icmsUF+comissao;
   var row=function(lbl,val,strong){ return '<tr'+(strong?' style="font-weight:700"':'')+'><td class="l">'+lbl+'</td><td>'+val+'</td></tr>'; };
   var head='<style>.mgT{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}.mgT td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:right}.mgT td.l{text-align:left}.mgT .h td{background:var(--bg,rgba(0,0,0,.04));font-weight:700;color:var(--text3);text-transform:uppercase;font-size:11px}</style>';
-  if((1-apos/100)<=0||(1-finalPct/100)<=0){ return head+'<div class="ap-hint" style="margin-top:12px">As alíquotas somam ≥ 100% (após: '+apFmt(apos)+'% · final: '+apFmt(finalPct)+'%). Revise os impostos/comissão — não dá para apurar a margem "por dentro".</div>'; }
+  if((1-apos/100)<=0){ return head+'<div class="ap-hint" style="margin-top:12px">As alíquotas "após os custos" somam ≥ 100% ('+apFmt(apos)+'%). Revise os impostos — não dá para apurar "por dentro".</div>'; }
+  // "Apos os custos" (PIS/COFINS): por dentro sobre o CUSTO (base = custo reajustado).
   var subtotal1=custoLiq/(1-apos/100);
-  var resultado=subtotal1/(1-finalPct/100);
+  // "No final" (ICMS, IRRF, frete, comissao...): incidem sobre a RECEITA da venda.
+  var finalTotal=receita*(finalPct/100);
+  var resultado=subtotal1+finalTotal;
   var margem=receita-resultado, margemPct=receita>0?(margem/receita*100):0;
   var html=head+'<div class="f-sub">Impostos e margem · '+apEsc(custoCliLabel(v.cliente_codigo))+'</div><table class="mgT"><tbody>';
   html+=row('Custo líquido (base)', cBRL(custoLiq), true);
   if(!comNota)html+='<tr><td class="l" colspan="2" style="color:var(--text3);font-style:italic">Venda SEM nota — impostos zerados (comissão continua).</td></tr>';
-  if(taxasApos.length){ html+='<tr class="h"><td class="l" colspan="2">Após os custos</td></tr>';
+  if(taxasApos.length){ html+='<tr class="h"><td class="l" colspan="2">Após os custos (por dentro, sobre o custo)</td></tr>';
     taxasApos.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(subtotal1*(Number(t.aliquota)||0)/100)); }); }
-  html+='<tr class="h"><td class="l" colspan="2">No final</td></tr>';
-  taxasFinal.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(resultado*(Number(t.aliquota)||0)/100)); });
-  if(comNota)html+=row('ICMS '+apEsc(uf||'?')+' ('+apFmt(icmsUF)+'%)', cBRL(resultado*icmsUF/100));
-  html+=row('Comissão ('+apFmt(comissao)+'%)', cBRL(resultado*comissao/100));
+  html+='<tr class="h"><td class="l" colspan="2">No final (sobre a receita da venda)</td></tr>';
+  taxasFinal.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(receita*(Number(t.aliquota)||0)/100)); });
+  if(comNota)html+=row('ICMS '+apEsc(uf||'?')+' ('+apFmt(icmsUF)+'%)', cBRL(receita*icmsUF/100));
+  html+=row('Comissão ('+apFmt(comissao)+'%)', cBRL(receita*comissao/100));
   html+=row('Resultado (custo + impostos)', cBRL(resultado), true);
   html+='<tr class="h"><td class="l" colspan="2">Preço e margem</td></tr>';
   html+=row('Receita ('+cBRL(v.preco)+' / '+apEsc(v.preco_um)+' × '+apFmt(unidPreco)+' '+apEsc(v.preco_um)+')', '<b>'+cBRL(receita)+'</b>');
   html+=row('<b>Margem</b>', '<b style="color:'+(margem>=0?'var(--accent)':'#c0392b')+'">'+cBRL(margem)+' · '+apFmt(margemPct)+'%</b>', false);
   html+='</tbody></table>';
-  html+='<div class="ap-hint" style="margin-top:6px">IPI fica fora (repassado, não reduz margem). Impostos "por dentro": a base expande pelo divisor.</div>';
+  html+='<div class="ap-hint" style="margin-top:6px">PIS/COFINS ("após custos") incide por dentro sobre o custo; os impostos "no final" (ICMS, IRRF, frete, comissão) incidem sobre a receita da venda. IPI fica fora (repassado, não reduz margem).</div>';
   return html;
 }
 // ===================== ABA IMPOSTOS (impostos/taxas configuraveis + ICMS por UF) =====================
