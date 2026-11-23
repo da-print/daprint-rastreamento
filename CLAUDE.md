@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-11-20.
+Última atualização: 2026-11-22.
 
 ## 1. Visão geral
 
@@ -317,7 +317,8 @@ apontamento (ver `aplicar_apontamento`).
 **`27_prioridade.sql`** (coluna `overrides.prioridade`; idempotente — ver §15) →
 **`28_batida_setup.sql`** (generaliza `iniciar_setup_pagina` p/ o grupo em `modo='unidade'`; idempotente — ver §15) →
 **`29_recalcular_imagens.sql`** (`_recompute_imagens` interna + `recalcular_op_imagens` chamável; lançamento manual recalcula; idempotente — ver §15) →
-**`30_setup_trechos.sql`** (evento `setup_lancamento` + `parada_fim`/`status_operacao_log` cientes da fase setup×produção; idempotente — ver §15).
+**`30_setup_trechos.sql`** (evento `setup_lancamento` + `parada_fim`/`status_operacao_log` cientes da fase setup×produção; idempotente — ver §15) →
+**`31_custo_mp.sql`** (CUSTO v2 — **substitui o `22_` órfão, NÃO aplicar o 22_**: `tipo`+campos de custo em `materias_primas`; colunas de custo em `produtos` incl. `impressao`/`carreiras`/`repeticoes`/`tinta_branca`; `produto_etapas.maquina_custo`; `produto_acabamentos`→materias_primas; `maquinas_sub_custo` [custo_hora + insumo_m2]; `custo_parametros`; dropa a FK antiga `produtos_ribbon_id_fkey` e reconcilia `produto_acabamentos`; idempotente — ver §17).
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -495,7 +496,12 @@ no formato do import (reimportável), e **overlay de progresso** no import (`mos
 
 **PENDENTE:** Vendedores e Usuários em lista (padrão das Máquinas); fase de escala (índices/retenção).
 
-## 13. Custo do produto vendido (2026-11-16)
+## 13. Custo do produto vendido (2026-11-16) — ⚠️ SUPERADO pela §17
+
+**NÃO use esta seção nem o `22_custo_produto.sql`.** A arquitetura de custo foi **refeita** (unificada
+nas matérias-primas por tipo, ficha única, motor detalhado) — ver **§17**. O `22_` ficou **órfão** (não
+aplicar) e o `31_` o substitui. O texto abaixo é histórico (fórmulas de clichê/tinta/ribbon seguem válidas,
+só mudou ONDE os dados são cadastrados e lidos).
 
 **Status: desenvolvido LOCAL, NÃO publicado.** Migration `22_custo_produto.sql` ainda **não aplicada**
 no banco e `app.html` **não publicado** (aguarda teste do usuário). Tudo aditivo e com gate
@@ -684,4 +690,99 @@ longos. `30_` (idempotente):
   de KPI `kpiHistHtml`). Helper `apSomaSetupLanc`.
 
 **PENDENTE desta leva:** aplicar `26_`–`30_` no banco e publicar o `app.html` da branch
-`feat/acoes-prioridade`; retomar os **custos** (§13).
+`feat/acoes-prioridade`; retomar os **custos** (§17).
+
+## 16. KPIs — nível-OS físico, MP+setup, setup real/est (2026-11-20 a 22)
+
+Tudo na branch `feat/acoes-prioridade`; só frontend (sem schema). Validado pelo usuário.
+
+- **Desperdício no NÍVEL-OS = FÍSICO** (card do topo, coluna da tabela "por OS" e Total do popup).
+  Antes somava o refugo por etapa (contava o mesmo substrato 2×). Agora:
+  **Desp. real** = `rodado da 1ª etapa − líquido` (`kOsMetros.qtd_real − qtd_est`); **Desp. vs previsto** =
+  `rodado da 1ª etapa − previsto a rodar da 1ª etapa` (o previsto da 1ª etapa já embute a cascata).
+  **%**: Desp. real sobre o **líquido** ("a mais que o líquido"); vs previsto sobre o **previsto**.
+  As linhas **por máquina** e **por etapa** (popup) seguem o **refugo operacional por etapa** (`rodado − kBase`),
+  então a soma por máquina NÃO bate com o card da OS — proposital (medidas diferentes; há legenda).
+- **KPI "Por matéria-prima" inclui o SETUP** no m²: `m² rodado = (qtd_real + desp_setup_real) × largura`;
+  `m² estimado = (previsto a rodar + desp_setup_est) × largura` (o acerto também consome substrato).
+- **Setup em metros com comparativo real/est** nas tabelas **por máquina** e **por OS** e no **popup**
+  (coluna "Desp. setup real/est"); o card do topo já trazia estim.+%. Setup continua **somando** entre etapas.
+
+**Parser de OP → fichas (`tools/importar_fichas_op.py`): ABORTADO.** Chegou a ler os PDFs de OP do ERP e
+gerar a planilha no formato do import de fichas, mas o usuário **desistiu** (risco de leitura/dado errado).
+O script existe na branch, inerte; não é o caminho atual.
+
+## 17. Custo do produto vendido — v2, UNIFICADO nas matérias-primas (2026-11-21 a 22)
+
+**Status:** branch `feat/acoes-prioridade`; `31_custo_mp.sql` **aplicado em teste**, `app.html` **não publicado**.
+Validado item a item pelo usuário. **SUBSTITUI a §13/`22_`** (órfão — não aplicar). **Produção/painel 100%
+INTOCADOS**: os campos novos são aditivos e lidos **só** pelo motor de custo; o painel segue lendo
+`produto_etapas`/`produtos`/`pcp` como sempre. Gates: `window._mpTipoReady` (31_ aplicado) + `_podeEditar`.
+
+### Decisão de arquitetura
+**Tudo se cadastra nas Matérias-primas, por `tipo`.** Não há "parâmetros globais". `materias_primas.tipo` ∈
+`substrato | laminacao | verniz | tinta | cliche | ribbon | stamping`, cada tipo com seus campos de cálculo
+(`20_`/`21_` + `31_`). A **ficha do produto é ÚNICA** (produção + custo no mesmo form). A **aba Custo** fica
+só com o **simulador**. `31_` é idempotente e reconcilia resíduos do `22_` (dropa a FK antiga
+`produtos_ribbon_id_fkey`; ajusta `produto_acabamentos`).
+
+### Matérias-primas por tipo (campos de cálculo)
+- **substrato**: `valor_m2` (BRUTO, R$/m²), `largura_mm`, `icms_pct`, `ipi_pct`.
+- **laminação / stamping (fita)**: `valor_m2` (R$/m²).
+- **verniz**: `gramatura` (**g/m²**) + `preco_kg` (R$/kg); flag `gera_cliche` (localizado/cold → +1 clichê).
+- **tinta**: aplicação **flexo** (`gramatura` g/m² + `preco_kg`) OU **digital** (`valor_m2` R$/m² + `sub_id`
+  = sub-máquina digital + flag `tinta_branca` = add-on de branco sobre o base da mesma sub).
+- **clichê**: `valor_m2` = **R$/cm²**.
+- **ribbon**: `comprimento_m` (m/rolo) + `valor_rolo` (R$/rolo) + `largura_mm`.
+- Comuns a acabamentos: `setup_m` (acerto), `gera_cliche`, `gera_zinco` (hot → zinco).
+- A lista mostra o valor na unidade certa por tipo (`mpValorCol`: /kg verniz/tinta-flexo, /rolo ribbon,
+  /cm² clichê, /m² demais). Form: campos trocam por tipo (`mpAplicarTipo`), com aplicação flexo/digital p/ tinta.
+
+### Ficha única (ordem das seções + gatilho)
+`renderFicha`: **Dados técnicos** (PA, descrição, **Impressão** [gatilho: sem/digital/flexo], larg/alt/gap, e
+— só flexo — espaço entre carreiras, **nº de carreiras**, **repetições**, esqueleto) → **Cores e processos**
+(só impresso; nº cores, ocupação de tinta, chapado, tinta branca[digital]) → **Acabamentos**
+(`produto_acabamentos`: verniz/laminação/cold/hot; verniz localizado → ocupação; stamping → fita L×A; hot →
+valor do zinco) → **Matéria-prima** (substrato + largura) → **Ribbon** (MP tipo ribbon + carreiras de ribbon) →
+**Conversões** → **Roteiro de produção** (inalterado; cada etapa ganhou **"Máq. custo"** = sub só p/ custo,
+`produto_etapas.maquina_custo`) → **Custos** (faca R$) → **Prévia de custo (1.000 et.)**.
+O gatilho **`impressao`** (`produtos.impressao`) esconde seções (`fichaAplicarImpressao`): *sem impressão* →
+sem cores/clichê/tinta; *digital* → sem clichê de cor; *flexo* → com clichê. **carreiras/repetições do CLICHÊ
+ficam nos dados técnicos** (`produtos.carreiras`/`repeticoes`), não na etapa do roteiro. `salvarFicha` grava
+produtos (campos de custo) + `produto_acabamentos` + `produto_etapas.maquina_custo`, tudo com gate.
+
+### Motor `custoProduto(prod,etapas,conv,acabs,qtd,um)`
+- **m² (substrato)** = `[ (etiquetas/carreiras × passo/1000) ÷ (1 − Σdesp%) + Σ setup(m) de TODAS as etapas ]
+  × largura_substrato/1000` — i.e. `metrosRodar = qtdRodar(1ª etapa) + acerto da própria 1ª etapa`; largura =
+  **do substrato** (não do produto). Cada etapa roda o SEU metro da cascata (a revisora NÃO roda o total da flexo).
+- **Hora-máquina** por etapa = **Acerto** (`setup_min → h × R$/h`) + **Execução** (`metros a rodar da etapa ÷
+  velocidade × R$/h`). R$/h e velocidade vêm da **sub de custo** (`maquina_custo`) da etapa; sem sub → média do
+  grupo. (Acerto é TEMPO de setup, não desperdício÷velocidade — bug corrigido.)
+- **Clichê** (fixo): `PISO[(larg_et×carr + espaço×(carr−1) + esqueleto)/10]+4 × ARRED[((alt+gap)×rep)/10]+4 ×
+  nº clichês × R$/cm²`; R$/cm² da **MP tipo clichê** (fallback `custo_parametros.preco_cliche_cm2`=0,17).
+  nº clichês = cores (0 se `chapado` **ou** impressão ≠ flexo) + acabamentos `gera_cliche`. carr/rep dos dados técnicos.
+- **Tinta**: flexo = `m²×(gramatura/1000)×ocupação%×R$/kg` — **NÃO × cores**, e **só da MP tinta flexo** (sem
+  fallback a parâmetro global); digital = `m²×(insumo base + branca)` das MPs tinta por sub.
+- **Acabamentos**: laminação `m²×valor/m²`; verniz `m²×(gram/1000)×ocupação×R$/kg` (ocupação 100% se verniz
+  total); stamping `(fita L×A mm²→m²)×etiquetas×valor/m²`. Zinco (hot) = fixo.
+- **Ribbon**: `metros=(etiquetas/carreiras_ribbon)×passo/1000`; `rolos=teto(metros/comprimento_rolo)`;
+  `custo=rolos×valor_rolo`.
+- **Substrato = BRUTO** (sem ICMS/IPI no custo). **Crédito de ICMS** sai como **DEDUÇÃO** à parte: cada material
+  com `icms_pct>0` gera `crédito = total × icms%`; **Custo líquido = bruto − Σ crédito ICMS**. (IPI/DRE completo
+  fica p/ depois.)
+- **Detalhamento** (`custoResumoHtml`): tabela com seções **Fabricação** (acerto/execução por máquina, com
+  metros e velocidade), **Materiais**, **Deduções (crédito de ICMS)** e **Fixos**; colunas Tipo (F/V), Un., Qtd,
+  R$ unit., Total e %; totais bruto/líquido/unitário; e "detalhes do cálculo" (metros líq/rodado, m² líq/rodado,
+  perda m e %). Espelha o Relatório de Custos do ERP do usuário.
+
+### Aba Custo + Máquinas
+- **Aba Custo** (sidebar `ver_custo`, gestor/editor): só o **simulador** (campo de busca por código/descrição →
+  `custoProduto` → detalhamento). `renderCusto`/`custoSimular`. Sem card de parâmetros globais.
+- **Máquinas**: input **R$/h por sub-máquina** (`atualizarCustoHoraSub` → `maquinas_sub_custo.custo_hora`;
+  `CUSTO_HORA_SUB` carregado no `recarregarDoBanco`). `maquinas_sub_custo` também tem `insumo_m2` (não usado —
+  a tinta digital ficou como MP).
+- `ensureCustoData` carrega `custo_parametros` + `CUSTO_HORA_SUB` (lazy, degrada). `custoAcabsNorm` monta os
+  acabamentos (MP→{tipo_calculo, valores, icms_pct, params do produto}). Prévia: `custoFichaPreview`/`prodFromFicha`.
+
+**PRÓXIMO (visão do usuário):** **KPI de margem** — o Excel de pedidos que já é subido passa a trazer
+**preço/emissão**, e o sistema mostra faturamento × custo = **margem** por item e por mês.
