@@ -601,7 +601,6 @@ body.sb-collapsed .sb-badge{ display:none !important }
     <a class="sb-i" data-aba="custo" href="#" onclick="navAba('custo');return false" title="Custo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.4 0-2.5.9-2.5 2s1.1 1.7 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2A2.5 2 0 0 1 9.5 15"/><line x1="12" y1="6" x2="12" y2="18"/></svg><span>Custo</span></a>
     <a class="sb-i" data-aba="impostos" href="#" onclick="navAba('impostos');return false" title="Impostos"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg><span>Impostos</span></a>
     <a class="sb-i" data-aba="clientes" href="#" onclick="navAba('clientes');return false" title="Clientes"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17.5" cy="9" r="2"/><path d="M16 20a5 5 0 0 1 5.5-6"/></svg><span>Clientes</span></a>
-    <a class="sb-i" data-aba="margem" href="#" onclick="navAba('margem');return false" title="Margem"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="6.5" cy="7" r="2.5"/><circle cx="17.5" cy="17" r="2.5"/><polyline points="13 4 20 4 20 11"/></svg><span>Margem</span></a>
     <a class="sb-i" data-aba="vendedores" href="#" onclick="navAba('vendedores');return false" title="Vendedores"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="3" y1="12" x2="21" y2="12"/></svg><span>Vendedores</span></a>
     <a class="sb-i" data-aba="usuarios" href="#" onclick="navAba('usuarios');return false" title="Usuários"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M21 20a6 6 0 0 0-4.5-5.8"/></svg><span>Usuários</span></a>
     <a class="sb-i" data-aba="historico" href="#" onclick="navAba('historico');return false" title="Histórico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 15 14"/></svg><span>Histórico</span></a>
@@ -979,11 +978,6 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
   </div>
   <input id="cli-busca" placeholder="Buscar por código, nome, UF ou vendedor…" oninput="renderClientesLista()" style="width:100%;max-width:420px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;margin-bottom:10px">
   <div id="clientes-conteudo"></div>
-</div>
-
-<div id="margem-view" style="display:none">
-  <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Simulador de margem</h2><div style="font-size:12px;color:var(--text3)">Produto × cliente → preço (na UM do vínculo) − custo com impostos = margem.</div></div>
-  <div id="margem-conteudo"></div>
 </div>
 
 <div id="kpis-view" style="display:none">
@@ -1467,7 +1461,7 @@ function desligarRealtime(){
 // Mostra/esconde recursos conforme o papel do usuario.
 // ===================== PERMISSÕES POR PAPEL (flags; gestor edita na aba Permissões) =====================
 var _PERMS={}; // papel -> {chave:bool}
-var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','impostos','clientes','margem','usuarios','historico','listas','permissoes'];
+var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','impostos','clientes','usuarios','historico','listas','permissoes'];
 function permDefault(papel,chave){
   if(chave.indexOf('ver_')===0){ var aba=chave.slice(4); return PERM_GESTOR_TABS.indexOf(aba)<0; } // só gestor nas abas de cadastro; demais visíveis
   if(chave==='acao_editar')return papel==='editor';
@@ -1484,7 +1478,7 @@ async function carregarPermissoes(){
   catch(e){}
 }
 var PERM_PAPEIS=[['editor','Editor'],['visualizador','Visualizador'],['visualizador_maquina','Operador'],['representante','Representante']];
-var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_clientes','Clientes'],['ver_margem','Margem'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
+var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_clientes','Clientes'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
 var PERM_ACOES=[['acao_editar','Editar programação / finalizar'],['acao_upload','Subir planilhas (upload)'],['acao_apontar','Apontar produção']];
 async function permSet(papel,chave,val){
   try{ var r=await supabaseClient.from('papel_permissoes').upsert({papel:papel,chave:chave,permitido:!!val},{onConflict:'papel,chave'}); if(r.error)throw r.error;
@@ -2337,9 +2331,6 @@ function mudarAba(aba){
   var clv=document.getElementById('clientes-view');
   if(clv)clv.style.display=aba==='clientes'?'block':'none';
   if(aba==='clientes'&&typeof renderClientes==='function')renderClientes();
-  var mgv=document.getElementById('margem-view');
-  if(mgv)mgv.style.display=aba==='margem'?'block':'none';
-  if(aba==='margem'&&typeof renderMargem==='function')renderMargem();
   if(aba==='usuarios'){uAtualizarCampos();carregarListaUsuarios();}
   var ha=document.getElementById('header-acoes');
   if(ha)ha.style.display=(aba==='painel')?'flex':'none';
@@ -4221,7 +4212,9 @@ var PPC={pa:'',prod:null,rows:[],conv:[]};
 function fecharPrecos(){ var o=document.getElementById('modal-precos'); if(o)o.style.display='none'; }
 function ppcUms(){ var set=[]; (PPC.conv||[]).forEach(function(c){ var u=(c.um||'').toUpperCase(); if(u&&set.indexOf(u)<0)set.push(u); }); ['UN','MI'].forEach(function(u){ if(set.indexOf(u)<0)set.push(u); }); return set; }
 function ppcUmSelect(id,val){ var v=(val||'MI').toUpperCase(); return '<select id="'+id+'" style="padding:5px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)">'+ppcUms().map(function(u){return '<option value="'+apEsc(u)+'"'+(u===v?' selected':'')+'>'+apEsc(u)+'</option>';}).join('')+'</select>'; }
-function ppcCliNome(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?apEsc((c.nome||'')+(c.uf?(' · '+c.uf):'')):''; }
+function cliFantasia(c){ return c?((c.nome_reduzido||c.nome||'')):''; }
+function cliFantasiaPlain(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?(cliFantasia(c)+(c.uf?(' · '+c.uf):'')):''; }
+function ppcCliNome(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?apEsc(cliFantasia(c)+(c.uf?(' · '+c.uf):'')):''; }
 function ppcResolveCli(txt){
   var s=(''+(txt||'')).trim(); if(!s)return null;
   var cod=s.indexOf(' — ')>=0?s.split(' — ')[0].trim():s;
@@ -4236,7 +4229,7 @@ async function abrirPrecosCliente(pa){
   var o=document.getElementById('modal-precos');
   if(!o){ o=document.createElement('div'); o.id='modal-precos'; o.className='modal-overlay'; o.style.display='none';
     o.onclick=function(ev){ if(ev.target===o)fecharPrecos(); }; document.body.appendChild(o); }
-  o.innerHTML='<div class="modal-box" style="max-width:640px"><div class="ap-hint">Carregando…</div></div>';
+  o.innerHTML='<div class="modal-box" style="max-width:min(980px,96vw);width:100%"><div class="ap-hint">Carregando…</div></div>';
   o.style.display='flex';
   try{
     PPC.prod=(await supabaseClient.from('produtos').select('codigo_pa,descricao').eq('codigo_pa',pa).maybeSingle()).data;
@@ -4257,7 +4250,7 @@ function renderPrecosBody(){
     '<div><h3 style="margin:0;font-size:16px">Clientes e preços</h3>'+
     '<div style="font-size:12px;color:var(--text3)">'+apEsc(pa)+(p&&p.descricao?(' · '+apEsc(p.descricao)):'')+'</div></div>'+
     '<button class="carr-x" onclick="fecharPrecos()">✕</button></div>';
-  var dl='<datalist id="ppc-cli-dl">'+(CLIENTES_FISCAL||[]).slice(0,2000).map(function(c){return '<option value="'+apEsc(c.cliente_codigo+' — '+(c.nome||''))+'"></option>';}).join('')+'</datalist>';
+  var dl='<datalist id="ppc-cli-dl">'+(CLIENTES_FISCAL||[]).slice(0,2000).map(function(c){return '<option value="'+apEsc(c.cliente_codigo+' — '+cliFantasia(c))+'"></option>';}).join('')+'</datalist>';
   var th='<thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th style="text-align:left;padding:4px 6px">Cliente</th><th style="padding:4px 6px">Preço (R$)</th><th style="padding:4px 6px">Por</th><th style="padding:4px 6px">Com nota</th><th style="padding:4px 6px">Comissão %</th><th style="padding:4px 6px"></th></tr></thead>';
   var rows=(PPC.rows||[]).map(function(r){
     var nome=ppcCliNome(r.cliente_codigo)||('<span style="color:var(--text3)">(cód. não encontrado)</span>');
@@ -5659,10 +5652,12 @@ async function renderCusto(){
   var opts=prods.map(function(p){return '<option value="'+apEsc(p.codigo_pa+' · '+(p.descricao||''))+'"></option>';}).join('');
   el.innerHTML=
     '<div class="ap-hint" style="margin-bottom:10px">Clichê, tinta, substrato, laminação, ribbon e acabamentos são cadastrados nas <b>Matérias-primas</b> (por tipo). O <b>R$/h por sub-máquina</b> fica em <b>Máquinas</b>; a <b>sub-máquina de custo</b> por etapa é definida na <b>ficha</b> do produto.</div>'+
-    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Simulador</div>'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="sim-pa" list="sim-pa-list" placeholder="digite o código ou a descrição" style="'+inp+';min-width:300px"><datalist id="sim-pa-list">'+opts+'</datalist>'+
-      '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000"><select id="sim-um" style="'+inp+';width:90px"><option>UN</option><option>MI</option></select>'+
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Simulador de custo e margem</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="sim-pa" list="sim-pa-list" placeholder="digite o código ou a descrição" style="'+inp+';min-width:300px" onchange="custoCarregarProduto()"><datalist id="sim-pa-list">'+opts+'</datalist>'+
+      '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000" onchange="custoSimular()"><select id="sim-um" style="'+inp+';width:90px" onchange="custoSimular()"><option>UN</option><option>MI</option></select>'+
+      '<span id="sim-cli-wrap"></span>'+
       '<button class="btn-primary" onclick="custoSimular()">Calcular</button></div>'+
+      '<div class="ap-hint" style="margin-top:6px">Escolha um cliente para ver preço, impostos e margem (preços no botão <b>Clientes/Preços</b> da ficha).</div>'+
       '<div id="sim-res" style="margin-top:10px"></div></div>';
 }
 async function salvarCustoParam(campo,val){
@@ -5671,39 +5666,17 @@ async function salvarCustoParam(campo,val){
   try{ var r=await supabaseClient.from('custo_parametros').update(p).eq('id',1); if(r.error)throw r.error; if(CUSTO_PARAMS)CUSTO_PARAMS[campo]=p[campo]; }
   catch(e){ alert('Não foi possível salvar o parâmetro.\n'+(e.message||e)); }
 }
-async function custoSimular(){
-  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim(); if(!pa){alert('Escolha um produto.');return;}
-  var qtd=parseFloat((document.getElementById('sim-qtd')||{}).value)||0, um=(document.getElementById('sim-um')||{}).value||'UN';
-  var box=document.getElementById('sim-res'); if(box)box.innerHTML='<div class="ap-hint">Calculando…</div>';
-  await ensureCustoData();
-  var prod=(await supabaseClient.from('produtos').select('*').eq('codigo_pa',pa).maybeSingle()).data||{};
-  var etapas=(await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[];
-  var conv=(await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[];
-  var acab=custoAcabsNorm(await carregarFichaAcab(pa));
-  var r=custoProduto(prod,etapas,conv,acab,qtd,um);
-  if(box)box.innerHTML=custoResumoHtml(r,'Custo · '+apEsc(pa)+' · '+apFmt(qtd)+' '+apEsc(um));
-}
-// ===================== SIMULADOR DE MARGEM (produto x cliente - custo c/ impostos) =====================
+// Simulador UNIFICADO de custo + margem (produto x cliente). Carrega os dados do produto
+// (e os vinculos de preco) ao escolher o produto; recalcula custo ao mudar qtd/UM e a
+// margem ao escolher o cliente. O painel e UM so: custo detalhado -> impostos -> margem.
 var MARGEM={pa:'',prod:null,etapas:[],conv:[],acab:[],vinc:[]};
-function ppcCliNomePlain(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?((c.nome||'')+(c.uf?(' · '+c.uf):'')):''; }
-function renderMargem(){
-  var el=document.getElementById('margem-conteudo'); if(!el)return;
-  var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px';
-  var dl='<datalist id="mg-pa-dl">'+(FICHAS_LISTA||[]).slice(0,3000).map(function(f){return '<option value="'+apEsc(f.codigo+' · '+(f.descricao||''))+'"></option>';}).join('')+'</datalist>';
-  el.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;max-width:820px">'+dl+
-    '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">'+
-      '<div><div style="font-size:11px;color:var(--text3)">Produto</div><input id="mg-pa" list="mg-pa-dl" placeholder="código ou descrição" style="'+inp+';width:300px" onchange="margemCarregarProduto()"></div>'+
-    '</div>'+
-    '<div id="mg-cfg" style="margin-top:12px"></div>'+
-    '<div id="mg-res" style="margin-top:12px"></div>'+
-  '</div>';
-}
-function margemUms(){ var set=[]; (MARGEM.conv||[]).forEach(function(c){var u=(c.um||'').toUpperCase(); if(u&&set.indexOf(u)<0)set.push(u);}); ['UN','MI'].forEach(function(u){if(set.indexOf(u)<0)set.push(u);}); return set.map(function(u){return '<option value="'+apEsc(u)+'"'+(u==='MI'?' selected':'')+'>'+apEsc(u)+'</option>';}).join(''); }
-async function margemCarregarProduto(){
-  var raw=((document.getElementById('mg-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim();
-  var cfg=document.getElementById('mg-cfg'), res=document.getElementById('mg-res'); if(res)res.innerHTML='';
-  if(!pa){ if(cfg)cfg.innerHTML=''; return; }
-  if(cfg)cfg.innerHTML='<div class="ap-hint">Carregando…</div>';
+function custoCliLabel(cod){ var nm=cliFantasiaPlain(cod); return cod+(nm?(' · '+nm):''); }
+async function custoCarregarProduto(){
+  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim();
+  var wrap=document.getElementById('sim-cli-wrap'), res=document.getElementById('sim-res');
+  if(res)res.innerHTML='';
+  if(!pa){ if(wrap)wrap.innerHTML=''; MARGEM={pa:'',prod:null,etapas:[],conv:[],acab:[],vinc:[]}; return; }
+  if(wrap)wrap.innerHTML='<span class="ap-hint" style="align-self:center">carregando…</span>';
   try{
     await ensureCustoData(); await ensureImpostos();
     MARGEM.pa=pa;
@@ -5712,29 +5685,30 @@ async function margemCarregarProduto(){
     MARGEM.conv=(await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[];
     MARGEM.acab=custoAcabsNorm(await carregarFichaAcab(pa));
     if(!(CLIENTES_FISCAL&&CLIENTES_FISCAL.length)){ var rc=await supabaseClient.from('clientes_fiscal').select('*').order('nome'); if(!rc.error)CLIENTES_FISCAL=rc.data||[]; }
-    var rv=await supabaseClient.from('produto_preco_cliente').select('*').eq('produto_codigo',pa).order('id'); if(rv.error)throw rv.error;
-    MARGEM.vinc=rv.data||[];
-    if(!MARGEM.vinc.length){ if(cfg)cfg.innerHTML='<div class="ap-hint">Nenhum cliente/preço cadastrado para este produto. Cadastre em <b>Fichas técnicas → Clientes/Preços</b>.</div>'; return; }
+    var rv=await supabaseClient.from('produto_preco_cliente').select('*').eq('produto_codigo',pa).order('id'); MARGEM.vinc=(rv&&!rv.error&&rv.data)||[];
     var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px';
-    var cliSel='<select id="mg-cli" style="'+inp+';min-width:260px" onchange="margemCalcular()">'+MARGEM.vinc.map(function(v,i){var nm=ppcCliNomePlain(v.cliente_codigo);return '<option value="'+i+'">'+apEsc(v.cliente_codigo+(nm?(' · '+nm):''))+'</option>';}).join('')+'</select>';
-    cfg.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">'+
-      '<div><div style="font-size:11px;color:var(--text3)">Cliente</div>'+cliSel+'</div>'+
-      '<div><div style="font-size:11px;color:var(--text3)">Quantidade (produção)</div><input id="mg-qtd" type="number" step="0.0001" value="1000" style="'+inp+';width:130px" onchange="margemCalcular()"></div>'+
-      '<div><div style="font-size:11px;color:var(--text3)">Unidade</div><select id="mg-um" style="'+inp+';width:110px" onchange="margemCalcular()">'+margemUms()+'</select></div>'+
-      '<button class="btn-primary" onclick="margemCalcular()">Calcular</button>'+
-    '</div>';
-    margemCalcular();
-  }catch(e){ if(cfg)cfg.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar.\nAplique 31_ a 35_ e recarregue.\n'+apEsc(e.message||e)+'</div>'; }
+    if(MARGEM.vinc.length){
+      wrap.innerHTML='<select id="sim-cli" style="'+inp+';min-width:240px" onchange="custoSimular()"><option value="">— só custo —</option>'+MARGEM.vinc.map(function(v,i){return '<option value="'+i+'">'+apEsc(custoCliLabel(v.cliente_codigo))+'</option>';}).join('')+'</select>';
+    }else{ wrap.innerHTML='<span class="ap-hint" style="align-self:center">sem preço/cliente</span>'; }
+    custoSimular();
+  }catch(e){ if(wrap)wrap.innerHTML=''; if(res)res.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar.\nAplique 31_ a 35_ e recarregue.\n'+apEsc(e.message||e)+'</div>'; }
 }
-function margemCalcular(){
-  var res=document.getElementById('mg-res'); if(!res)return;
-  var i=parseInt((document.getElementById('mg-cli')||{}).value)||0; var v=MARGEM.vinc[i]; if(!v){res.innerHTML='';return;}
-  var qtd=parseFloat((document.getElementById('mg-qtd')||{}).value)||0;
-  var um=(document.getElementById('mg-um')||{}).value||'MI';
+async function custoSimular(){
+  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim(); if(!pa){alert('Escolha um produto.');return;}
+  if(pa!==MARGEM.pa){ await custoCarregarProduto(); return; }
+  var qtd=parseFloat((document.getElementById('sim-qtd')||{}).value)||0, um=(document.getElementById('sim-um')||{}).value||'UN';
+  var box=document.getElementById('sim-res'); if(!box)return;
   var r=custoProduto(MARGEM.prod,MARGEM.etapas,MARGEM.conv,MARGEM.acab,qtd,um);
+  var html=custoResumoHtml(r,'Custo · '+apEsc(pa)+' · '+apFmt(qtd)+' '+apEsc(um));
+  var ci=(document.getElementById('sim-cli')||{}).value;
+  if(ci!=='' && ci!=null){ var v=MARGEM.vinc[parseInt(ci)]; if(v)html+=margemBlocoHtml(r,v,qtd,um); }
+  box.innerHTML=html;
+}
+// Bloco de impostos + preco + margem (custo detalhado ja vem acima, via custoResumoHtml).
+function margemBlocoHtml(r,v,qtd,um){
   var et=r.etiquetas||0;
   var creditoICMS=(r.linhas||[]).reduce(function(a,x){return a+(x.icms||0);},0);
-  var custoBruto=r.totalPedido||0, custoLiq=custoBruto-creditoICMS;
+  var custoLiq=(r.totalPedido||0)-creditoICMS;
   var fatPreco=fatorConvFicha(MARGEM.conv,v.preco_um)||0;
   var unidPreco=fatPreco>0?(et/fatPreco):0;
   var receita=(Number(v.preco)||0)*unidPreco;
@@ -5747,17 +5721,13 @@ function margemCalcular(){
   var apos=taxasApos.reduce(function(a,t){return a+(Number(t.aliquota)||0);},0);
   var finalPct=taxasFinal.reduce(function(a,t){return a+(Number(t.aliquota)||0);},0)+icmsUF+comissao;
   var row=function(lbl,val,strong){ return '<tr'+(strong?' style="font-weight:700"':'')+'><td class="l">'+lbl+'</td><td>'+val+'</td></tr>'; };
-  var head='<style>.mgT{width:100%;border-collapse:collapse;font-size:13px}.mgT td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:right}.mgT td.l{text-align:left}.mgT .h td{background:var(--bg,rgba(0,0,0,.04));font-weight:700;color:var(--text3);text-transform:uppercase;font-size:11px}</style>';
-  if((1-apos/100)<=0||(1-finalPct/100)<=0){ res.innerHTML=head+'<div class="ap-hint">As alíquotas somam ≥ 100% (após: '+apFmt(apos)+'% · final: '+apFmt(finalPct)+'%). Revise os impostos/comissão — não dá para apurar a margem "por dentro".</div>'; return; }
+  var head='<style>.mgT{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}.mgT td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:right}.mgT td.l{text-align:left}.mgT .h td{background:var(--bg,rgba(0,0,0,.04));font-weight:700;color:var(--text3);text-transform:uppercase;font-size:11px}</style>';
+  if((1-apos/100)<=0||(1-finalPct/100)<=0){ return head+'<div class="ap-hint" style="margin-top:12px">As alíquotas somam ≥ 100% (após: '+apFmt(apos)+'% · final: '+apFmt(finalPct)+'%). Revise os impostos/comissão — não dá para apurar a margem "por dentro".</div>'; }
   var subtotal1=custoLiq/(1-apos/100);
   var resultado=subtotal1/(1-finalPct/100);
   var margem=receita-resultado, margemPct=receita>0?(margem/receita*100):0;
-  var html=head+'<table class="mgT"><tbody>';
-  html+=row('<b>Receita</b> ('+cBRL(v.preco)+' / '+apEsc(v.preco_um)+' × '+apFmt(unidPreco)+' '+apEsc(v.preco_um)+')', '<b>'+cBRL(receita)+'</b>', false);
-  html+='<tr class="h"><td class="l" colspan="2">Custo ('+apFmt(et)+' etiquetas · '+apFmt(qtd)+' '+apEsc(um)+')</td></tr>';
-  html+=row('Custo bruto', cBRL(custoBruto));
-  if(creditoICMS>0)html+=row('(−) Crédito de ICMS', '-'+cBRL(creditoICMS));
-  html+=row('Custo líquido', cBRL(custoLiq), true);
+  var html=head+'<div class="f-sub">Impostos e margem · '+apEsc(custoCliLabel(v.cliente_codigo))+'</div><table class="mgT"><tbody>';
+  html+=row('Custo líquido (base)', cBRL(custoLiq), true);
   if(!comNota)html+='<tr><td class="l" colspan="2" style="color:var(--text3);font-style:italic">Venda SEM nota — impostos zerados (comissão continua).</td></tr>';
   if(taxasApos.length){ html+='<tr class="h"><td class="l" colspan="2">Após os custos</td></tr>';
     taxasApos.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(subtotal1*(Number(t.aliquota)||0)/100)); }); }
@@ -5766,11 +5736,12 @@ function margemCalcular(){
   if(comNota)html+=row('ICMS '+apEsc(uf||'?')+' ('+apFmt(icmsUF)+'%)', cBRL(resultado*icmsUF/100));
   html+=row('Comissão ('+apFmt(comissao)+'%)', cBRL(resultado*comissao/100));
   html+=row('Resultado (custo + impostos)', cBRL(resultado), true);
+  html+='<tr class="h"><td class="l" colspan="2">Preço e margem</td></tr>';
+  html+=row('Receita ('+cBRL(v.preco)+' / '+apEsc(v.preco_um)+' × '+apFmt(unidPreco)+' '+apEsc(v.preco_um)+')', '<b>'+cBRL(receita)+'</b>');
   html+=row('<b>Margem</b>', '<b style="color:'+(margem>=0?'var(--accent)':'#c0392b')+'">'+cBRL(margem)+' · '+apFmt(margemPct)+'%</b>', false);
   html+='</tbody></table>';
-  html+='<div class="ap-hint" style="margin-top:6px">IPI fica fora (repassado, não reduz margem). Impostos "por dentro": base expande pelo divisor.</div>';
-  html+='<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--text3)">Detalhamento do custo</summary><div style="margin-top:8px">'+custoResumoHtml(r,'Custo · '+apEsc(MARGEM.pa))+'</div></details>';
-  res.innerHTML=html;
+  html+='<div class="ap-hint" style="margin-top:6px">IPI fica fora (repassado, não reduz margem). Impostos "por dentro": a base expande pelo divisor.</div>';
+  return html;
 }
 // ===================== ABA IMPOSTOS (impostos/taxas configuraveis + ICMS por UF) =====================
 var IMPOSTO_UF=[], IMPOSTO_TAXA=[];
