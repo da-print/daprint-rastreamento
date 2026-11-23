@@ -966,7 +966,7 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 </div>
 
 <div id="impostos-view" style="display:none">
-  <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Impostos</h2><div style="font-size:12px;color:var(--text3)">ICMS por UF de destino + PIS/COFINS. Usados no cálculo de margem. IPI vem do IPI da matéria-prima do item.</div></div>
+  <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Impostos</h2><div style="font-size:12px;color:var(--text3)">Impostos/taxas configuráveis (ex.: PIS/COFINS, IRRF) por posição + ICMS por UF. Usados no cálculo de margem. IPI fica fora (repassado).</div></div>
   <div id="impostos-conteudo"></div>
 </div>
 
@@ -5565,38 +5565,56 @@ async function custoSimular(){
   var r=custoProduto(prod,etapas,conv,acab,qtd,um);
   if(box)box.innerHTML=custoResumoHtml(r,'Custo · '+apEsc(pa)+' · '+apFmt(qtd)+' '+apEsc(um));
 }
-// ===================== ABA IMPOSTOS (ICMS por UF + PIS/COFINS) =====================
-var IMPOSTO_UF=[], IMPOSTO_PARAMS=null;
+// ===================== ABA IMPOSTOS (impostos/taxas configuraveis + ICMS por UF) =====================
+var IMPOSTO_UF=[], IMPOSTO_TAXA=[];
 async function ensureImpostos(){
   try{
+    var t=await supabaseClient.from('imposto_taxa').select('*').order('ordem').order('nome');
     var u=await supabaseClient.from('imposto_uf').select('*').order('uf');
-    var p=await supabaseClient.from('custo_parametros').select('pis_cofins_pct').eq('id',1).maybeSingle();
-    if((u&&u.error)||(p&&p.error))return false;
-    IMPOSTO_UF=(u&&u.data)||[]; IMPOSTO_PARAMS=(p&&p.data)||{pis_cofins_pct:0}; return true;
+    if((t&&t.error)||(u&&u.error))return false;
+    IMPOSTO_TAXA=(t&&t.data)||[]; IMPOSTO_UF=(u&&u.data)||[]; return true;
   }catch(e){ return false; }
 }
 async function renderImpostos(){
   var el=document.getElementById('impostos-conteudo'); if(!el)return;
   var pode=!!window._podeEditar; el.innerHTML='<div class="ap-hint">Carregando…</div>';
-  if(!(await ensureImpostos())){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os impostos.\nAplique o 32_margem.sql e recarregue.</div>'; return; }
+  if(!(await ensureImpostos())){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os impostos.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.</div>'; return; }
   var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
   var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px', ro=pode?'':' disabled';
-  var rows=IMPOSTO_UF.map(function(x){
+  var taxRows=IMPOSTO_TAXA.map(function(t){
+    return '<tr><td class="l" style="padding:4px 8px"><input value="'+apEsc(t.nome||'')+'" style="'+inp+';min-width:170px"'+ro+' onchange="itSalvar('+t.id+',\'nome\',this.value)"></td>'+
+      '<td style="padding:4px 8px"><input type="number" step="0.01" value="'+apEsc(t.aliquota!=null?t.aliquota:0)+'" style="'+inp+';width:100px"'+ro+' onchange="itSalvar('+t.id+',\'aliquota\',this.value)"></td>'+
+      '<td style="padding:4px 8px"><select style="'+inp+';width:140px"'+ro+' onchange="itSalvar('+t.id+',\'posicao\',this.value)"><option value="apos"'+(t.posicao==='apos'?' selected':'')+'>Após os custos</option><option value="final"'+(t.posicao!=='apos'?' selected':'')+'>No final</option></select></td>'+
+      '<td class="l" style="padding:4px 8px">'+(pode?('<button class="btn-sec" onclick="itRemover('+t.id+')">✕</button>'):'')+'</td></tr>';
+  }).join('');
+  var ufRows=IMPOSTO_UF.map(function(x){
     return '<tr><td class="l" style="font-weight:600;padding:4px 8px">'+apEsc(x.uf||'')+'</td>'+
       '<td style="padding:4px 8px"><input type="number" step="0.01" value="'+apEsc(x.icms_pct!=null?x.icms_pct:0)+'" style="'+inp+';width:100px"'+ro+' onchange="impSalvarIcms('+jsAttr(x.uf)+',this.value)"></td>'+
       '<td class="l" style="padding:4px 8px">'+(pode?('<button class="btn-sec" onclick="impRemoverUF('+jsAttr(x.uf)+')">✕</button>'):'')+'</td></tr>';
   }).join('');
   el.innerHTML=
-    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">PIS/COFINS <span class="ap-hint" style="font-weight:400">aplicado "por dentro" antes do ICMS</span></div>'+
-      '<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text3);max-width:220px">Alíquota (%)<input type="number" step="0.01" value="'+apEsc(IMPOSTO_PARAMS.pis_cofins_pct!=null?IMPOSTO_PARAMS.pis_cofins_pct:0)+'" style="'+inp+'"'+ro+' onchange="impSalvarPC(this.value)"></label></div>'+
-    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">ICMS por UF de destino <span class="ap-hint" style="font-weight:400">saindo de SP</span></div>'+
-      '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px"><thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th class="l" style="text-align:left;padding:4px 8px">UF</th><th class="l" style="text-align:left;padding:4px 8px">ICMS (%)</th><th></th></tr></thead><tbody>'+(rows||'<tr><td class="l" colspan="3" style="padding:6px;color:var(--text3)">Nenhuma UF cadastrada.</td></tr>')+'</tbody></table></div>'+
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Impostos e taxas <span class="ap-hint" style="font-weight:400">"por dentro"; a posição define a ordem do cálculo</span></div>'+
+      '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px"><thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th class="l" style="text-align:left;padding:4px 8px">Nome</th><th class="l" style="text-align:left;padding:4px 8px">Alíquota (%)</th><th class="l" style="text-align:left;padding:4px 8px">Posição</th><th></th></tr></thead><tbody>'+(taxRows||'<tr><td class="l" colspan="4" style="padding:6px;color:var(--text3)">Nenhum imposto/taxa. Ex.: PIS/COFINS (após custos), IRRF (no final).</td></tr>')+'</tbody></table></div>'+
+      (pode?('<div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap"><input id="it-nome" placeholder="Nome (ex.: PIS/COFINS)" style="'+inp+';min-width:180px"><input id="it-aliq" type="number" step="0.01" placeholder="Alíquota %" style="'+inp+';width:120px"><select id="it-pos" style="'+inp+';width:150px"><option value="apos">Após os custos</option><option value="final">No final</option></select><button class="btn-primary" onclick="itAdd()">+ Adicionar</button></div>'):'')+
+      '<div class="ap-hint" style="margin-top:6px">Margem = preço − [ custo ÷ (1−Σ "após custos") ÷ (1−Σ "no final" + ICMS da UF + comissão do cliente) ]. IPI fica fora (repassado); "sem nota" zera os impostos (a comissão continua).</div></div>'+
+    '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">ICMS por UF de destino <span class="ap-hint" style="font-weight:400">saindo de SP · entra "no final"</span></div>'+
+      '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px"><thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th class="l" style="text-align:left;padding:4px 8px">UF</th><th class="l" style="text-align:left;padding:4px 8px">ICMS (%)</th><th></th></tr></thead><tbody>'+(ufRows||'<tr><td class="l" colspan="3" style="padding:6px;color:var(--text3)">Nenhuma UF cadastrada.</td></tr>')+'</tbody></table></div>'+
       (pode?('<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><input id="imp-nova-uf" placeholder="UF" maxlength="2" style="'+inp+';width:70px;text-transform:uppercase"><input id="imp-nova-icms" type="number" step="0.01" placeholder="ICMS %" style="'+inp+';width:110px"><button class="btn-primary" onclick="impAddUF()">+ Adicionar UF</button></div>'):'')+
     '</div>';
 }
-async function impSalvarPC(val){ if(!window._podeEditar)return;
-  try{ var r=await supabaseClient.from('custo_parametros').update({pis_cofins_pct:parseFloat(val)||0,atualizado_em:new Date().toISOString()}).eq('id',1); if(r.error)throw r.error; if(IMPOSTO_PARAMS)IMPOSTO_PARAMS.pis_cofins_pct=parseFloat(val)||0; }
-  catch(e){ alert('Não foi possível salvar o PIS/COFINS.\n'+(e.message||e)); } }
+async function itSalvar(id,campo,val){ if(!window._podeEditar)return;
+  var p={atualizado_em:new Date().toISOString()};
+  p[campo]=(campo==='aliquota')?(parseFloat(val)||0):((campo==='nome')?String(val).trim():val);
+  try{ var r=await supabaseClient.from('imposto_taxa').update(p).eq('id',id); if(r.error)throw r.error; var x=IMPOSTO_TAXA.filter(function(y){return y.id===id;})[0]; if(x)x[campo]=p[campo]; }
+  catch(e){ alert('Não foi possível salvar.\n'+(e.message||e)); } }
+async function itAdd(){ if(!window._podeEditar)return;
+  var nome=((document.getElementById('it-nome')||{}).value||'').trim(), al=parseFloat((document.getElementById('it-aliq')||{}).value)||0, pos=((document.getElementById('it-pos')||{}).value)||'final';
+  if(!nome){ alert('Informe o nome do imposto/taxa.'); return; }
+  try{ var r=await supabaseClient.from('imposto_taxa').insert({nome:nome,aliquota:al,posicao:pos}); if(r.error)throw r.error; renderImpostos(); }
+  catch(e){ alert('Não foi possível adicionar.\n'+(e.message||e)); } }
+async function itRemover(id){ if(!window._podeEditar)return; if(!confirm('Remover este imposto/taxa?'))return;
+  try{ var r=await supabaseClient.from('imposto_taxa').delete().eq('id',id); if(r.error)throw r.error; renderImpostos(); }
+  catch(e){ alert('Não foi possível remover.\n'+(e.message||e)); } }
 async function impSalvarIcms(uf,val){ if(!window._podeEditar)return;
   try{ var r=await supabaseClient.from('imposto_uf').update({icms_pct:parseFloat(val)||0,atualizado_em:new Date().toISOString()}).eq('uf',uf); if(r.error)throw r.error; var x=IMPOSTO_UF.filter(function(y){return y.uf===uf;})[0]; if(x)x.icms_pct=parseFloat(val)||0; }
   catch(e){ alert('Não foi possível salvar o ICMS.\n'+(e.message||e)); } }
