@@ -5747,14 +5747,14 @@ async function renderClientes(){
 function renderClientesLista(){
   var el=document.getElementById('clientes-conteudo'); if(!el)return;
   var q=((document.getElementById('cli-busca')||{}).value||'').toLowerCase().trim();
-  var lista=(CLIENTES_FISCAL||[]).filter(function(c){ if(!q)return true; return [c.cliente_codigo,c.nome,c.uf,c.vendedor].some(function(v){return (''+(v||'')).toLowerCase().indexOf(q)>=0;}); });
+  var lista=(CLIENTES_FISCAL||[]).filter(function(c){ if(!q)return true; return [c.cliente_codigo,c.nome,c.nome_reduzido,c.familia,c.cnpj,c.uf,c.vendedor].some(function(v){return (''+(v||'')).toLowerCase().indexOf(q)>=0;}); });
   var head='<div style="font-size:13px;color:var(--text3);margin-bottom:8px"><b style="color:var(--text);font-size:15px">'+CLIENTES_FISCAL.length+'</b> cliente(s)'+(q?(' · '+lista.length+' no filtro'):'')+'</div>';
   if(!CLIENTES_FISCAL.length){ el.innerHTML=head+'<div class="ap-hint">Nenhum cliente. Use "Importar Excel".</div>'; return; }
   var rows=lista.slice(0,500).map(function(c){
-    return '<tr><td>'+apEsc(c.cliente_codigo||'')+'</td><td>'+apEsc(c.nome||'')+'</td><td>'+apEsc(c.uf||'')+'</td><td>'+apEsc(c.vendedor||'')+'</td></tr>';
+    return '<tr><td>'+apEsc(c.cliente_codigo||'')+'</td><td>'+apEsc(c.nome||'')+'</td><td>'+apEsc(c.nome_reduzido||'')+'</td><td>'+apEsc(c.familia||'')+'</td><td>'+apEsc(c.cnpj||'')+'</td><td>'+apEsc(c.uf||'')+'</td><td>'+apEsc(c.vendedor||'')+'</td></tr>';
   }).join('');
   el.innerHTML='<style>#clientes-conteudo td,#clientes-conteudo th{border-bottom:1px solid var(--border);text-align:left;padding:4px 8px;font-size:13px}#clientes-conteudo th{color:var(--text3);font-size:11px;text-transform:uppercase}</style>'+
-    head+'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Código</th><th>Cliente</th><th>UF</th><th>Vendedor</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    head+'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Código</th><th>Razão social</th><th>Nome reduzido</th><th>Família</th><th>CNPJ</th><th>UF</th><th>Vendedor</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
     (lista.length>500?('<div class="ap-hint" style="margin-top:6px">Mostrando 500 de '+lista.length+'. Refine a busca.</div>'):'');
 }
 function importarClientes(input){
@@ -5767,13 +5767,13 @@ function importarClientes(input){
       var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
       var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
       mostrarProgresso('Importando clientes…',0);
-      // colunas: 0 Codigo,1 Razao,2 NomeReduzido,3 CNPJ,4 Vendedor,5 Estado,6 ICMS | 8 ESTADO(ref),9 ICMS(ref)
+      // colunas: 0 Codigo,1 Razao Social,2 Nome Reduzido,3 Familia,4 CNPJ,5 Vendedor,6 Estado,7 ICMS | 9 ESTADO(ref),10 ICMS(ref)
       var cli=[], vistos={}, ufMap={};
       for(var i=1;i<rows.length;i++){ var r=rows[i]||[];
         var cod=(''+(r[0]==null?'':r[0])).trim();
         if(cod && !vistos[cod]){ vistos[cod]=1;
-          cli.push({cliente_codigo:cod,nome:(''+(r[1]||r[2]||'')).trim(),uf:ufDeEstado(r[5])||null,vendedor:(''+(r[4]||'')).trim()||null,atualizado_em:new Date().toISOString()}); }
-        var euf=ufDeEstado(r[8]); if(euf){ var ic=Number(r[9])||0; ufMap[euf]=ic*(ic<=1?100:1); }
+          cli.push({cliente_codigo:cod,nome:(''+(r[1]||'')).trim()||null,nome_reduzido:(''+(r[2]||'')).trim()||null,familia:(''+(r[3]||'')).trim()||null,cnpj:(''+(r[4]||'')).trim()||null,vendedor:(''+(r[5]||'')).trim()||null,uf:ufDeEstado(r[6])||null,atualizado_em:new Date().toISOString()}); }
+        var euf=ufDeEstado(r[9]); if(euf){ var ic=Number(r[10])||0; ufMap[euf]=ic*(ic<=1?100:1); }
       }
       var ufList=Object.keys(ufMap).map(function(u){return {uf:u,icms_pct:ufMap[u],atualizado_em:new Date().toISOString()};});
       if(ufList.length){ var iu=await supabaseClient.from('imposto_uf').upsert(ufList); if(iu.error)throw iu.error; }
