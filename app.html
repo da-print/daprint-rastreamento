@@ -4210,7 +4210,7 @@ async function verFichaItem(pa,pedido,item){
 // ===================== CLIENTES / PREÇOS DO PRODUTO (vínculo p/ margem) =====================
 var PPC={pa:'',prod:null,rows:[]};
 function fecharPrecos(){ var o=document.getElementById('modal-precos'); if(o)o.style.display='none'; }
-function ppcCliNome(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?(c.nome||'')+(c.uf?(' · '+c.uf):''):''; }
+function ppcCliNome(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?apEsc((c.nome||'')+(c.uf?(' · '+c.uf):'')):''; }
 function ppcResolveCli(txt){
   var s=(''+(txt||'')).trim(); if(!s)return null;
   var cod=s.indexOf(' — ')>=0?s.split(' — ')[0].trim():s;
