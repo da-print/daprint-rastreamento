@@ -5402,8 +5402,10 @@ function fichaMPOptions(sel){
   var cur=(sel!=null?String(sel):'');
   var opts='<option value="">— sem matéria-prima —</option>';
   (MATERIAS_PRIMAS||[]).forEach(function(mp){
-    if(mp.ativo===false && String(mp.id)!==cur)return;
-    opts+='<option value="'+apEsc(mp.id)+'"'+(String(mp.id)===cur?' selected':'')+'>'+apEsc(mp.nome)+(mp.fornecedor?(' · '+apEsc(mp.fornecedor)):'')+(mp.ativo===false?' (inativo)':'')+'</option>';
+    var isCur=String(mp.id)===cur;
+    if(mp.tipo && mp.tipo!=='substrato' && !isCur)return;   // só substratos (e o selecionado atual, p/ não perder)
+    if(mp.ativo===false && !isCur)return;
+    opts+='<option value="'+apEsc(mp.id)+'"'+(isCur?' selected':'')+'>'+apEsc(mp.nome)+(mp.fornecedor?(' · '+apEsc(mp.fornecedor)):'')+(mp.ativo===false?' (inativo)':'')+'</option>';
   });
   return opts;
 }
@@ -5425,9 +5427,11 @@ function fichaRibbonOptions(sel){
 // ---- Acabamentos aplicados ao produto (produto_acabamentos) ----
 async function carregarFichaAcab(pa){
   if(!window._mpTipoReady)return [];
+  if(window._acabClicheReady===undefined){ try{ var pr=await supabaseClient.from('produto_acabamentos').select('cliche_carreiras').limit(1); window._acabClicheReady=!(pr&&pr.error); }catch(e){ window._acabClicheReady=false; } }
   var r=await supabaseClient.from('produto_acabamentos').select('*').eq('produto_codigo',pa).order('ordem');
   if(!r||r.error)return [];
-  return (r.data||[]).map(function(a){return {materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco};});
+  return (r.data||[]).map(function(a){return {materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco,
+    cliche_carreiras:a.cliche_carreiras,cliche_repeticoes:a.cliche_repeticoes,cliche_espaco:a.cliche_espaco,cliche_esqueleto:a.cliche_esqueleto};});
 }
 function fichaAcabOptions(){ return (MATERIAS_PRIMAS||[]).filter(function(m){return ['verniz','laminacao','stamping'].indexOf(m.tipo)>=0 && m.ativo!==false;}); }
 function fichaAcabAddOptions(){ return fichaAcabOptions().map(function(m){return '<option value="'+m.id+'">'+apEsc((MPTIPO_LABEL[m.tipo]||m.tipo)+': '+m.nome+(m.fornecedor?(' · '+m.fornecedor):''))+'</option>';}).join(''); }
@@ -5444,14 +5448,23 @@ function renderFichaAcab(){
       params+='<span class="ap-hint">Fita L×A (mm)</span><input class="ap-input" type="number" step="0.01" style="width:66px" value="'+apEsc(a.fita_larg_mm!=null?a.fita_larg_mm:'')+'" onchange="FICHA_ACAB['+i+'].fita_larg_mm=parseFloat(this.value)||0"> × <input class="ap-input" type="number" step="0.01" style="width:66px" value="'+apEsc(a.fita_alt_mm!=null?a.fita_alt_mm:'')+'" onchange="FICHA_ACAB['+i+'].fita_alt_mm=parseFloat(this.value)||0">';
       if(mp.gera_zinco){ params+='<span class="ap-hint">Zinco (R$)</span><input class="ap-input" type="number" step="0.01" style="width:90px" value="'+apEsc(a.valor_zinco!=null?a.valor_zinco:0)+'" onchange="FICHA_ACAB['+i+'].valor_zinco=parseFloat(this.value)||0">'; }
     }
-    return '<div class="f-row" style="margin-bottom:6px;flex-wrap:wrap;gap:8px;align-items:center">'+nome+params+'<button class="ap-btn-sec" onclick="FICHA_ACAB.splice('+i+',1);renderFichaAcab()">remover</button></div>';
+    // Layout do CLICHÊ deste acabamento (stamping/verniz localizado). Vazio = usa a geometria do produto.
+    var cliche='';
+    if(mp.gera_cliche && window._acabClicheReady){
+      cliche='<div style="flex-basis:100%;height:0"></div><span class="ap-hint">Clichê deste acabamento — carr</span>'+
+        '<input class="ap-input" type="number" min="1" placeholder="produto" style="width:62px" value="'+apEsc(a.cliche_carreiras!=null?a.cliche_carreiras:'')+'" onchange="FICHA_ACAB['+i+'].cliche_carreiras=this.value===\'\'?null:(parseInt(this.value)||null)">'+
+        '<span class="ap-hint">rep</span><input class="ap-input" type="number" min="1" placeholder="produto" style="width:62px" value="'+apEsc(a.cliche_repeticoes!=null?a.cliche_repeticoes:'')+'" onchange="FICHA_ACAB['+i+'].cliche_repeticoes=this.value===\'\'?null:(parseInt(this.value)||null)">'+
+        '<span class="ap-hint">espaço (mm)</span><input class="ap-input" type="number" step="0.01" placeholder="produto" style="width:76px" value="'+apEsc(a.cliche_espaco!=null?a.cliche_espaco:'')+'" onchange="FICHA_ACAB['+i+'].cliche_espaco=this.value===\'\'?null:(parseFloat(this.value)||0)">'+
+        '<span class="ap-hint">esqueleto (mm)</span><input class="ap-input" type="number" step="0.01" placeholder="produto" style="width:76px" value="'+apEsc(a.cliche_esqueleto!=null?a.cliche_esqueleto:'')+'" onchange="FICHA_ACAB['+i+'].cliche_esqueleto=this.value===\'\'?null:(parseFloat(this.value)||0)">';
+    }
+    return '<div class="f-row" style="margin-bottom:6px;flex-wrap:wrap;gap:8px;align-items:center">'+nome+params+cliche+'<button class="ap-btn-sec" onclick="FICHA_ACAB.splice('+i+',1);renderFichaAcab()">remover</button></div>';
   }).join('');
 }
 function fichaAddAcab(){
   var sel=document.getElementById('f-nacab'); if(!sel||!sel.value)return;
   var id=Number(sel.value);
   if(FICHA_ACAB.some(function(a){return String(a.materia_prima_id)===String(id);})){ alert('Esse acabamento já foi adicionado.'); return; }
-  FICHA_ACAB.push({materia_prima_id:id,ocupacao:0,fita_larg_mm:null,fita_alt_mm:null,valor_zinco:0});
+  FICHA_ACAB.push({materia_prima_id:id,ocupacao:0,fita_larg_mm:null,fita_alt_mm:null,valor_zinco:0,cliche_carreiras:null,cliche_repeticoes:null,cliche_espaco:null,cliche_esqueleto:null});
   sel.value=''; renderFichaAcab();
 }
 // ===================== MOTOR DE CUSTO =====================
@@ -5526,7 +5539,8 @@ function custoAcabsNorm(lista){
     var mp=(MATERIAS_PRIMAS||[]).filter(function(x){return String(x.id)===String(pa.materia_prima_id);})[0]; if(!mp)return null;
     var tc=(mp.tipo==='laminacao')?'filme':(mp.tipo==='stamping')?'stamping':'verniz';
     return {nome:mp.nome,tipo_calculo:tc,valor_m2:mp.valor_m2,gramatura:mp.gramatura,preco_kg:mp.preco_kg,setup_m:mp.setup_m,icms_pct:mp.icms_pct,
-      gera_cliche:mp.gera_cliche,gera_zinco:mp.gera_zinco,ocupacao:pa.ocupacao,fita_larg_mm:pa.fita_larg_mm,fita_alt_mm:pa.fita_alt_mm,valor_zinco:pa.valor_zinco};
+      gera_cliche:mp.gera_cliche,gera_zinco:mp.gera_zinco,ocupacao:pa.ocupacao,fita_larg_mm:pa.fita_larg_mm,fita_alt_mm:pa.fita_alt_mm,valor_zinco:pa.valor_zinco,
+      cliche_carreiras:pa.cliche_carreiras,cliche_repeticoes:pa.cliche_repeticoes,cliche_espaco:pa.cliche_espaco,cliche_esqueleto:pa.cliche_esqueleto};
   }).filter(Boolean);
 }
 function custoProduto(prod,etapas,conv,acabs,qtd,um){
@@ -5546,17 +5560,27 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
   var metrosRodar=prm?((Number(prm.qtdRodar)||0)+(Number(prm.est.desp)||0)):0;
   var m2=metrosRodar*(larS/1000);                             // area do substrato rodado (larg. do substrato)
   // ---- FIXOS ----
-  var largCm=Math.floor((larE*refCarr+(Number(prod.espaco_carreiras)||0)*(refCarr-1)+(Number(prod.esqueleto_lateral)||0))/10)+4;
-  var altCm =Math.round(((alt+gap)*refRep)/10)+4;
-  var areaCliche=Math.max(0,largCm)*Math.max(0,altCm);
+  var pCliche=custoClichePreco();
+  function clicheGeo(carr,rep,esp,esq){ var lc=Math.max(0,Math.floor((larE*carr+esp*(carr-1)+esq)/10)+4); var ac=Math.max(0,Math.round(((alt+gap)*rep)/10)+4); return {lc:lc,ac:ac,area:lc*ac}; }
+  var prodGeo=clicheGeo(refCarr,refRep,Number(prod.espaco_carreiras)||0,Number(prod.esqueleto_lateral)||0);
   var corCliche=(prod.chapado||imp!=='flexo')?0:cores;       // digital/sem NAO gera cliche de cor
-  var nCliche=corCliche+acabs.filter(function(a){return a.gera_cliche;}).length;
-  var cCliche=areaCliche*custoClichePreco()*nCliche;
+  var linhas=[];
+  var nCliche=0, cCliche=0;
+  if(corCliche>0){ var ccCor=prodGeo.area*pCliche*corCliche; nCliche+=corCliche; cCliche+=ccCor; linhas.push({g:'fix',label:'Clichê de cor ('+corCliche+'× · '+apFmt(prodGeo.lc)+'×'+apFmt(prodGeo.ac)+' cm)',tipo:'F',unid:'un',qtd:corCliche,custo:prodGeo.area*pCliche,total:ccCor}); }
+  // Cada acabamento que gera clichê (cold stamping / verniz localizado) usa a SUA PROPRIA
+  // geometria (carreiras/repeticoes/espaco/esqueleto do acabamento); cai p/ a do produto se vazio.
+  acabs.forEach(function(a){ if(!a.gera_cliche)return;
+    var carr=Math.max(1,Number(a.cliche_carreiras)||refCarr);
+    var rep=Math.max(1,Number(a.cliche_repeticoes)||refRep);
+    var esp=(a.cliche_espaco!=null&&a.cliche_espaco!=='')?Number(a.cliche_espaco):(Number(prod.espaco_carreiras)||0);
+    var esq=(a.cliche_esqueleto!=null&&a.cliche_esqueleto!=='')?Number(a.cliche_esqueleto):(Number(prod.esqueleto_lateral)||0);
+    var gg=clicheGeo(carr,rep,esp,esq); var cc=gg.area*pCliche; nCliche+=1; cCliche+=cc;
+    linhas.push({g:'fix',label:'Clichê · '+(a.nome||'acabamento')+' ('+apFmt(gg.lc)+'×'+apFmt(gg.ac)+' cm)',tipo:'F',unid:'un',qtd:1,custo:cc,total:cc});
+  });
+  var largCm=prodGeo.lc, altCm=prodGeo.ac, areaCliche=prodGeo.area;
   var cFaca=Number(prod.custo_faca)||0;
   var cZinco=acabs.reduce(function(s,a){return s+(a.gera_zinco?(Number(a.valor_zinco)||0):0);},0);
   var fixo=cCliche+cFaca+cZinco;
-  var linhas=[];
-  if(cCliche>0)linhas.push({g:'fix',label:'Clichê ('+nCliche+'× · '+apFmt(largCm)+'×'+apFmt(altCm)+' cm)',tipo:'F',unid:'un',qtd:nCliche,custo:(nCliche>0?cCliche/nCliche:0),total:cCliche});
   if(cFaca>0)linhas.push({g:'fix',label:'Faca',tipo:'F',unid:'un',qtd:1,custo:cFaca,total:cFaca});
   if(cZinco>0)linhas.push({g:'fix',label:'Zinco (hot stamping)',tipo:'F',unid:'un',qtd:1,custo:cZinco,total:cZinco});
   // ---- VARIAVEIS ----
@@ -5948,7 +5972,7 @@ async function salvarFicha(){
     if(window._mpTipoReady){
       await supabaseClient.from('produto_acabamentos').delete().eq('produto_codigo',pa);
       var _ac=FICHA_ACAB.filter(function(a){return a.materia_prima_id;});
-      if(_ac.length){ var iac=await supabaseClient.from('produto_acabamentos').insert(_ac.map(function(a,idx){return {produto_codigo:pa,materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao||0,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco||0,ordem:idx+1};})); if(iac.error)throw iac.error; }
+      if(_ac.length){ var iac=await supabaseClient.from('produto_acabamentos').insert(_ac.map(function(a,idx){var o={produto_codigo:pa,materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao||0,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco||0,ordem:idx+1}; if(window._acabClicheReady){o.cliche_carreiras=a.cliche_carreiras!=null?a.cliche_carreiras:null;o.cliche_repeticoes=a.cliche_repeticoes!=null?a.cliche_repeticoes:null;o.cliche_espaco=a.cliche_espaco!=null?a.cliche_espaco:null;o.cliche_esqueleto=a.cliche_esqueleto!=null?a.cliche_esqueleto:null;} return o;})); if(iac.error)throw iac.error; }
     }
     var n=await materializarProduto(pa);
     fecharFicha();
