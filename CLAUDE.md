@@ -694,8 +694,8 @@ longos. `30_` (idempotente):
   trecho (`slanc`) aninhado sob ele, como os lançamentos na produção (modal `apHistoricoHtml` e popup
   de KPI `kpiHistHtml`). Helper `apSomaSetupLanc`.
 
-**PENDENTE desta leva:** aplicar `26_`–`30_` no banco e publicar o `app.html` da branch
-`feat/acoes-prioridade`; retomar os **custos** (§17).
+**PENDENTE desta leva:** `26_`–`30_` **aplicadas no Supabase (2026-11-23)**; falta só **publicar o `app.html`**
+da branch `feat/acoes-prioridade`.
 
 ## 16. KPIs — nível-OS físico, MP+setup, setup real/est (2026-11-20 a 22)
 
@@ -719,7 +719,7 @@ O script existe na branch, inerte; não é o caminho atual.
 
 ## 17. Custo do produto vendido — v2, UNIFICADO nas matérias-primas (2026-11-21 a 22)
 
-**Status:** branch `feat/acoes-prioridade`; `31_custo_mp.sql` **aplicado em teste**, `app.html` **não publicado**.
+**Status:** branch `feat/acoes-prioridade`; `31_custo_mp.sql` **aplicado no Supabase (2026-11-23)**, `app.html` **não publicado**.
 Validado item a item pelo usuário. **SUBSTITUI a §13/`22_`** (órfão — não aplicar). **Produção/painel 100%
 INTOCADOS**: os campos novos são aditivos e lidos **só** pelo motor de custo; o painel segue lendo
 `produto_etapas`/`produtos`/`pcp` como sempre. Gates: `window._mpTipoReady` (31_ aplicado) + `_podeEditar`.
@@ -800,8 +800,8 @@ produtos (campos de custo) + `produto_acabamentos` + `produto_etapas.maquina_cus
 
 ## 18. Margem (clientes, impostos, preço × custo) — v1 (2026-11-22 a 23)
 
-**Status:** branch `feat/acoes-prioridade`; migrations `32_`–`36_` **aplicadas em teste**, `app.html` **não
-publicado**. Validado item a item pelo usuário. Aditivo e **sensível** (leitura/escrita gestor/editor); NÃO toca
+**Status:** branch `feat/acoes-prioridade`; migrations `32_`–`36_` **aplicadas no Supabase (2026-11-23)**, `app.html`
+**não publicado**. Validado item a item pelo usuário. Aditivo e **sensível** (leitura/escrita gestor/editor); NÃO toca
 produção/painel. Gates: `window._mpTipoReady` (31_), `window._acabClicheReady` (36_, probe de coluna), `_podeEditar`.
 
 ### Base de clientes + impostos (abas próprias)
