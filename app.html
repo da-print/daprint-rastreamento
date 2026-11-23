@@ -4250,7 +4250,7 @@ function renderPrecosBody(){
     '<div><h3 style="margin:0;font-size:16px">Clientes e preços</h3>'+
     '<div style="font-size:12px;color:var(--text3)">'+apEsc(pa)+(p&&p.descricao?(' · '+apEsc(p.descricao)):'')+'</div></div>'+
     '<button class="carr-x" onclick="fecharPrecos()">✕</button></div>';
-  var dl='<datalist id="ppc-cli-dl">'+(CLIENTES_FISCAL||[]).slice(0,2000).map(function(c){return '<option value="'+apEsc(c.cliente_codigo+' — '+cliFantasia(c))+'"></option>';}).join('')+'</datalist>';
+  var dl='';
   var th='<thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th style="text-align:left;padding:4px 6px">Cliente</th><th style="padding:4px 6px">Preço (R$)</th><th style="padding:4px 6px">Por</th><th style="padding:4px 6px">Com nota</th><th style="padding:4px 6px">Comissão %</th><th style="padding:4px 6px"></th></tr></thead>';
   var rows=(PPC.rows||[]).map(function(r){
     var nome=ppcCliNome(r.cliente_codigo)||('<span style="color:var(--text3)">(cód. não encontrado)</span>');
@@ -4268,7 +4268,10 @@ function renderPrecosBody(){
   var addForm='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">'+
     '<div style="font-weight:600;font-size:13px;margin-bottom:6px">Adicionar cliente</div>'+
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
-      '<div><div style="font-size:11px;color:var(--text3)">Cliente (código ou nome)</div><input id="ppc-add-cli" list="ppc-cli-dl" placeholder="buscar…" style="width:240px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></div>'+
+      '<div style="min-width:260px"><div style="font-size:11px;color:var(--text3)">Cliente (nome ou código)</div>'+
+        '<input id="ppc-add-cli" autocomplete="off" placeholder="digite para buscar…" oninput="ppcCliBusca()" style="width:260px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)">'+
+        '<input type="hidden" id="ppc-add-cli-cod">'+
+        '<div id="ppc-add-cli-res" style="display:none;margin-top:4px;max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--card)"></div></div>'+
       '<div><div style="font-size:11px;color:var(--text3)">Preço (R$)</div><input id="ppc-add-preco" type="number" step="0.0001" style="width:100px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></div>'+
       '<div><div style="font-size:11px;color:var(--text3)">Por</div>'+ppcUmSelect('ppc-add-um','MI')+'</div>'+
       '<div style="text-align:center"><div style="font-size:11px;color:var(--text3)">Com nota</div><input id="ppc-add-nota" type="checkbox" checked style="margin-top:8px"></div>'+
@@ -4294,8 +4297,9 @@ async function ppcRemover(id){
 }
 async function ppcAdd(){
   if(!window._podeEditar)return;
-  var cli=ppcResolveCli((document.getElementById('ppc-add-cli')||{}).value);
-  if(!cli||!cli.cliente_codigo){ alert('Informe o cliente (código ou nome).'); return; }
+  var cod=((document.getElementById('ppc-add-cli-cod')||{}).value||'').trim();
+  var cli=cod?{cliente_codigo:cod}:ppcResolveCli((document.getElementById('ppc-add-cli')||{}).value);
+  if(!cli||!cli.cliente_codigo){ alert('Informe o cliente (nome ou código).'); return; }
   var pr=Number((document.getElementById('ppc-add-preco')||{}).value)||0;
   var nt=!!((document.getElementById('ppc-add-nota')||{}).checked);
   var cm=Number((document.getElementById('ppc-add-com')||{}).value)||0;
@@ -4305,6 +4309,18 @@ async function ppcAdd(){
     if(r.error)throw r.error; abrirPrecosCliente(PPC.pa);
   }catch(e){ alert('Não foi possível adicionar.\n'+(e.message||e)); }
 }
+function ppcCliBusca(){
+  var inp=document.getElementById('ppc-add-cli'), res=document.getElementById('ppc-add-cli-res'), h=document.getElementById('ppc-add-cli-cod'); if(!inp||!res)return;
+  if(h)h.value='';
+  var q=(inp.value||'').toLowerCase().trim();
+  var lista=(CLIENTES_FISCAL||[]);
+  if(q)lista=lista.filter(function(c){ return [c.cliente_codigo,c.nome,c.nome_reduzido].some(function(v){return (''+(v||'')).toLowerCase().indexOf(q)>=0;}); });
+  lista=lista.slice(0,40);
+  if(!q||!lista.length){ res.style.display='none'; res.innerHTML=''; return; }
+  res.innerHTML=lista.map(function(c){ var lab=c.cliente_codigo+' · '+cliFantasia(c)+(c.uf?(' ('+c.uf+')'):''); return '<div style="padding:6px 9px;cursor:pointer;border-bottom:1px solid var(--border);font-size:13px" onmousedown="ppcCliPick('+jsAttr(String(c.cliente_codigo))+','+jsAttr(lab)+')">'+apEsc(lab)+'</div>'; }).join('');
+  res.style.display='block';
+}
+function ppcCliPick(cod,lab){ var inp=document.getElementById('ppc-add-cli'), h=document.getElementById('ppc-add-cli-cod'), res=document.getElementById('ppc-add-cli-res'); if(inp)inp.value=lab; if(h)h.value=cod; if(res){res.style.display='none';res.innerHTML='';} }
 async function abrirConfigOS(pedido,item){
   try{
     var od=(await supabaseClient.from('ordens').select('*').eq('pedido',pedido).eq('item',item).maybeSingle()).data;
@@ -5648,16 +5664,18 @@ async function renderCusto(){
   var grid='display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px';
   var lab='display:flex;flex-direction:column;font-size:12px;color:var(--text3);gap:3px';
   var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px';
-  var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao').order('codigo_pa')).data||[];
-  var opts=prods.map(function(p){return '<option value="'+apEsc(p.codigo_pa+' · '+(p.descricao||''))+'"></option>';}).join('');
+  SIM_PRODS=(await supabaseClient.from('produtos').select('codigo_pa,descricao').order('codigo_pa')).data||[];
   el.innerHTML=
     '<div class="ap-hint" style="margin-bottom:10px">Clichê, tinta, substrato, laminação, ribbon e acabamentos são cadastrados nas <b>Matérias-primas</b> (por tipo). O <b>R$/h por sub-máquina</b> fica em <b>Máquinas</b>; a <b>sub-máquina de custo</b> por etapa é definida na <b>ficha</b> do produto.</div>'+
     '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">Simulador de custo e margem</div>'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="sim-pa" list="sim-pa-list" placeholder="digite o código ou a descrição" style="'+inp+';min-width:300px" onchange="custoCarregarProduto()"><datalist id="sim-pa-list">'+opts+'</datalist>'+
-      '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000" onchange="custoSimular()"><select id="sim-um" style="'+inp+';width:90px" onchange="custoSimular()"><option>UN</option><option>MI</option></select>'+
-      '<span id="sim-cli-wrap"></span>'+
-      '<button class="btn-primary" onclick="custoSimular()">Calcular</button></div>'+
-      '<div class="ap-hint" style="margin-top:6px">Escolha um cliente para ver preço, impostos e margem (preços no botão <b>Clientes/Preços</b> da ficha).</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+        '<input id="sim-pa" autocomplete="off" placeholder="digite o código ou a descrição" style="'+inp+';min-width:300px" oninput="simPaBusca()">'+
+        '<input type="hidden" id="sim-pa-cod">'+
+        '<input id="sim-qtd" style="'+inp+';width:110px" type="number" value="1000" onchange="custoSimular()"><select id="sim-um" style="'+inp+';width:90px" onchange="custoSimular()"><option>UN</option><option>MI</option></select>'+
+        '<span id="sim-cli-wrap"></span>'+
+        '<button class="btn-primary" onclick="custoSimular()">Calcular</button></div>'+
+      '<div id="sim-pa-res" style="display:none;margin-top:6px;max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--card);max-width:520px"></div>'+
+      '<div class="ap-hint" style="margin-top:6px">Digite para buscar o produto; escolha um cliente para ver preço, impostos e margem (preços no botão <b>Clientes/Preços</b> da ficha).</div>'+
       '<div id="sim-res" style="margin-top:10px"></div></div>';
 }
 async function salvarCustoParam(campo,val){
@@ -5670,9 +5688,24 @@ async function salvarCustoParam(campo,val){
 // (e os vinculos de preco) ao escolher o produto; recalcula custo ao mudar qtd/UM e a
 // margem ao escolher o cliente. O painel e UM so: custo detalhado -> impostos -> margem.
 var MARGEM={pa:'',prod:null,etapas:[],conv:[],acab:[],vinc:[]};
+var SIM_PRODS=[];
 function custoCliLabel(cod){ var nm=cliFantasiaPlain(cod); return cod+(nm?(' · '+nm):''); }
+function simPaBuscaHide(){ var r=document.getElementById('sim-pa-res'); if(r)r.style.display='none'; }
+function simPaBusca(){
+  var inp=document.getElementById('sim-pa'), res=document.getElementById('sim-pa-res'), h=document.getElementById('sim-pa-cod'); if(!inp||!res)return;
+  if(h)h.value='';
+  var q=(inp.value||'').toLowerCase().trim();
+  var lista=SIM_PRODS||[];
+  if(q)lista=lista.filter(function(p){ return (''+(p.codigo_pa||'')).toLowerCase().indexOf(q)>=0 || (''+(p.descricao||'')).toLowerCase().indexOf(q)>=0; });
+  lista=lista.slice(0,40);
+  if(!q||!lista.length){ res.style.display='none'; res.innerHTML=''; return; }
+  res.innerHTML=lista.map(function(p){ var lab=p.codigo_pa+' · '+(p.descricao||''); return '<div style="padding:6px 9px;cursor:pointer;border-bottom:1px solid var(--border);font-size:13px" onmousedown="simPaPick('+jsAttr(String(p.codigo_pa))+','+jsAttr(lab)+')">'+apEsc(lab)+'</div>'; }).join('');
+  res.style.display='block';
+}
+function simPaPick(cod,lab){ var inp=document.getElementById('sim-pa'), h=document.getElementById('sim-pa-cod'), res=document.getElementById('sim-pa-res'); if(inp)inp.value=lab; if(h)h.value=cod; if(res){res.style.display='none';res.innerHTML='';} custoCarregarProduto(); }
 async function custoCarregarProduto(){
-  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim();
+  var cod=((document.getElementById('sim-pa-cod')||{}).value||'').trim();
+  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=cod||raw.split(' · ')[0].trim();
   var wrap=document.getElementById('sim-cli-wrap'), res=document.getElementById('sim-res');
   if(res)res.innerHTML='';
   if(!pa){ if(wrap)wrap.innerHTML=''; MARGEM={pa:'',prod:null,etapas:[],conv:[],acab:[],vinc:[]}; return; }
@@ -5694,7 +5727,8 @@ async function custoCarregarProduto(){
   }catch(e){ if(wrap)wrap.innerHTML=''; if(res)res.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar.\nAplique 31_ a 35_ e recarregue.\n'+apEsc(e.message||e)+'</div>'; }
 }
 async function custoSimular(){
-  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=raw.split(' · ')[0].trim(); if(!pa){alert('Escolha um produto.');return;}
+  var cod=((document.getElementById('sim-pa-cod')||{}).value||'').trim();
+  var raw=((document.getElementById('sim-pa')||{}).value)||''; var pa=cod||raw.split(' · ')[0].trim(); if(!pa){alert('Escolha um produto.');return;}
   if(pa!==MARGEM.pa){ await custoCarregarProduto(); return; }
   var qtd=parseFloat((document.getElementById('sim-qtd')||{}).value)||0, um=(document.getElementById('sim-um')||{}).value||'UN';
   var box=document.getElementById('sim-res'); if(!box)return;
