@@ -600,6 +600,7 @@ body.sb-collapsed .sb-badge{ display:none !important }
     <a class="sb-i" data-aba="maquinas" href="#" onclick="navAba('maquinas');return false" title="Máquinas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><rect x="7" y="14" width="10" height="6"/></svg><span>Máquinas</span></a>
     <a class="sb-i" data-aba="custo" href="#" onclick="navAba('custo');return false" title="Custo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.4 0-2.5.9-2.5 2s1.1 1.7 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2A2.5 2 0 0 1 9.5 15"/><line x1="12" y1="6" x2="12" y2="18"/></svg><span>Custo</span></a>
     <a class="sb-i" data-aba="impostos" href="#" onclick="navAba('impostos');return false" title="Impostos"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg><span>Impostos</span></a>
+    <a class="sb-i" data-aba="clientes" href="#" onclick="navAba('clientes');return false" title="Clientes"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17.5" cy="9" r="2"/><path d="M16 20a5 5 0 0 1 5.5-6"/></svg><span>Clientes</span></a>
     <a class="sb-i" data-aba="vendedores" href="#" onclick="navAba('vendedores');return false" title="Vendedores"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="3" y1="12" x2="21" y2="12"/></svg><span>Vendedores</span></a>
     <a class="sb-i" data-aba="usuarios" href="#" onclick="navAba('usuarios');return false" title="Usuários"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M21 20a6 6 0 0 0-4.5-5.8"/></svg><span>Usuários</span></a>
     <a class="sb-i" data-aba="historico" href="#" onclick="navAba('historico');return false" title="Histórico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 15 14"/></svg><span>Histórico</span></a>
@@ -968,6 +969,15 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 <div id="impostos-view" style="display:none">
   <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Impostos</h2><div style="font-size:12px;color:var(--text3)">Impostos/taxas configuráveis (ex.: PIS/COFINS, IRRF) por posição + ICMS por UF. Usados no cálculo de margem. IPI fica fora (repassado).</div></div>
   <div id="impostos-conteudo"></div>
+</div>
+
+<div id="clientes-view" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+    <div><h2 style="font-size:16px;margin:0">Clientes</h2><div style="font-size:12px;color:var(--text3)">Base de clientes (UF + vendedor) para a margem. Importe do Excel (clientes + ICMS por estado).</div></div>
+    <div style="display:flex;gap:8px"><button class="btn-sec" onclick="document.getElementById('cli-file').click()">Importar Excel</button><input type="file" id="cli-file" accept=".xlsx,.xls" style="display:none" onchange="importarClientes(this)"></div>
+  </div>
+  <input id="cli-busca" placeholder="Buscar por código, nome, UF ou vendedor…" oninput="renderClientesLista()" style="width:100%;max-width:420px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;margin-bottom:10px">
+  <div id="clientes-conteudo"></div>
 </div>
 
 <div id="kpis-view" style="display:none">
@@ -1451,7 +1461,7 @@ function desligarRealtime(){
 // Mostra/esconde recursos conforme o papel do usuario.
 // ===================== PERMISSÕES POR PAPEL (flags; gestor edita na aba Permissões) =====================
 var _PERMS={}; // papel -> {chave:bool}
-var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','impostos','usuarios','historico','listas','permissoes'];
+var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','impostos','clientes','usuarios','historico','listas','permissoes'];
 function permDefault(papel,chave){
   if(chave.indexOf('ver_')===0){ var aba=chave.slice(4); return PERM_GESTOR_TABS.indexOf(aba)<0; } // só gestor nas abas de cadastro; demais visíveis
   if(chave==='acao_editar')return papel==='editor';
@@ -1468,7 +1478,7 @@ async function carregarPermissoes(){
   catch(e){}
 }
 var PERM_PAPEIS=[['editor','Editor'],['visualizador','Visualizador'],['visualizador_maquina','Operador'],['representante','Representante']];
-var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
+var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_clientes','Clientes'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
 var PERM_ACOES=[['acao_editar','Editar programação / finalizar'],['acao_upload','Subir planilhas (upload)'],['acao_apontar','Apontar produção']];
 async function permSet(papel,chave,val){
   try{ var r=await supabaseClient.from('papel_permissoes').upsert({papel:papel,chave:chave,permitido:!!val},{onConflict:'papel,chave'}); if(r.error)throw r.error;
@@ -2318,6 +2328,9 @@ function mudarAba(aba){
   var imv=document.getElementById('impostos-view');
   if(imv)imv.style.display=aba==='impostos'?'block':'none';
   if(aba==='impostos'&&typeof renderImpostos==='function')renderImpostos();
+  var clv=document.getElementById('clientes-view');
+  if(clv)clv.style.display=aba==='clientes'?'block':'none';
+  if(aba==='clientes'&&typeof renderClientes==='function')renderClientes();
   if(aba==='usuarios'){uAtualizarCampos();carregarListaUsuarios();}
   var ha=document.getElementById('header-acoes');
   if(ha)ha.style.display=(aba==='painel')?'flex':'none';
@@ -4194,6 +4207,95 @@ async function verFichaItem(pa,pedido,item){
     var box=o.querySelector('.modal-box'); if(box)box.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar a ficha.\n'+apEsc(e.message||e)+'</div><div style="margin-top:12px"><button class="btn-sec" onclick="fecharVerFicha()">Fechar</button></div>';
   }
 }
+// ===================== CLIENTES / PREÇOS DO PRODUTO (vínculo p/ margem) =====================
+var PPC={pa:'',prod:null,rows:[]};
+function fecharPrecos(){ var o=document.getElementById('modal-precos'); if(o)o.style.display='none'; }
+function ppcCliNome(cod){ var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0]; return c?(c.nome||'')+(c.uf?(' · '+c.uf):''):''; }
+function ppcResolveCli(txt){
+  var s=(''+(txt||'')).trim(); if(!s)return null;
+  var cod=s.indexOf(' — ')>=0?s.split(' — ')[0].trim():s;
+  var c=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(cod);})[0];
+  if(c)return {cliente_codigo:String(c.cliente_codigo)};
+  // permite codigo digitado manualmente (sem FK)
+  return {cliente_codigo:cod};
+}
+async function abrirPrecosCliente(pa){
+  if(!window._podeEditar){ alert('Sem permissão.'); return; }
+  pa=(pa||'').trim(); PPC={pa:pa,prod:null,rows:[]};
+  var o=document.getElementById('modal-precos');
+  if(!o){ o=document.createElement('div'); o.id='modal-precos'; o.className='modal-overlay'; o.style.display='none';
+    o.onclick=function(ev){ if(ev.target===o)fecharPrecos(); }; document.body.appendChild(o); }
+  o.innerHTML='<div class="modal-box" style="max-width:640px"><div class="ap-hint">Carregando…</div></div>';
+  o.style.display='flex';
+  try{
+    PPC.prod=(await supabaseClient.from('produtos').select('codigo_pa,descricao').eq('codigo_pa',pa).maybeSingle()).data;
+    if(!(CLIENTES_FISCAL&&CLIENTES_FISCAL.length)){ var rc=await supabaseClient.from('clientes_fiscal').select('*').order('nome'); if(!rc.error)CLIENTES_FISCAL=rc.data||[]; }
+    var rp=await supabaseClient.from('produto_preco_cliente').select('*').eq('produto_codigo',pa).order('id');
+    if(rp.error)throw rp.error;
+    PPC.rows=rp.data||[];
+    renderPrecosBody();
+  }catch(e){
+    var box=o.querySelector('.modal-box'); if(box)box.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.\n'+apEsc(e.message||e)+'</div><div style="margin-top:12px"><button class="btn-sec" onclick="fecharPrecos()">Fechar</button></div>';
+  }
+}
+function renderPrecosBody(){
+  var o=document.getElementById('modal-precos'); if(!o)return;
+  var pa=PPC.pa, p=PPC.prod;
+  var head='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">'+
+    '<div><h3 style="margin:0;font-size:16px">Clientes e preços</h3>'+
+    '<div style="font-size:12px;color:var(--text3)">'+apEsc(pa)+(p&&p.descricao?(' · '+apEsc(p.descricao)):'')+'</div></div>'+
+    '<button class="carr-x" onclick="fecharPrecos()">✕</button></div>';
+  var dl='<datalist id="ppc-cli-dl">'+(CLIENTES_FISCAL||[]).slice(0,2000).map(function(c){return '<option value="'+apEsc(c.cliente_codigo+' — '+(c.nome||''))+'"></option>';}).join('')+'</datalist>';
+  var th='<thead><tr style="color:var(--text3);font-size:11px;text-transform:uppercase"><th style="text-align:left;padding:4px 6px">Cliente</th><th style="padding:4px 6px">Preço (R$)</th><th style="padding:4px 6px">Com nota</th><th style="padding:4px 6px">Comissão %</th><th style="padding:4px 6px"></th></tr></thead>';
+  var rows=(PPC.rows||[]).map(function(r){
+    var nome=ppcCliNome(r.cliente_codigo)||('<span style="color:var(--text3)">(cód. não encontrado)</span>');
+    return '<tr>'+
+      '<td style="padding:4px 6px"><b>'+apEsc(r.cliente_codigo)+'</b><div style="font-size:11px;color:var(--text3)">'+nome+'</div></td>'+
+      '<td style="padding:4px 6px"><input id="ppc-preco-'+r.id+'" type="number" step="0.0001" value="'+apEsc(r.preco)+'" style="width:100px;padding:5px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></td>'+
+      '<td style="padding:4px 6px;text-align:center"><input id="ppc-nota-'+r.id+'" type="checkbox" '+(r.com_nota?'checked':'')+'></td>'+
+      '<td style="padding:4px 6px"><input id="ppc-com-'+r.id+'" type="number" step="0.01" value="'+apEsc(r.comissao_pct||0)+'" style="width:72px;padding:5px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></td>'+
+      '<td style="padding:4px 6px;white-space:nowrap"><button class="btn-sec" onclick="ppcSalvar('+r.id+')">Salvar</button> <button class="btn-sec" onclick="ppcRemover('+r.id+')">✕</button></td>'+
+    '</tr>';
+  }).join('');
+  if(!(PPC.rows||[]).length) rows='<tr><td colspan="5" style="padding:10px;color:var(--text3)">Nenhum cliente vinculado a este produto.</td></tr>';
+  var tabela='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'+th+'<tbody>'+rows+'</tbody></table></div>';
+  var addForm='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">'+
+    '<div style="font-weight:600;font-size:13px;margin-bottom:6px">Adicionar cliente</div>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
+      '<div><div style="font-size:11px;color:var(--text3)">Cliente (código ou nome)</div><input id="ppc-add-cli" list="ppc-cli-dl" placeholder="buscar…" style="width:240px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></div>'+
+      '<div><div style="font-size:11px;color:var(--text3)">Preço (R$)</div><input id="ppc-add-preco" type="number" step="0.0001" style="width:100px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></div>'+
+      '<div style="text-align:center"><div style="font-size:11px;color:var(--text3)">Com nota</div><input id="ppc-add-nota" type="checkbox" checked style="margin-top:8px"></div>'+
+      '<div><div style="font-size:11px;color:var(--text3)">Comissão %</div><input id="ppc-add-com" type="number" step="0.01" value="0" style="width:72px;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text)"></div>'+
+      '<button class="btn-primary" onclick="ppcAdd()">Adicionar</button>'+
+    '</div>'+(!(CLIENTES_FISCAL&&CLIENTES_FISCAL.length)?'<div class="ap-hint" style="margin-top:8px">Nenhum cliente importado ainda — use a aba <b>Clientes</b> para importar, ou digite o código manualmente.</div>':'')+
+  '</div>';
+  o.querySelector('.modal-box').innerHTML=head+dl+tabela+addForm;
+}
+async function ppcSalvar(id){
+  if(!window._podeEditar)return;
+  var pr=Number((document.getElementById('ppc-preco-'+id)||{}).value)||0;
+  var nt=!!((document.getElementById('ppc-nota-'+id)||{}).checked);
+  var cm=Number((document.getElementById('ppc-com-'+id)||{}).value)||0;
+  try{ var r=await supabaseClient.from('produto_preco_cliente').update({preco:pr,com_nota:nt,comissao_pct:cm,atualizado_em:new Date().toISOString()}).eq('id',id); if(r.error)throw r.error; abrirPrecosCliente(PPC.pa); }
+  catch(e){ alert('Não foi possível salvar.\n'+(e.message||e)); }
+}
+async function ppcRemover(id){
+  if(!window._podeEditar)return; if(!confirm('Remover este vínculo de cliente/preço?'))return;
+  try{ var r=await supabaseClient.from('produto_preco_cliente').delete().eq('id',id); if(r.error)throw r.error; abrirPrecosCliente(PPC.pa); }
+  catch(e){ alert('Não foi possível remover.\n'+(e.message||e)); }
+}
+async function ppcAdd(){
+  if(!window._podeEditar)return;
+  var cli=ppcResolveCli((document.getElementById('ppc-add-cli')||{}).value);
+  if(!cli||!cli.cliente_codigo){ alert('Informe o cliente (código ou nome).'); return; }
+  var pr=Number((document.getElementById('ppc-add-preco')||{}).value)||0;
+  var nt=!!((document.getElementById('ppc-add-nota')||{}).checked);
+  var cm=Number((document.getElementById('ppc-add-com')||{}).value)||0;
+  try{
+    var r=await supabaseClient.from('produto_preco_cliente').upsert({produto_codigo:PPC.pa,cliente_codigo:cli.cliente_codigo,preco:pr,com_nota:nt,comissao_pct:cm,atualizado_em:new Date().toISOString()},{onConflict:'produto_codigo,cliente_codigo'});
+    if(r.error)throw r.error; abrirPrecosCliente(PPC.pa);
+  }catch(e){ alert('Não foi possível adicionar.\n'+(e.message||e)); }
+}
 async function abrirConfigOS(pedido,item){
   try{
     var od=(await supabaseClient.from('ordens').select('*').eq('pedido',pedido).eq('item',item).maybeSingle()).data;
@@ -5626,6 +5728,64 @@ async function impAddUF(){ if(!window._podeEditar)return;
 async function impRemoverUF(uf){ if(!window._podeEditar)return; if(!confirm('Remover a UF '+uf+'?'))return;
   try{ var r=await supabaseClient.from('imposto_uf').delete().eq('uf',uf); if(r.error)throw r.error; renderImpostos(); }
   catch(e){ alert('Não foi possível remover.\n'+(e.message||e)); } }
+// ===================== ABA CLIENTES (base fiscal: UF + vendedor) =====================
+var CLIENTES_FISCAL=[];
+var UF_POR_NOME={'ACRE':'AC','ALAGOAS':'AL','AMAZONAS':'AM','AMAPA':'AP','BAHIA':'BA','CEARA':'CE','DISTRITO FEDERAL':'DF','ESPIRITO SANTO':'ES','GOIAS':'GO','MARANHAO':'MA','MATO GROSSO':'MT','MATO GROSSO DO SUL':'MS','MINAS GERAIS':'MG','PARA':'PA','PARAIBA':'PB','PARANA':'PR','PERNAMBUCO':'PE','PIAUI':'PI','RIO DE JANEIRO':'RJ','RIO GRANDE DO NORTE':'RN','RIO GRANDE DO SUL':'RS','RONDONIA':'RO','RORAIMA':'RR','SANTA CATARINA':'SC','SAO PAULO':'SP','SERGIPE':'SE','TOCANTINS':'TO','EXTERIOR':'EX'};
+function ufDeEstado(nome){
+  if(nome==null)return '';
+  var s=String(nome).trim().toUpperCase();
+  if(s.normalize)s=s.normalize('NFD').replace(/[̀-ͯ]/g,'');
+  if(UF_POR_NOME[s])return UF_POR_NOME[s];
+  return (s.length===2 && /^[A-Z]{2}$/.test(s))?s:'';
+}
+async function renderClientes(){
+  var el=document.getElementById('clientes-conteudo'); if(!el)return;
+  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  try{ var r=await supabaseClient.from('clientes_fiscal').select('*').order('nome'); if(r.error)throw r.error; CLIENTES_FISCAL=r.data||[]; renderClientesLista(); }
+  catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os clientes.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.\n'+apEsc(e.message||e)+'</div>'; }
+}
+function renderClientesLista(){
+  var el=document.getElementById('clientes-conteudo'); if(!el)return;
+  var q=((document.getElementById('cli-busca')||{}).value||'').toLowerCase().trim();
+  var lista=(CLIENTES_FISCAL||[]).filter(function(c){ if(!q)return true; return [c.cliente_codigo,c.nome,c.uf,c.vendedor].some(function(v){return (''+(v||'')).toLowerCase().indexOf(q)>=0;}); });
+  var head='<div style="font-size:13px;color:var(--text3);margin-bottom:8px"><b style="color:var(--text);font-size:15px">'+CLIENTES_FISCAL.length+'</b> cliente(s)'+(q?(' · '+lista.length+' no filtro'):'')+'</div>';
+  if(!CLIENTES_FISCAL.length){ el.innerHTML=head+'<div class="ap-hint">Nenhum cliente. Use "Importar Excel".</div>'; return; }
+  var rows=lista.slice(0,500).map(function(c){
+    return '<tr><td>'+apEsc(c.cliente_codigo||'')+'</td><td>'+apEsc(c.nome||'')+'</td><td>'+apEsc(c.uf||'')+'</td><td>'+apEsc(c.vendedor||'')+'</td></tr>';
+  }).join('');
+  el.innerHTML='<style>#clientes-conteudo td,#clientes-conteudo th{border-bottom:1px solid var(--border);text-align:left;padding:4px 8px;font-size:13px}#clientes-conteudo th{color:var(--text3);font-size:11px;text-transform:uppercase}</style>'+
+    head+'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Código</th><th>Cliente</th><th>UF</th><th>Vendedor</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    (lista.length>500?('<div class="ap-hint" style="margin-top:6px">Mostrando 500 de '+lista.length+'. Refine a busca.</div>'):'');
+}
+function importarClientes(input){
+  if(!input.files||!input.files[0])return;
+  if(!window.XLSX){alert('Biblioteca de Excel não carregou.');return;}
+  if(!window._podeEditar){alert('Sem permissão.');return;}
+  var reader=new FileReader();
+  reader.onload=function(ev){ (async function(){
+    try{
+      var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+      var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+      mostrarProgresso('Importando clientes…',0);
+      // colunas: 0 Codigo,1 Razao,2 NomeReduzido,3 CNPJ,4 Vendedor,5 Estado,6 ICMS | 8 ESTADO(ref),9 ICMS(ref)
+      var cli=[], vistos={}, ufMap={};
+      for(var i=1;i<rows.length;i++){ var r=rows[i]||[];
+        var cod=(''+(r[0]==null?'':r[0])).trim();
+        if(cod && !vistos[cod]){ vistos[cod]=1;
+          cli.push({cliente_codigo:cod,nome:(''+(r[1]||r[2]||'')).trim(),uf:ufDeEstado(r[5])||null,vendedor:(''+(r[4]||'')).trim()||null,atualizado_em:new Date().toISOString()}); }
+        var euf=ufDeEstado(r[8]); if(euf){ var ic=Number(r[9])||0; ufMap[euf]=ic*(ic<=1?100:1); }
+      }
+      var ufList=Object.keys(ufMap).map(function(u){return {uf:u,icms_pct:ufMap[u],atualizado_em:new Date().toISOString()};});
+      if(ufList.length){ var iu=await supabaseClient.from('imposto_uf').upsert(ufList); if(iu.error)throw iu.error; }
+      var ok=0;
+      for(var k=0;k<cli.length;k+=200){ var lote=cli.slice(k,k+200); mostrarProgresso('Clientes '+k+' de '+cli.length+'…',k/Math.max(1,cli.length)*100); var r2=await supabaseClient.from('clientes_fiscal').upsert(lote); if(r2.error)throw r2.error; ok+=lote.length; }
+      input.value=''; fecharProgresso();
+      alert(ok+' cliente(s) e '+ufList.length+' UF(s) de ICMS importados.');
+      renderClientes();
+    }catch(e){ fecharProgresso(); alert('Erro ao importar.\n'+(e.message||e)); input.value=''; }
+  })(); };
+  reader.readAsArrayBuffer(input.files[0]);
+}
 function fichaCustoHtml(p){
   p=p||{};
   return '<div class="f-sub">Custos do produto <span class="ap-hint" style="font-weight:400">campos do cálculo de custo</span></div>'+
@@ -5726,7 +5886,8 @@ function renderFichasLista(){
       var rotTxt=f.roteiro.map(function(g){return '<span class="ap-chip">'+apEsc(dispNome(g)||g)+'</span>';}).join(' ')||'<span style="color:var(--text3)">sem roteiro</span>';
       var matTxt=f.materia?apEsc(f.materia):'<span style="color:var(--text3)">—</span>';
       return '<tr><td style="font-weight:700">'+apEsc(f.codigo)+'</td><td>'+apEsc(f.descricao)+'</td><td>'+matTxt+'</td><td>'+f.cores+'</td><td>'+rotTxt+'</td>'+
-        '<td style="white-space:nowrap"><button class="btn-sec" onclick="abrirFicha('+jsAttr(f.codigo)+')">Editar</button> <button class="btn-sec" title="Criar nova ficha a partir desta" onclick="espelharFicha('+jsAttr(f.codigo)+')">Espelhar</button></td></tr>';
+        '<td style="white-space:nowrap"><button class="btn-sec" onclick="abrirFicha('+jsAttr(f.codigo)+')">Editar</button> <button class="btn-sec" title="Criar nova ficha a partir desta" onclick="espelharFicha('+jsAttr(f.codigo)+')">Espelhar</button>'+
+        (window._podeEditar?(' <button class="btn-sec" title="Clientes, preços e comissão deste produto" onclick="abrirPrecosCliente('+jsAttr(f.codigo)+')">Clientes/Preços</button>'):'')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
   el.innerHTML=html;
 }
