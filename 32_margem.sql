@@ -19,6 +19,12 @@ create table if not exists public.clientes_fiscal (
   uf             text,
   atualizado_em  timestamptz not null default now()
 );
+-- UF em formato valido (2 maiusculas) ou nulo — defesa extra (alem da validacao no app)
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname='clientes_fiscal_uf_chk') then
+    alter table public.clientes_fiscal add constraint clientes_fiscal_uf_chk check (uf is null or uf ~ '^[A-Z]{2}$');
+  end if;
+end $$;
 
 -- =====================================================================
 -- B) ICMS por UF de DESTINO (saindo de SP). Ex.: SP=18, PR=12.
@@ -28,6 +34,11 @@ create table if not exists public.imposto_uf (
   icms_pct      numeric not null default 0,
   atualizado_em timestamptz not null default now()
 );
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname='imposto_uf_uf_chk') then
+    alter table public.imposto_uf add constraint imposto_uf_uf_chk check (uf ~ '^[A-Z]{2}$');
+  end if;
+end $$;
 
 -- =====================================================================
 -- C) PIS/COFINS global (linha unica) -> em custo_parametros (do 31_).

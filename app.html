@@ -5583,8 +5583,8 @@ async function renderImpostos(){
   var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px', ro=pode?'':' disabled';
   var rows=IMPOSTO_UF.map(function(x){
     return '<tr><td class="l" style="font-weight:600;padding:4px 8px">'+apEsc(x.uf||'')+'</td>'+
-      '<td style="padding:4px 8px"><input type="number" step="0.01" value="'+apEsc(x.icms_pct!=null?x.icms_pct:0)+'" style="'+inp+';width:100px"'+ro+' onchange="impSalvarIcms(\''+apEsc(x.uf)+'\',this.value)"></td>'+
-      '<td class="l" style="padding:4px 8px">'+(pode?('<button class="btn-sec" onclick="impRemoverUF(\''+apEsc(x.uf)+'\')">✕</button>'):'')+'</td></tr>';
+      '<td style="padding:4px 8px"><input type="number" step="0.01" value="'+apEsc(x.icms_pct!=null?x.icms_pct:0)+'" style="'+inp+';width:100px"'+ro+' onchange="impSalvarIcms('+jsAttr(x.uf)+',this.value)"></td>'+
+      '<td class="l" style="padding:4px 8px">'+(pode?('<button class="btn-sec" onclick="impRemoverUF('+jsAttr(x.uf)+')">✕</button>'):'')+'</td></tr>';
   }).join('');
   el.innerHTML=
     '<div style="'+card+'"><div style="font-weight:600;margin-bottom:8px">PIS/COFINS <span class="ap-hint" style="font-weight:400">aplicado "por dentro" antes do ICMS</span></div>'+
