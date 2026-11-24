@@ -14,9 +14,11 @@ create table if not exists public.pedidos_precos (
   preco_un      numeric,
   comissao_pct  numeric,
   emissao       date,
+  uf            text,           -- UF de destino (estado do cliente) p/ o ICMS do pedido
   atualizado_em timestamptz not null default now(),
   primary key (pedido, item)
 );
+alter table public.pedidos_precos add column if not exists uf text;
 
 alter table public.pedidos_precos enable row level security;
 drop policy if exists pp_select on public.pedidos_precos;
@@ -37,14 +39,14 @@ begin
     raise exception 'Apenas o gestor pode subir planilhas.';
   end if;
   delete from public.pedidos_precos where true;
-  insert into public.pedidos_precos (pedido, item, preco_un, comissao_pct, emissao, atualizado_em)
-  select x.pedido, x.item, x.preco_un, x.comissao_pct, x.emissao, now()
+  insert into public.pedidos_precos (pedido, item, preco_un, comissao_pct, emissao, uf, atualizado_em)
+  select x.pedido, x.item, x.preco_un, x.comissao_pct, x.emissao, x.uf, now()
   from jsonb_to_recordset(linhas) as x(
-    pedido integer, item integer, preco_un numeric, comissao_pct numeric, emissao date
+    pedido integer, item integer, preco_un numeric, comissao_pct numeric, emissao date, uf text
   )
   on conflict (pedido, item) do update
     set preco_un=excluded.preco_un, comissao_pct=excluded.comissao_pct,
-        emissao=excluded.emissao, atualizado_em=now();
+        emissao=excluded.emissao, uf=excluded.uf, atualizado_em=now();
   get diagnostics n = row_count;
   return n;
 end;

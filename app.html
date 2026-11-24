@@ -1775,7 +1775,7 @@ async function enviarParaBanco(){
       // Preço/comissão/emissão por pedido+item (RPC aditiva do 37_; degrada se ausente).
       try{
         var _extraMap={};
-        _linhasPed.forEach(function(l){ if(l.preco_un!=null||l.comissao_pct!=null||l.emissao!=null){ _extraMap[l.pedido+'|'+l.item]={pedido:l.pedido,item:l.item,preco_un:l.preco_un,comissao_pct:l.comissao_pct,emissao:l.emissao}; } });
+        _linhasPed.forEach(function(l){ if(l.preco_un!=null||l.comissao_pct!=null||l.emissao!=null||l.uf!=null){ _extraMap[l.pedido+'|'+l.item]={pedido:l.pedido,item:l.item,preco_un:l.preco_un,comissao_pct:l.comissao_pct,emissao:l.emissao,uf:l.uf}; } });
         var _extra=Object.keys(_extraMap).map(function(k){return _extraMap[k];});
         if(_extra.length){ var rex=await supabaseClient.rpc('atualizar_pedidos_extra',{linhas:_extra}); if(rex&&rex.error)console.warn('atualizar_pedidos_extra:',rex.error.message); }
       }catch(e){ console.warn('atualizar_pedidos_extra falhou (aplicar 37_?):',e); }
@@ -1893,7 +1893,8 @@ function mapearPedidos(rows){
       um:r['Un.']||null,saldo2:_toNum(r['Saldo Pedido 2a.Un.']),um2:r['2a. Un.']||null,
       entrega:entregaISO,status_producao_origem:r['Status PRODUÇÃO']||null,
       ml:_toNum(r['M/L a produzir']),pedido_cliente:limparPedidoCliente(r['Pedido do Cliente (xPed)']),
-      preco_un:_toNum(r['R$ Un.']),comissao_pct:_toNum(r['Comissão 1 (%)']),emissao:_toDateISO(r['Emissão'])};
+      preco_un:_toNum(r['R$ Un.']),comissao_pct:_toNum(r['Comissão 1 (%)']),emissao:_toDateISO(r['Emissão']),
+      uf:(typeof ufDeEstado==='function'?ufDeEstado(r['Estado']||r['UF']||r['Estado do Cliente']||r['Estado Cliente']):null)||null};
   }).filter(Boolean);
   // dedup pela chave do banco + produto + saldo (linhas totalmente iguais somem,
   // mas parcelas legitimas com datas ou saldos diferentes sao preservadas)
@@ -5879,7 +5880,7 @@ async function mrCarregar(){
     var creditoICMS=(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
     var custoLiq=(r.totalPedido||0)-creditoICMS;
     var receita=(Number(preco_un)||0)*(Number(a.saldo)||0);
-    var cli=cliMap[String(a.cliente_codigo)]||{}, uf=cli.uf||'';
+    var cli=cliMap[String(a.cliente_codigo)]||{}, uf=(pz.uf||cli.uf||'');
     var M=margemCalcNum(custoLiq,receita,true,comissao_pct,uf);
     var em=emissao?String(emissao).slice(0,10):'', mesKey=em?em.slice(0,7):'—';
     items.push({pedido:a.pedido,item:a.item,pa:a.pa,descricao:a.descricao||(prod.descricao||''),um:a.um,saldo:a.saldo,
