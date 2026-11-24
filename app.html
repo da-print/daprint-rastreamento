@@ -5326,8 +5326,8 @@ function fichaMoveEtapa(i,d){var j=i+d;if(j<0||j>=FICHA_ROTEIRO.length)return;va
 
 // --- Estimativa (mesma formula do prototipo) ---
 function fatorConvFicha(conv,um){
-  if(!um)return 1; var U=(''+um).toUpperCase();
-  var r=(conv||[]).filter(function(c){return (c.um||'').toUpperCase()===U;})[0];
+  if(!um)return 1; var U=(''+um).toUpperCase().trim();
+  var r=(conv||[]).filter(function(c){return (c.um||'').toUpperCase().trim()===U;})[0];
   if(r)return Number(r.fator)||0;
   if(U==='UN'||U==='UNID'||U==='ETIQUETA'||U==='ET'||U==='PC')return 1;
   if(U==='MI'||U==='MILHEIRO'||U==='MIL')return 1000;
@@ -5849,13 +5849,6 @@ function renderMargemReal(){
 }
 function mrMesLabel(m){ if(!m||m==='—')return 'Sem emissão'; var p=String(m).split('-'); var n=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; return (n[parseInt(p[1])]||p[1])+'/'+p[0]; }
 function mrMeses(){ var s={}; MR.items.forEach(function(i){s[i.mesKey]=1;}); return Object.keys(s).sort().reverse(); }
-function mrUmEh(u,tipo){ u=(u||'').toUpperCase(); if(tipo==='un')return ['UN','UNID','ET','ETIQUETA','PC'].indexOf(u)>=0; return ['MI','MILHEIRO','MIL'].indexOf(u)>=0; }
-function mrBaseEtiquetas(a,conv){
-  if(mrUmEh(a.um,'un'))return Number(a.saldo)||0;
-  if(mrUmEh(a.um,'mi'))return (Number(a.saldo)||0)*1000;
-  if(Number(a.saldo2)>0){ if(mrUmEh(a.um2,'un'))return Number(a.saldo2); if(mrUmEh(a.um2,'mi'))return Number(a.saldo2)*1000; }
-  return (Number(a.saldo)||0)*fatorConvFicha(conv,a.um);
-}
 function mrUfDiag(){
   var ufs={}; MR.items.forEach(function(i){ var k=i.uf||'(sem UF)'; ufs[k]=(ufs[k]||0)+1; });
   var ks=Object.keys(ufs).sort();
@@ -5889,9 +5882,8 @@ async function mrCarregar(){
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){
     var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];
-    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,um2:r.um2||'',saldo2:0,cliente_codigo:r.cliente_codigo}; }
+    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,cliente_codigo:r.cliente_codigo}; }
     a.saldo+=Number(r.saldo)||0;
-    a.saldo2+=Number(r.saldo2)||0;
   });
   var items=[],skipped=0;
   Object.keys(agg).forEach(function(k){
@@ -5900,10 +5892,8 @@ async function mrCarregar(){
     var temPreco=(Number(preco_un)>0&&Number(a.saldo)>0);
     if(!prod||!temPreco){ if(temPreco)skipped++; return; }
     var etapas=etpMap[a.pa]||[], conv=convMap[a.pa]||[], acab=custoAcabsNorm(acabMap[a.pa]||[]);
-    // Base em ETIQUETAS: prefere a 2a unidade do próprio pedido (ERP já dá em UN/MI),
-    // senão a conversão da ficha. Evita depender do token da UM (ex.: ROLO).
-    var baseEt=mrBaseEtiquetas(a,conv);
-    var r=custoProduto(prod,etapas,conv,acab,baseEt,'UN');
+    // Quantidade em etiquetas pela CONVERSÃO DA FICHA (produto_conversoes), na UM do pedido.
+    var r=custoProduto(prod,etapas,conv,acab,a.saldo,a.um);
     var creditoICMS=(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
     var custoLiq=(r.totalPedido||0)-creditoICMS;
     var receita=(Number(preco_un)||0)*(Number(a.saldo)||0);
@@ -5923,6 +5913,10 @@ function mrDetalhe(id){
   if(!prod){ alert('Ficha do produto não encontrada.'); return; }
   var etapas=(mp.etpMap||{})[it.pa]||[], conv=(mp.convMap||{})[it.pa]||[], acab=custoAcabsNorm((mp.acabMap||{})[it.pa]||[]);
   var r=custoProduto(prod,etapas,conv,acab,it.saldo,it.um);
+  // diagnóstico da conversão (UM do pedido × conversões da ficha)
+  var fat=fatorConvFicha(conv,it.um), convTxt=(conv||[]).map(function(c){return apEsc(c.um)+'='+apFmt(c.fator);}).join(', ')||'nenhuma';
+  var achou=(conv||[]).some(function(c){return (c.um||'').toUpperCase().trim()===(''+it.um).toUpperCase().trim();})||['UN','MI','MILHEIRO','UNID'].indexOf((''+it.um).toUpperCase().trim())>=0;
+  var diag='<div class="ap-hint" style="margin-bottom:8px'+(achou?'':';color:#c0392b')+'">UM do pedido: <b>'+apEsc(it.um)+'</b> · saldo <b>'+apFmt(it.saldo)+'</b> → fator ficha <b>'+apFmt(fat)+'</b> ⇒ <b>'+apFmt((Number(it.saldo)||0)*fat)+'</b> etiquetas. Conversões da ficha: '+convTxt+(achou?'':' — <b>UM do pedido não encontrada na ficha</b> (cadastre a conversão com esse mesmo nome).')+'</div>';
   var custoLiq=(r.totalPedido||0)-(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
   var lbl=cBRL(it.preco_un)+' / '+apEsc(it.um)+' × '+apFmt(it.saldo)+' '+apEsc(it.um);
   var o=document.getElementById('modal-mrdet');
@@ -5932,7 +5926,7 @@ function mrDetalhe(id){
     '<div><h3 style="margin:0;font-size:16px">Detalhamento · margem estimada</h3>'+
     '<div style="font-size:12px;color:var(--text3)">'+apEsc(it.pa)+(it.descricao?(' · '+apEsc(it.descricao)):'')+' · OS '+apEsc(it.pedido+'-'+it.item)+' · '+apEsc(it.clienteNome)+(it.emissao?(' · emissão '+apEsc(it.emissao)):'')+'</div></div>'+
     '<button class="carr-x" onclick="fecharMrDet()">✕</button></div>';
-  o.innerHTML='<div class="modal-box" style="max-width:min(1000px,96vw);width:100%;max-height:92vh;overflow:auto">'+head+
+  o.innerHTML='<div class="modal-box" style="max-width:min(1000px,96vw);width:100%;max-height:92vh;overflow:auto">'+head+diag+
     custoResumoHtml(r,'Custo · '+apEsc(it.pa)+' · '+apFmt(it.saldo)+' '+apEsc(it.um))+
     '<div class="f-sub" style="margin-top:12px">Impostos e margem</div>'+
     margemTabelaHtml(custoLiq,it.receita,true,it.comissao_pct,it.uf,lbl)+'</div>';
