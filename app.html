@@ -5856,30 +5856,32 @@ async function mrCarregar(){
   convs.forEach(function(c){(convMap[c.produto_codigo]=convMap[c.produto_codigo]||[]).push(c);});
   acbs.forEach(function(a){(acabMap[a.produto_codigo]=acabMap[a.produto_codigo]||[]).push(a);});
   Object.keys(etpMap).forEach(function(k){etpMap[k].sort(function(a,b){return (a.ordem||0)-(b.ordem||0);});});
+  // preço/comissão/emissão em tabela própria (sensível, RLS gestor/editor) — não em pedidos_abertos
+  var precos=(await lerTabelaCompleta('pedidos_precos','*',['pedido','item'])).data||[];
+  var precoMap={}; precos.forEach(function(p){precoMap[p.pedido+'|'+p.item]=p;});
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){
     var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];
-    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,preco_un:r.preco_un,comissao_pct:r.comissao_pct,emissao:r.emissao,cliente_codigo:r.cliente_codigo}; }
+    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,cliente_codigo:r.cliente_codigo}; }
     a.saldo+=Number(r.saldo)||0;
-    if(a.preco_un==null&&r.preco_un!=null)a.preco_un=r.preco_un;
-    if(a.comissao_pct==null&&r.comissao_pct!=null)a.comissao_pct=r.comissao_pct;
-    if(!a.emissao&&r.emissao)a.emissao=r.emissao;
   });
   var items=[],skipped=0;
   Object.keys(agg).forEach(function(k){
-    var a=agg[k], prod=prodMap[a.pa], temPreco=(Number(a.preco_un)>0&&Number(a.saldo)>0);
+    var a=agg[k], prod=prodMap[a.pa], pz=precoMap[k]||{};
+    var preco_un=pz.preco_un, comissao_pct=pz.comissao_pct, emissao=pz.emissao;
+    var temPreco=(Number(preco_un)>0&&Number(a.saldo)>0);
     if(!prod||!temPreco){ if(temPreco)skipped++; return; }
     var etapas=etpMap[a.pa]||[], conv=convMap[a.pa]||[], acab=custoAcabsNorm(acabMap[a.pa]||[]);
     var r=custoProduto(prod,etapas,conv,acab,a.saldo,a.um);
     var creditoICMS=(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
     var custoLiq=(r.totalPedido||0)-creditoICMS;
-    var receita=(Number(a.preco_un)||0)*(Number(a.saldo)||0);
+    var receita=(Number(preco_un)||0)*(Number(a.saldo)||0);
     var cli=cliMap[String(a.cliente_codigo)]||{}, uf=cli.uf||'';
-    var M=margemCalcNum(custoLiq,receita,true,a.comissao_pct,uf);
-    var em=a.emissao?String(a.emissao).slice(0,10):'', mesKey=em?em.slice(0,7):'—';
+    var M=margemCalcNum(custoLiq,receita,true,comissao_pct,uf);
+    var em=emissao?String(emissao).slice(0,10):'', mesKey=em?em.slice(0,7):'—';
     items.push({pedido:a.pedido,item:a.item,pa:a.pa,descricao:a.descricao||(prod.descricao||''),um:a.um,saldo:a.saldo,
       emissao:em,mesKey:mesKey,cliente_codigo:a.cliente_codigo,clienteNome:(cli.nome_reduzido||cli.nome||a.cliente_codigo||''),vendedor:cli.vendedor||'—',uf:uf,
-      preco_un:a.preco_un,comissao_pct:a.comissao_pct||0,receita:receita,resultadoEst:M.resultado,margemEst:M.margem,margemEstPct:M.margemPct});
+      preco_un:preco_un,comissao_pct:comissao_pct||0,receita:receita,resultadoEst:M.resultado,margemEst:M.margem,margemEstPct:M.margemPct});
   });
   MR={items:items,loaded:true,skipped:skipped};
 }
