@@ -5797,6 +5797,29 @@ function margemCalcNum(custoLiq,receita,comNota,comissaoPct,uf){
     subtotal1:subtotal1,finalTotal:finalTotal,resultado:resultado,margem:receita-resultado,
     margemPct:receita>0?((receita-resultado)/receita*100):0};
 }
+// Tabela "impostos + preço + margem" (reutilizada pelo simulador e pelo detalhamento da aba Margem).
+function margemTabelaHtml(custoLiq,receita,comNota,comissao,uf,receitaLabel){
+  var M=margemCalcNum(custoLiq,receita,comNota,comissao,uf);
+  var row=function(lbl,val,strong){ return '<tr'+(strong?' style="font-weight:700"':'')+'><td class="l">'+lbl+'</td><td>'+val+'</td></tr>'; };
+  var head='<style>.mgT{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.mgT td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:right}.mgT td.l{text-align:left}.mgT .h td{background:var(--bg,rgba(0,0,0,.04));font-weight:700;color:var(--text3);text-transform:uppercase;font-size:11px}</style>';
+  if(!M.ok){ return head+'<div class="ap-hint" style="margin-top:12px">As alíquotas "após os custos" somam ≥ 100% ('+apFmt(M.apos)+'%). Revise os impostos — não dá para apurar "por dentro".</div>'; }
+  var html=head+'<table class="mgT"><tbody>';
+  html+=row('Custo líquido (base)', cBRL(custoLiq), true);
+  if(!comNota)html+='<tr><td class="l" colspan="2" style="color:var(--text3);font-style:italic">Venda SEM nota — impostos zerados (comissão continua).</td></tr>';
+  if(M.taxasApos.length){ html+='<tr class="h"><td class="l" colspan="2">Após os custos (por dentro, sobre o custo)</td></tr>';
+    M.taxasApos.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(M.subtotal1*(Number(t.aliquota)||0)/100)); }); }
+  html+='<tr class="h"><td class="l" colspan="2">No final (sobre a receita da venda)</td></tr>';
+  M.taxasFinal.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(receita*(Number(t.aliquota)||0)/100)); });
+  if(comNota)html+=row('ICMS '+apEsc(uf||'?')+' ('+apFmt(M.icmsUF)+'%)', cBRL(receita*M.icmsUF/100));
+  html+=row('Comissão ('+apFmt(comissao)+'%)', cBRL(receita*(Number(comissao)||0)/100));
+  html+=row('Resultado (custo + impostos)', cBRL(M.resultado), true);
+  html+='<tr class="h"><td class="l" colspan="2">Preço e margem</td></tr>';
+  html+=row('Receita'+(receitaLabel?(' ('+receitaLabel+')'):''), '<b>'+cBRL(receita)+'</b>');
+  html+=row('<b>Margem</b>', '<b style="color:'+(M.margem>=0?'var(--accent)':'#c0392b')+'">'+cBRL(M.margem)+' · '+apFmt(M.margemPct)+'%</b>', false);
+  html+='</tbody></table>';
+  html+='<div class="ap-hint" style="margin-top:6px">PIS/COFINS ("após custos") incide por dentro sobre o custo; os impostos "no final" (ICMS, IRRF, frete, comissão) incidem sobre a receita da venda. IPI fica fora (repassado, não reduz margem).</div>';
+  return html;
+}
 function margemBlocoHtml(r,v,qtd,um){
   var et=r.etiquetas||0;
   var creditoICMS=(r.linhas||[]).reduce(function(a,x){return a+(x.icms||0);},0);
@@ -5804,30 +5827,10 @@ function margemBlocoHtml(r,v,qtd,um){
   var fatPreco=fatorConvFicha(MARGEM.conv,v.preco_um)||0;
   var unidPreco=fatPreco>0?(et/fatPreco):0;
   var receita=(Number(v.preco)||0)*unidPreco;
-  var comNota=!!v.com_nota, comissao=Number(v.comissao_pct)||0;
   var cli=(CLIENTES_FISCAL||[]).filter(function(x){return String(x.cliente_codigo)===String(v.cliente_codigo);})[0]||{};
-  var uf=cli.uf||'';
-  var M=margemCalcNum(custoLiq,receita,comNota,comissao,uf);
-  var icmsUF=M.icmsUF,taxasApos=M.taxasApos,taxasFinal=M.taxasFinal,apos=M.apos,subtotal1=M.subtotal1,resultado=M.resultado,margem=M.margem,margemPct=M.margemPct;
-  var row=function(lbl,val,strong){ return '<tr'+(strong?' style="font-weight:700"':'')+'><td class="l">'+lbl+'</td><td>'+val+'</td></tr>'; };
-  var head='<style>.mgT{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}.mgT td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:right}.mgT td.l{text-align:left}.mgT .h td{background:var(--bg,rgba(0,0,0,.04));font-weight:700;color:var(--text3);text-transform:uppercase;font-size:11px}</style>';
-  if(!M.ok){ return head+'<div class="ap-hint" style="margin-top:12px">As alíquotas "após os custos" somam ≥ 100% ('+apFmt(apos)+'%). Revise os impostos — não dá para apurar "por dentro".</div>'; }
-  var html=head+'<div class="f-sub">Impostos e margem · '+apEsc(custoCliLabel(v.cliente_codigo))+'</div><table class="mgT"><tbody>';
-  html+=row('Custo líquido (base)', cBRL(custoLiq), true);
-  if(!comNota)html+='<tr><td class="l" colspan="2" style="color:var(--text3);font-style:italic">Venda SEM nota — impostos zerados (comissão continua).</td></tr>';
-  if(taxasApos.length){ html+='<tr class="h"><td class="l" colspan="2">Após os custos (por dentro, sobre o custo)</td></tr>';
-    taxasApos.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(subtotal1*(Number(t.aliquota)||0)/100)); }); }
-  html+='<tr class="h"><td class="l" colspan="2">No final (sobre a receita da venda)</td></tr>';
-  taxasFinal.forEach(function(t){ html+=row(apEsc(t.nome)+' ('+apFmt(t.aliquota)+'%)', cBRL(receita*(Number(t.aliquota)||0)/100)); });
-  if(comNota)html+=row('ICMS '+apEsc(uf||'?')+' ('+apFmt(icmsUF)+'%)', cBRL(receita*icmsUF/100));
-  html+=row('Comissão ('+apFmt(comissao)+'%)', cBRL(receita*comissao/100));
-  html+=row('Resultado (custo + impostos)', cBRL(resultado), true);
-  html+='<tr class="h"><td class="l" colspan="2">Preço e margem</td></tr>';
-  html+=row('Receita ('+cBRL(v.preco)+' / '+apEsc(v.preco_um)+' × '+apFmt(unidPreco)+' '+apEsc(v.preco_um)+')', '<b>'+cBRL(receita)+'</b>');
-  html+=row('<b>Margem</b>', '<b style="color:'+(margem>=0?'var(--accent)':'#c0392b')+'">'+cBRL(margem)+' · '+apFmt(margemPct)+'%</b>', false);
-  html+='</tbody></table>';
-  html+='<div class="ap-hint" style="margin-top:6px">PIS/COFINS ("após custos") incide por dentro sobre o custo; os impostos "no final" (ICMS, IRRF, frete, comissão) incidem sobre a receita da venda. IPI fica fora (repassado, não reduz margem).</div>';
-  return html;
+  var lbl=cBRL(v.preco)+' / '+apEsc(v.preco_um)+' × '+apFmt(unidPreco)+' '+apEsc(v.preco_um);
+  return '<div class="f-sub">Impostos e margem · '+apEsc(custoCliLabel(v.cliente_codigo))+'</div>'+
+    margemTabelaHtml(custoLiq,receita,!!v.com_nota,Number(v.comissao_pct)||0,cli.uf||'',lbl);
 }
 // ===================== ABA MARGEM (receita do pedido × custo = margem) =====================
 // Receita = R$ Un. × saldo do pedido; custo ESTIMADO pela ficha; impostos (ICMS da UF +
@@ -5883,7 +5886,29 @@ async function mrCarregar(){
       emissao:em,mesKey:mesKey,cliente_codigo:a.cliente_codigo,clienteNome:(cli.nome_reduzido||cli.nome||a.cliente_codigo||''),vendedor:cli.vendedor||'—',uf:uf,
       preco_un:preco_un,comissao_pct:comissao_pct||0,receita:receita,resultadoEst:M.resultado,margemEst:M.margem,margemEstPct:M.margemPct});
   });
-  MR={items:items,loaded:true,skipped:skipped};
+  MR={items:items,loaded:true,skipped:skipped,maps:{prodMap:prodMap,etpMap:etpMap,convMap:convMap,acabMap:acabMap,cliMap:cliMap}};
+}
+function fecharMrDet(){ var o=document.getElementById('modal-mrdet'); if(o)o.style.display='none'; }
+function mrDetalhe(id){
+  var it=(MR.items||[]).filter(function(x){return (x.pedido+'-'+x.item)===String(id);})[0]; if(!it)return;
+  var mp=MR.maps||{}, prod=(mp.prodMap||{})[it.pa];
+  if(!prod){ alert('Ficha do produto não encontrada.'); return; }
+  var etapas=(mp.etpMap||{})[it.pa]||[], conv=(mp.convMap||{})[it.pa]||[], acab=custoAcabsNorm((mp.acabMap||{})[it.pa]||[]);
+  var r=custoProduto(prod,etapas,conv,acab,it.saldo,it.um);
+  var custoLiq=(r.totalPedido||0)-(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
+  var lbl=cBRL(it.preco_un)+' / '+apEsc(it.um)+' × '+apFmt(it.saldo)+' '+apEsc(it.um);
+  var o=document.getElementById('modal-mrdet');
+  if(!o){ o=document.createElement('div'); o.id='modal-mrdet'; o.className='modal-overlay'; o.style.display='none';
+    o.onclick=function(ev){ if(ev.target===o)fecharMrDet(); }; document.body.appendChild(o); }
+  var head='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">'+
+    '<div><h3 style="margin:0;font-size:16px">Detalhamento · margem estimada</h3>'+
+    '<div style="font-size:12px;color:var(--text3)">'+apEsc(it.pa)+(it.descricao?(' · '+apEsc(it.descricao)):'')+' · OS '+apEsc(it.pedido+'-'+it.item)+' · '+apEsc(it.clienteNome)+(it.emissao?(' · emissão '+apEsc(it.emissao)):'')+'</div></div>'+
+    '<button class="carr-x" onclick="fecharMrDet()">✕</button></div>';
+  o.innerHTML='<div class="modal-box" style="max-width:min(1000px,96vw);width:100%;max-height:92vh;overflow:auto">'+head+
+    custoResumoHtml(r,'Custo · '+apEsc(it.pa)+' · '+apFmt(it.saldo)+' '+apEsc(it.um))+
+    '<div class="f-sub" style="margin-top:12px">Impostos e margem</div>'+
+    margemTabelaHtml(custoLiq,it.receita,true,it.comissao_pct,it.uf,lbl)+'</div>';
+  o.style.display='flex';
 }
 function mrRenderUI(){
   var el=document.getElementById('margem-conteudo'); if(!el)return;
@@ -5922,8 +5947,8 @@ function mrRender(){
   var aggEl=document.getElementById('mr-agg'); if(aggEl)aggEl.innerHTML=sty+'<div class="f-sub">'+(grp==='mes'?'Por mês':grp==='cliente'?'Por cliente':'Por vendedor')+'</div><div style="overflow-x:auto"><table class="mrT"><thead><tr><th class="l">'+(grp==='mes'?'Mês':grp==='cliente'?'Cliente':'Vendedor')+'</th><th>Itens</th><th>Receita</th><th>Custo+imp.</th><th>Margem</th><th>%</th></tr></thead><tbody>'+
     gkeys.map(function(k){var a=g[k],p=a.r>0?(a.m/a.r*100):0;return '<tr><td class="l">'+apEsc(labf(k))+'</td><td>'+a.n+'</td><td>'+cBRL(a.r)+'</td><td>'+cBRL(a.c)+'</td><td style="color:'+(a.m>=0?'var(--accent)':'#c0392b')+'">'+cBRL(a.m)+'</td><td>'+apFmt(p)+'%</td></tr>';}).join('')+'</tbody></table></div>';
   var li=lista.slice().sort(function(a,b){return a.margemEstPct-b.margemEstPct;});
-  var rows=li.slice(0,400).map(function(i){return '<tr><td class="l">'+apEsc(i.emissao||'—')+'</td><td class="l">'+apEsc(i.pedido+'-'+i.item)+'</td><td class="l">'+apEsc(i.clienteNome)+'</td><td class="l">'+apEsc(i.pa)+'</td><td>'+apFmt(i.saldo)+' '+apEsc(i.um)+'</td><td>'+cBRL(i.receita)+'</td><td>'+cBRL(i.resultadoEst)+'</td><td style="color:'+(i.margemEst>=0?'var(--accent)':'#c0392b')+'">'+cBRL(i.margemEst)+'</td><td>'+apFmt(i.margemEstPct)+'%</td></tr>';}).join('');
-  var itEl=document.getElementById('mr-itens'); if(itEl)itEl.innerHTML=sty+'<div class="f-sub">Itens (piores margens primeiro)</div><div style="overflow-x:auto"><table class="mrT"><thead><tr><th class="l">Emissão</th><th class="l">OS</th><th class="l">Cliente</th><th class="l">PA</th><th>Saldo</th><th>Receita</th><th>Custo+imp.</th><th>Margem est.</th><th>%</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(li.length>400?('<div class="ap-hint">Mostrando 400 de '+li.length+'.</div>'):'');
+  var rows=li.slice(0,400).map(function(i){return '<tr><td class="l">'+apEsc(i.emissao||'—')+'</td><td class="l">'+apEsc(i.pedido+'-'+i.item)+'</td><td class="l">'+apEsc(i.clienteNome)+'</td><td class="l">'+apEsc(i.pa)+'</td><td class="l" style="max-width:280px;overflow:hidden;text-overflow:ellipsis" title="'+apEsc(i.descricao||'')+'">'+apEsc(i.descricao||'—')+'</td><td>'+apFmt(i.saldo)+' '+apEsc(i.um)+'</td><td>'+cBRL(i.receita)+'</td><td>'+cBRL(i.resultadoEst)+'</td><td style="color:'+(i.margemEst>=0?'var(--accent)':'#c0392b')+'">'+cBRL(i.margemEst)+'</td><td>'+apFmt(i.margemEstPct)+'%</td><td class="l"><button class="btn-sec" onclick="mrDetalhe('+jsAttr(i.pedido+'-'+i.item)+')">Detalhar</button></td></tr>';}).join('');
+  var itEl=document.getElementById('mr-itens'); if(itEl)itEl.innerHTML=sty+'<div class="f-sub">Itens (piores margens primeiro)</div><div style="overflow-x:auto"><table class="mrT"><thead><tr><th class="l">Emissão</th><th class="l">OS</th><th class="l">Cliente</th><th class="l">PA</th><th class="l">Descrição</th><th>Saldo</th><th>Receita</th><th>Custo+imp.</th><th>Margem est.</th><th>%</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+(li.length>400?('<div class="ap-hint">Mostrando 400 de '+li.length+'.</div>'):'');
 }
 // ===================== ABA IMPOSTOS (impostos/taxas configuraveis + ICMS por UF) =====================
 var IMPOSTO_UF=[], IMPOSTO_TAXA=[];
