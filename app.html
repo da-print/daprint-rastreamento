@@ -5760,6 +5760,9 @@ async function custoCarregarProduto(){
     MARGEM.etapas=(await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[];
     MARGEM.conv=(await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[];
     MARGEM.acab=custoAcabsNorm(await carregarFichaAcab(pa));
+    // UM do simulador = UN/MI + as conversões da ficha (ex.: ROLO, CX)
+    var umsel=document.getElementById('sim-um');
+    if(umsel){ var cur=umsel.value||'UN', us=['UN','MI']; (MARGEM.conv||[]).forEach(function(c){var u=(c.um||'').toUpperCase(); if(u&&us.indexOf(u)<0)us.push(u);}); if(us.indexOf(cur)<0)cur='UN'; umsel.innerHTML=us.map(function(u){return '<option'+(u===cur?' selected':'')+'>'+apEsc(u)+'</option>';}).join(''); }
     if(!(CLIENTES_FISCAL&&CLIENTES_FISCAL.length)){ var rc=await supabaseClient.from('clientes_fiscal').select('*').order('nome'); if(!rc.error)CLIENTES_FISCAL=rc.data||[]; }
     var rv=await supabaseClient.from('produto_preco_cliente').select('*').eq('produto_codigo',pa).order('id'); MARGEM.vinc=(rv&&!rv.error&&rv.data)||[];
     var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px';
@@ -5846,6 +5849,13 @@ function renderMargemReal(){
 }
 function mrMesLabel(m){ if(!m||m==='—')return 'Sem emissão'; var p=String(m).split('-'); var n=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; return (n[parseInt(p[1])]||p[1])+'/'+p[0]; }
 function mrMeses(){ var s={}; MR.items.forEach(function(i){s[i.mesKey]=1;}); return Object.keys(s).sort().reverse(); }
+function mrUmEh(u,tipo){ u=(u||'').toUpperCase(); if(tipo==='un')return ['UN','UNID','ET','ETIQUETA','PC'].indexOf(u)>=0; return ['MI','MILHEIRO','MIL'].indexOf(u)>=0; }
+function mrBaseEtiquetas(a,conv){
+  if(mrUmEh(a.um,'un'))return Number(a.saldo)||0;
+  if(mrUmEh(a.um,'mi'))return (Number(a.saldo)||0)*1000;
+  if(Number(a.saldo2)>0){ if(mrUmEh(a.um2,'un'))return Number(a.saldo2); if(mrUmEh(a.um2,'mi'))return Number(a.saldo2)*1000; }
+  return (Number(a.saldo)||0)*fatorConvFicha(conv,a.um);
+}
 function mrUfDiag(){
   var ufs={}; MR.items.forEach(function(i){ var k=i.uf||'(sem UF)'; ufs[k]=(ufs[k]||0)+1; });
   var ks=Object.keys(ufs).sort();
@@ -5879,8 +5889,9 @@ async function mrCarregar(){
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){
     var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];
-    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,cliente_codigo:r.cliente_codigo}; }
+    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,um2:r.um2||'',saldo2:0,cliente_codigo:r.cliente_codigo}; }
     a.saldo+=Number(r.saldo)||0;
+    a.saldo2+=Number(r.saldo2)||0;
   });
   var items=[],skipped=0;
   Object.keys(agg).forEach(function(k){
@@ -5889,7 +5900,10 @@ async function mrCarregar(){
     var temPreco=(Number(preco_un)>0&&Number(a.saldo)>0);
     if(!prod||!temPreco){ if(temPreco)skipped++; return; }
     var etapas=etpMap[a.pa]||[], conv=convMap[a.pa]||[], acab=custoAcabsNorm(acabMap[a.pa]||[]);
-    var r=custoProduto(prod,etapas,conv,acab,a.saldo,a.um);
+    // Base em ETIQUETAS: prefere a 2a unidade do próprio pedido (ERP já dá em UN/MI),
+    // senão a conversão da ficha. Evita depender do token da UM (ex.: ROLO).
+    var baseEt=mrBaseEtiquetas(a,conv);
+    var r=custoProduto(prod,etapas,conv,acab,baseEt,'UN');
     var creditoICMS=(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
     var custoLiq=(r.totalPedido||0)-creditoICMS;
     var receita=(Number(preco_un)||0)*(Number(a.saldo)||0);
