@@ -5846,6 +5846,19 @@ function renderMargemReal(){
 }
 function mrMesLabel(m){ if(!m||m==='—')return 'Sem emissão'; var p=String(m).split('-'); var n=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; return (n[parseInt(p[1])]||p[1])+'/'+p[0]; }
 function mrMeses(){ var s={}; MR.items.forEach(function(i){s[i.mesKey]=1;}); return Object.keys(s).sort().reverse(); }
+function mrUfDiag(){
+  var ufs={}; MR.items.forEach(function(i){ var k=i.uf||'(sem UF)'; ufs[k]=(ufs[k]||0)+1; });
+  var ks=Object.keys(ufs).sort();
+  if(!ks.length)return '';
+  var parts=ks.map(function(u){
+    if(u==='(sem UF)')return '<b style="color:#c0392b">'+ufs[u]+' sem UF</b>';
+    var row=(IMPOSTO_UF||[]).filter(function(x){return x.uf===u;})[0];
+    if(!row)return apEsc(u)+'=<span style="color:#c0392b">não cadastrada</span>';
+    var p=Number(row.icms_pct)||0;
+    return apEsc(u)+'='+apFmt(p)+'%'+(p>0&&p<1?' <span style="color:#c0392b">⚠ parece fração (use '+apFmt(p*100)+')</span>':'');
+  });
+  return 'ICMS por UF (itens × aba Impostos): '+parts.join(' · ')+'. '+( (IMPOSTO_UF||[]).length?'':'<b style="color:#c0392b">Nenhuma UF cadastrada na aba Impostos.</b>');
+}
 async function mrCarregar(){
   await ensureCustoData(); await ensureImpostos();
   if(!(CLIENTES_FISCAL&&CLIENTES_FISCAL.length)){ try{var rc=await supabaseClient.from('clientes_fiscal').select('*'); if(!rc.error)CLIENTES_FISCAL=rc.data||[];}catch(e){} }
@@ -5922,6 +5935,7 @@ function mrRenderUI(){
     '<input id="mr-busca" placeholder="buscar cliente/produto/vendedor/pedido" style="'+inp+';min-width:240px" oninput="mrRender()">'+
     (MR.skipped?('<span class="ap-hint">'+MR.skipped+' com preço sem ficha (ignorados)</span>'):'')+
   '</div>'+
+    '<div id="mr-diag" class="ap-hint" style="margin-bottom:8px">'+mrUfDiag()+'</div>'+
     '<div id="mr-cards" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px"></div>'+
     '<div id="mr-agg"></div>'+
     '<div id="mr-itens" style="margin-top:14px"></div>'+
