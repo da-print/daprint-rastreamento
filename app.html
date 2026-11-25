@@ -5826,28 +5826,47 @@ function custoRhDaMaquina(maqNome,grupo){
     if(sub){ var rh=Number((CUSTO_HORA_SUB||{})[String(sub.id)])||0; if(rh>0)return rh; } }
   return (typeof custoHoraGrupo==='function'?custoHoraGrupo(grupo):0)||0;
 }
-// CUSTO REAL por OS a partir do apontamento (linhas de v_operacao_kpi da OS):
-// hora-máquina = tempo real × R$/h da sub que rodou; materiais = escalados pelos metros
-// reais (quando a 1ª etapa em metro já rodou); fixos (clichê/faca/zinco) = da ficha.
+// CUSTO REAL por OS a partir do apontamento (linhas de v_operacao_kpi da OS). Retorna um
+// objeto no MESMO formato de custoProduto (linhas/detalhes/totalPedido) p/ renderizar com o
+// mesmo custoResumoHtml — mesmo nível de detalhe do estimado. Fabricação = tempo real × R$/h
+// da sub que rodou (acerto/execução por máquina); materiais = linhas da ficha escaladas pelos
+// metros reais; fixos (clichê/faca/zinco) = da ficha.
 function custoRealOS(prod,etapas,conv,acabs,opsKpi,saldo,um){
   var rEst=custoProduto(prod,etapas,conv,acabs,saldo,um);
-  var fixo=(rEst.fixo&&rEst.fixo.total)||0;
-  var matEst=rEst.variavel?((rEst.variavel.substrato||0)+(rEst.variavel.tinta||0)+(rEst.variavel.acabamentos||0)+(rEst.variavel.ribbon||0)):0;
+  var fixoLinhas=(rEst.linhas||[]).filter(function(x){return x.g==='fix';});
+  var matLinhasEst=(rEst.linhas||[]).filter(function(x){return x.g==='mat';});
   var metrosEst=Number(rEst.metrosRodar)||0;
-  var creditoEst=(rEst.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
-  var temReal=false, horaReal=0;
+  var gmap={}; (MAQUINAS_GRUPOS_DB||[]).forEach(function(g){gmap[g.nome]=g;});
+  var temReal=false, horaReal=0, fabLinhas=[];
   (opsKpi||[]).forEach(function(o){
-    var mins=kNum(o.setup_real_min)+kNum(o.prod_real_min); if(mins>0)temReal=true;
-    horaReal+=(mins/60)*custoRhDaMaquina(o.maquina,o.grupo);
+    var rh=custoRhDaMaquina(o.maquina,o.grupo); if(rh<=0)return;
+    var gLabel=(gmap[o.grupo]&&gmap[o.grupo].display)||o.grupo||'', maqNome=o.maquina||('média '+gLabel);
+    var uL=(o.unidade_est==='un'?'un':'m');
+    var setMin=kNum(o.setup_real_min), prodMin=kNum(o.prod_real_min), qr=kNum(o.qtd_real);
+    if(setMin>0){ var h=setMin/60, c=h*rh; horaReal+=c; temReal=true;
+      fabLinhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(setMin)+' min',tipo:'F',unid:'h',qtd:h,custo:rh,total:c}); }
+    if(prodMin>0){ var h2=prodMin/60, c2=h2*rh, vel=h2>0?(qr/h2):0; horaReal+=c2; temReal=true;
+      fabLinhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(qr)+' '+uL+' · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:h2,custo:rh,total:c2}); }
   });
   var ref=(typeof kOsMetros==='function')?(kOsMetros(opsKpi||[])||null):null;
   var metrosReal=(ref&&ref.unidade_est==='m')?kNum(ref.qtd_real):0;
   if(metrosReal>0)temReal=true;
   var ratio=(metrosEst>0&&metrosReal>0)?(metrosReal/metrosEst):1;  // materiais escalam pelos metros reais
-  var matReal=matEst*ratio, creditoReal=creditoEst*ratio;
-  var bruto=fixo+matReal+horaReal;
-  return {disponivel:temReal,fixo:fixo,matReal:matReal,horaReal:horaReal,metrosReal:metrosReal,metrosEst:metrosEst,
-    ratio:ratio,bruto:bruto,creditoICMS:creditoReal,liq:bruto-creditoReal,rEst:rEst};
+  var matLinhas=matLinhasEst.map(function(x){return {g:'mat',label:x.label,tipo:x.tipo,unid:x.unid,qtd:(x.qtd||0)*ratio,custo:x.custo,total:(x.total||0)*ratio,icms:(x.icms||0)*ratio};});
+  var linhas=fabLinhas.concat(matLinhas).concat(fixoLinhas);
+  var totalPedido=linhas.reduce(function(s,x){return s+(x.total||0);},0);
+  var creditoICMS=linhas.reduce(function(s,x){return s+(x.icms||0);},0);
+  var fixoTot=fixoLinhas.reduce(function(s,x){return s+(x.total||0);},0);
+  var matReal=matLinhas.reduce(function(s,x){return s+(x.total||0);},0);
+  var larS=Number(prod.larg_substrato)||0, dEst=rEst.detalhes||{};
+  var liqMetros=Number(dEst.liqMetros)||0;
+  var detalhes={liqMetros:liqMetros,metrosRodar:metrosReal,m2Liq:Number(dEst.m2Liq)||0,m2:metrosReal*(larS/1000),
+    perdaM:Math.max(0,metrosReal-liqMetros),perdaPct:metrosReal>0?((metrosReal-liqMetros)/metrosReal*100):0};
+  var et=rEst.etiquetas||0;
+  return {disponivel:temReal,etiquetas:et,linhas:linhas,detalhes:detalhes,totalPedido:totalPedido,
+    fixo:{total:fixoTot},variavel:{total:totalPedido-fixoTot},varUnit:et>0?((totalPedido-fixoTot)/et):0,
+    unitComFixo:et>0?(totalPedido/et):0,creditoICMS:creditoICMS,liq:totalPedido-creditoICMS,
+    horaReal:horaReal,matReal:matReal,metrosReal:metrosReal,metrosEst:metrosEst,ratio:ratio,rEst:rEst};
 }
 // Tabela "impostos + preço + margem" (reutilizada pelo simulador e pelo detalhamento da aba Margem).
 function margemTabelaHtml(custoLiq,receita,comNota,comissao,uf,receitaLabel,fixo){
@@ -5985,15 +6004,10 @@ function mrDetalhe(id){
   // custo/margem REAL (apontamento) desta OS
   var rk=(MR.kpiByOs||{})[it.pedido+'|'+it.item]||[], real=custoRealOS(prod,etapas,conv,acab,rk,it.saldo,it.um);
   var realHtml=real.disponivel?(
-    '<div class="f-sub" style="margin-top:14px">Custo e margem REAL (apontamento)</div>'+
-    '<div class="ap-hint" style="margin-bottom:6px">Hora-máquina pelo tempo real × R$/h da sub que rodou; materiais escalados pelos metros reais ('+apFmt(real.metrosReal)+' m vs '+apFmt(real.metrosEst)+' m est.); fixos iguais à ficha.</div>'+
-    '<table class="mgT"><tbody>'+
-      '<tr><td class="l">Fabricação (tempo real × R$/h da sub)</td><td>'+cBRL(real.horaReal)+'</td></tr>'+
-      '<tr><td class="l">Materiais (metros reais)</td><td>'+cBRL(real.matReal)+'</td></tr>'+
-      '<tr><td class="l">Fixos (ficha)</td><td>'+cBRL(real.fixo)+'</td></tr>'+
-      '<tr style="font-weight:700"><td class="l">Custo líquido real</td><td>'+cBRL(real.liq)+'</td></tr>'+
-    '</tbody></table>'+
-    margemTabelaHtml(real.liq,it.receita,true,it.comissao_pct,it.uf,lbl,real.fixo)
+    '<div class="ap-hint" style="margin-bottom:6px">Fabricação pelo tempo real × R$/h da sub que rodou; materiais escalados pelos metros reais ('+apFmt(real.metrosReal)+' m vs '+apFmt(real.metrosEst)+' m estimado); fixos iguais à ficha.</div>'+
+    custoResumoHtml(real,'Custo real (apontamento) · '+apEsc(it.pa))+
+    '<div class="f-sub" style="margin-top:12px">Impostos e margem (real)</div>'+
+    margemTabelaHtml(real.liq,it.receita,true,it.comissao_pct,it.uf,lbl,(real.fixo&&real.fixo.total)||0)
   ):'<div class="ap-hint" style="margin-top:14px">Sem apontamento suficiente para o custo real desta OS.</div>';
   var o=document.getElementById('modal-mrdet');
   if(!o){ o=document.createElement('div'); o.id='modal-mrdet'; o.className='modal-overlay'; o.style.display='none';
