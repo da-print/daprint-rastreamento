@@ -4914,10 +4914,12 @@ function apManualFormHtml(op){
   function fld(lbl,inner){return '<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">'+lbl+inner+'</label>';}
   // VOREY/batida ainda nao iniciada: no manual tambem informa maquina + carreiras x
   // repeticoes, para recalcular a etapa (igual ao Iniciar setup) antes de gravar o bloco.
+  var mManualPag=grupoEhUnidade(op.grupo)||(!!op.maquina&&subEhPagina(op.grupo,op.maquina));
   var pagManual=(op.status==='aguardando'&&setupPorImagens(op.grupo))
-    ? fld('Máquina','<select class="ap-sel" id="ap-mmaq-'+op.id+'"><option value="">— máquina —</option>'+apSubs(op.grupo).map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>')
-      +fld('Carreiras','<input class="ap-input" type="number" min="1" id="ap-mcarr-'+op.id+'" style="width:76px" value="'+apEsc(op.carreiras||1)+'">')
-      +fld('Repetições','<input class="ap-input" type="number" min="1" id="ap-mrep-'+op.id+'" style="width:76px" value="'+apEsc(op.repeticoes||1)+'">')
+    ? fld('Máquina','<select class="ap-sel" id="ap-mmaq-'+op.id+'" onchange="apManualMaqSel(\''+op.id+'\','+jsAttr(op.grupo)+')"><option value="">— máquina —</option>'+apSubs(op.grupo).map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>')
+      +'<span id="ap-mpag-'+op.id+'" style="display:'+(mManualPag?'inline-flex':'none')+';gap:8px;align-items:flex-end">'+
+        fld('Carreiras','<input class="ap-input" type="number" min="1" id="ap-mcarr-'+op.id+'" style="width:76px" value="'+apEsc(op.carreiras||1)+'">')
+      +fld('Repetições','<input class="ap-input" type="number" min="1" id="ap-mrep-'+op.id+'" style="width:76px" value="'+apEsc(op.repeticoes||1)+'">')+'</span>'
     : '';
   return '<div id="ap-manual-'+op.id+'" style="display:none;margin-top:8px;padding:10px;border:1px dashed #cfd4da;border-radius:8px;background:#fafbfc">'+
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
@@ -4935,6 +4937,12 @@ function apManualFormHtml(op){
   '</div>';
 }
 function apManualToggle(opId){var el=document.getElementById('ap-manual-'+opId);if(!el)return;el.style.display=el.style.display==='none'?'block':'none';}
+// Lançamento manual: mostra carreiras×repetições só se a máquina escolhida for por página (VOREY) / batida.
+function apManualMaqSel(opId,grupo){
+  var mmaq=(document.getElementById('ap-mmaq-'+opId)||{}).value||'';
+  var pg=document.getElementById('ap-mpag-'+opId); if(!pg)return;
+  pg.style.display=(grupoEhUnidade(grupo)||(mmaq&&subEhPagina(grupo,mmaq)))?'inline-flex':'none';
+}
 async function apManualRegistrar(opId){
   var bloco=(document.getElementById('ap-mb-'+opId)||{}).value;
   var data=(document.getElementById('ap-md-'+opId)||{}).value;
