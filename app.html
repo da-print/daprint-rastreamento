@@ -5980,15 +5980,29 @@ function mrDetalhe(id){
   if(!o){ o=document.createElement('div'); o.id='modal-mrdet'; o.className='modal-overlay'; o.style.display='none';
     o.onclick=function(ev){ if(ev.target===o)fecharMrDet(); }; document.body.appendChild(o); }
   var head='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">'+
-    '<div><h3 style="margin:0;font-size:16px">Detalhamento · margem estimada</h3>'+
+    '<div><h3 style="margin:0;font-size:16px">Detalhamento · margem</h3>'+
     '<div style="font-size:12px;color:var(--text3)">'+apEsc(it.pa)+(it.descricao?(' · '+apEsc(it.descricao)):'')+' · OS '+apEsc(it.pedido+'-'+it.item)+' · '+apEsc(it.clienteNome)+(it.emissao?(' · emissão '+apEsc(it.emissao)):'')+'</div></div>'+
     '<button class="carr-x" onclick="fecharMrDet()">✕</button></div>';
-  o.innerHTML='<div class="modal-box" style="max-width:min(1000px,96vw);width:100%;max-height:92vh;overflow:auto">'+head+diag+
-    custoResumoHtml(r,'Custo · '+apEsc(it.pa)+' · '+apFmt(it.saldo)+' '+apEsc(it.um))+
+  var toggle='<div style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:10px">'+
+    '<button id="mrdet-bt-est" onclick="mrDetModo(\'est\')" style="padding:6px 16px;border:0;background:var(--accent);color:#fff;cursor:pointer;font-size:13px;font-weight:600">Estimado</button>'+
+    '<button id="mrdet-bt-real" onclick="mrDetModo(\'real\')" style="padding:6px 16px;border:0;background:var(--card);color:var(--text);cursor:pointer;font-size:13px;font-weight:600">Real</button>'+
+  '</div>';
+  var estHtml=diag+custoResumoHtml(r,'Custo · '+apEsc(it.pa)+' · '+apFmt(it.saldo)+' '+apEsc(it.um))+
     '<div class="f-sub" style="margin-top:12px">Impostos e margem (estimado pela ficha)</div>'+
-    margemTabelaHtml(custoLiq,it.receita,true,it.comissao_pct,it.uf,lbl,(r.fixo&&r.fixo.total)||0)+
-    realHtml+'</div>';
+    margemTabelaHtml(custoLiq,it.receita,true,it.comissao_pct,it.uf,lbl,(r.fixo&&r.fixo.total)||0);
+  o.innerHTML='<div class="modal-box" style="max-width:min(1000px,96vw);width:100%;max-height:92vh;overflow:auto">'+head+toggle+
+    '<div id="mrdet-est">'+estHtml+'</div>'+
+    '<div id="mrdet-real" style="display:none">'+realHtml+'</div>'+
+  '</div>';
   o.style.display='flex';
+}
+function mrDetModo(m){
+  var e=document.getElementById('mrdet-est'), r=document.getElementById('mrdet-real');
+  var be=document.getElementById('mrdet-bt-est'), br=document.getElementById('mrdet-bt-real'); if(!e||!r)return;
+  var real=(m==='real');
+  e.style.display=real?'none':'block'; r.style.display=real?'block':'none';
+  if(be){ be.style.background=real?'var(--card)':'var(--accent)'; be.style.color=real?'var(--text)':'#fff'; }
+  if(br){ br.style.background=real?'var(--accent)':'var(--card)'; br.style.color=real?'#fff':'var(--text)'; }
 }
 function mrRenderUI(){
   var el=document.getElementById('margem-conteudo'); if(!el)return;
