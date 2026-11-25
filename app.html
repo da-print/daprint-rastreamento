@@ -5630,10 +5630,10 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
     var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel), uL=(it.est.unit==='un'?'un':'m');
     var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
     var hAc=(Number(it.est.setup)||0)/60, cAc=hAc*rh;   // ACERTO = tempo de setup (min -> h) x R$/h
-    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' '+uL,tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
+    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' '+uL+' · '+apFmt(Number(it.est.setup)||0)+' min',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
     var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0);
     if(vel>0){ var hPr=(Number(it.qtdRodar)||0)/vel, cPr=hPr*rh;   // EXECUCAO = metros rodar / velocidade
-      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' '+uL+' · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
+      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' '+uL+' · '+apFmt(hPr*60)+' min · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
   });
   var digEt=null; for(var di=0;di<ests.length;di++){ if(/digital/i.test(ests[di].e.grupo||'')){ digEt=ests[di]; break; } }
   var digSubPref=null; if(digEt){ var dsub=custoSubDaEtapa(digEt.e); if(dsub)digSubPref=dsub.id; }
@@ -5842,11 +5842,11 @@ function custoRealOS(prod,etapas,conv,acabs,opsKpi,saldo,um){
     var rh=custoRhDaMaquina(o.maquina,o.grupo); if(rh<=0)return;
     var gLabel=(gmap[o.grupo]&&gmap[o.grupo].display)||o.grupo||'', maqNome=o.maquina||('média '+gLabel);
     var uL=(o.unidade_est==='un'?'un':'m');
-    var setMin=kNum(o.setup_real_min), prodMin=kNum(o.prod_real_min), qr=kNum(o.qtd_real);
+    var setMin=kNum(o.setup_real_min), prodMin=kNum(o.prod_real_min), qr=kNum(o.qtd_real), despS=kNum(o.desp_setup_real);
     if(setMin>0){ var h=setMin/60, c=h*rh; horaReal+=c; temReal=true;
-      fabLinhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(setMin)+' min',tipo:'F',unid:'h',qtd:h,custo:rh,total:c}); }
+      fabLinhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(despS)+' '+uL+' · '+apFmt(setMin)+' min',tipo:'F',unid:'h',qtd:h,custo:rh,total:c}); }
     if(prodMin>0){ var h2=prodMin/60, c2=h2*rh, vel=h2>0?(qr/h2):0; horaReal+=c2; temReal=true;
-      fabLinhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(qr)+' '+uL+' · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:h2,custo:rh,total:c2}); }
+      fabLinhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(qr)+' '+uL+' · '+apFmt(prodMin)+' min · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:h2,custo:rh,total:c2}); }
   });
   var ref=(typeof kOsMetros==='function')?(kOsMetros(opsKpi||[])||null):null;
   var metrosReal=(ref&&ref.unidade_est==='m')?kNum(ref.qtd_real):0;
