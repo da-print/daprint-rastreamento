@@ -4012,6 +4012,13 @@ async function apAtribuirMaquina(opId,maq){
   var r=ITENS.find(function(x){return x.key===AP_KEY;});
   if(r)await apCarregar(r); // re-renderiza o modal (velocidade/tempo estimado atualizados)
 }
+// Troca de máquina no setup: gestor/editor persiste (re-renderiza); operador só alterna o
+// bloco carreiras×repetições conforme a sub escolhida (VOREY sim, BROTECH não).
+function apSetupMaqSel(opId,maq,grupo){
+  if(window._podeEditar){ apAtribuirMaquina(opId,maq); return; }
+  var pg=document.getElementById('ap-pag-'+opId); if(!pg)return;
+  pg.style.display=(grupoEhUnidade(grupo)||(maq&&subEhPagina(grupo,maq)))?'':'none';
+}
 // ===================== AJUSTE DE CARREIRAS DESTA RODADA (gestor/editor) =====================
 // Override pontual de carreiras numa OS (ex.: material mais estreito). NAO altera a ficha do
 // produto nem outras OS. So antes de iniciar a producao da etapa. Recalcula a estimativa da
@@ -4944,10 +4951,11 @@ async function apManualRegistrar(opId){
   // VOREY/batida ainda aguardando: recalcula a etapa (maquina + carreiras x repeticoes)
   // ANTES de gravar o bloco, igual ao Iniciar setup. So quando o form mostra esses campos.
   var opM=AP_OPS.find(function(o){return o.id===opId;});
-  if(opM&&opM.status==='aguardando'&&setupPorImagens(opM.grupo)&&document.getElementById('ap-mmaq-'+opId)){
-    var mmaq=(document.getElementById('ap-mmaq-'+opId)||{}).value||'';
+  var mmaqEl=document.getElementById('ap-mmaq-'+opId), mmaq=mmaqEl?(mmaqEl.value||''):'';
+  // Só recalcula por página (carreiras×repetições) se a sub escolhida for POR PÁGINA
+  // (VOREY) ou o grupo for unidade (batida). BROTECH (metro) não entra aqui.
+  if(opM&&opM.status==='aguardando'&&mmaqEl&&mmaq&&(subEhPagina(opM.grupo,mmaq)||grupoEhUnidade(opM.grupo))){
     var mcarr=parseInt(apNum('ap-mcarr-'+opId))||0, mrep=parseInt(apNum('ap-mrep-'+opId))||0;
-    if(!mmaq){alert('Selecione a máquina.');return;}
     if(mcarr<=0||mrep<=0){alert('Informe carreiras e repetições.');return;}
     try{
       var rr=await supabaseClient.rpc('recalcular_op_imagens',{p_operacao:opId,p_maquina:mmaq,p_carreiras:mcarr,p_repeticoes:mrep});
@@ -4993,14 +5001,17 @@ function apRenderOp(r,op,estado){
     fb=op.status==='finalizada'?'<div class="ap-est ap-hint">Validada.</div>':'<div class="ap-est ap-hint">Etapa de validação — sem tempo/metragem. Valide para avançar.</div>';
   } else if(op.status==='aguardando'){
     var subs=apSubs(op.grupo);
-    var sel = subs.length ? '<select class="ap-sel" id="ap-maq-'+op.id+'" onchange="apAtribuirMaquina(\''+op.id+'\',this.value)"><option value="">— máquina —</option>'+subs.map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>' : '';
-    // VOREY (por página) ou BATIDA (modo unidade): operador informa carreiras x
-    // repetições no setup (pré-preenchidas da ficha, editáveis). Recalcula na hora.
+    var sel = subs.length ? '<select class="ap-sel" id="ap-maq-'+op.id+'" onchange="apSetupMaqSel(\''+op.id+'\',this.value,'+jsAttr(op.grupo)+')"><option value="">— máquina —</option>'+subs.map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>' : '';
+    // Carreiras × repetições: só p/ a máquina POR PÁGINA (ex.: VOREY) ou grupo em modo
+    // unidade (batida). No CORTE, BROTECH roda em metro e NÃO mostra estes campos.
+    // O bloco só aparece quando a sub selecionada é por página (alterna em apSetupMaqSel).
+    var mostraPag=grupoEhUnidade(op.grupo)||(!!op.maquina&&subEhPagina(op.grupo,op.maquina));
     var pagIn = setupPorImagens(op.grupo)
-      ? '<span class="ap-hint" style="margin-left:4px">Carreiras × repetições:</span>'+
+      ? '<span id="ap-pag-'+op.id+'" style="'+(mostraPag?'':'display:none')+'">'+
+        '<span class="ap-hint" style="margin-left:4px">Carreiras × repetições:</span>'+
         '<input class="ap-input" id="ap-carr-'+op.id+'" type="number" min="1" style="width:84px" title="Carreiras" value="'+apEsc(op.carreiras||1)+'" placeholder="carreiras" oninput="apPreviaSetup(\''+op.id+'\')">'+
         '<input class="ap-input" id="ap-rep-'+op.id+'" type="number" min="1" style="width:84px" title="Repetições" value="'+apEsc(op.repeticoes||1)+'" placeholder="repetições" oninput="apPreviaSetup(\''+op.id+'\')">'+
-        '<span id="ap-prev-'+op.id+'" class="ap-hint" style="margin-left:4px">'+apPreviaCalc(op,op.carreiras,op.repeticoes)+'</span>'
+        '<span id="ap-prev-'+op.id+'" class="ap-hint" style="margin-left:4px">'+apPreviaCalc(op,op.carreiras,op.repeticoes)+'</span></span>'
       : '';
     acoes = sel+pagIn+'<button class="ap-btn" onclick="apIniciarSetup(\''+op.id+'\')"><i class="ti ti-player-play"></i> Iniciar setup</button>';
   } else if(op.status==='em_setup'){
