@@ -2373,7 +2373,12 @@ var KPI_OPS=[], KPI_PARADAS=[], KPI_NOMES={}, KPI_BASE={}, KPI_MAT={};
 function kNum(x){return Number(x)||0;}
 function kFmt(n){return (Math.round(n*100)/100).toString().replace('.',',');}
 function kBRL(n){ n=Math.round((Number(n)||0)*100)/100; return 'R$ '+n.toFixed(2).replace('.',','); }
-function kHM(min){min=Math.round(kNum(min));if(min<60)return min+' min';var h=Math.floor(min/60),m=min%60;return h+'h'+(m?(' '+m+'m'):'');}
+// Minutos → "45 min" (<60) ou "1h10" (>=60). Usado em todo lugar que mostra minutos.
+function fmtMin(min){ min=Number(min)||0; var neg=min<0; var a=Math.abs(min);
+  if(a<60)return (typeof apFmt==='function'?apFmt(min):(''+min))+' min';
+  var h=Math.floor(a/60), m=Math.round(a-h*60); if(m===60){h++;m=0;}
+  return (neg?'-':'')+h+'h'+(m<10?'0':'')+m; }
+function kHM(min){return fmtMin(kNum(min));}
 function kGnome(g){return (typeof dispNome==='function'&&dispNome(g))||g||'—';}
 function kCard(t,big,sub){return '<div style="flex:1;min-width:150px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px">'+
   '<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em">'+apEsc(t)+'</div>'+
@@ -2552,7 +2557,7 @@ function renderKpiTabelas(){
     kCard('Produzido (1ª etapa)',kFmt(sQtd)+' m','a rodar '+kFmt(sRodar)+' · líq. '+kFmt(sBase)+' · '+nOs+' OS'),
     kCard('Desperdício real',(dRealFis>=0?'+':'')+kFmt(dRealFis)+' m','material (1ª etapa − líquido) · '+(sBase>0?kFmt(dRealFis/sBase*100)+'% a mais que o líquido':'—')),
     kCard('Desp. vs previsto',(dPrevFis>=0?'+':'')+kFmt(dPrevFis)+' m','vs a rodar (1ª etapa) · '+(sRodar>0?kFmt(dPrevFis/sRodar*100)+'% a mais que o previsto':'—')),
-    kCard('Desvio produção',(desvio>=0?'+':'')+kFmt(desvio)+' min','real × estim. · '+kPct(sProd,sProdEst)),
+    kCard('Desvio produção',(desvio>=0?'+':'')+fmtMin(desvio),'real × estim. · '+kPct(sProd,sProdEst)),
     kCard('Desp. setup',kFmt(sDespS)+' m','estim. '+kFmt(sDespSEst)+' m · '+kPct(sDespS,sDespSEst))
   ].join('');
   // ---- por maquina (agrupado: Tempo | Metros) ----
@@ -2570,7 +2575,7 @@ function renderKpiTabelas(){
       var dReal=a.qtd-a.base, dPrev=a.qtd-a.rodar, dvT=a.prod-a.prodEst, velReal=a.prod>0?(a.qtd/a.prod*60):0, velPrev=a.velN>0?(a.velSum/a.velN):0;
       return '<tr><td class="l">'+apEsc(kGnome(a.grupo))+' · '+apEsc(a.maquina)+'</td><td>'+a.n+'</td>'+
         '<td class="sep">'+kHM(a.setup)+'</td><td>'+kHM(a.prod)+' / '+kHM(a.prodEst)+'</td>'+
-        '<td>'+(dvT>=0?'+':'')+kFmt(dvT)+' min ('+kPctD(dvT,a.prodEst)+')</td>'+
+        '<td>'+(dvT>=0?'+':'')+fmtMin(dvT)+' ('+kPctD(dvT,a.prodEst)+')</td>'+
         '<td class="sep">'+kFmt(a.qtd)+' / '+kFmt(a.rodar)+'</td>'+
         '<td>'+(dReal>=0?'+':'')+kFmt(dReal)+' ('+kPctD(dReal,a.base)+')</td>'+
         '<td>'+(dPrev>=0?'+':'')+kFmt(dPrev)+' ('+kPct(a.qtd,a.rodar)+')</td>'+
@@ -2672,8 +2677,8 @@ async function kpiAbrirOS(pedido,item){
     return '<tr>'+
       '<td class="l">'+apEsc(o.etapa_idx)+'. '+apEsc(kGnome(o.grupo))+'</td>'+
       '<td class="l">'+apEsc(o.maquina||'—')+'</td>'+
-      '<td class="sep">'+kFmt(kNum(o.setup_real_min))+' / '+kFmt(kNum(o.setup_est_min))+'</td>'+
-      '<td>'+kFmt(prod)+' / '+kFmt(kNum(o.prod_est_min))+'</td>'+
+      '<td class="sep">'+fmtMin(kNum(o.setup_real_min))+' / '+fmtMin(kNum(o.setup_est_min))+'</td>'+
+      '<td>'+fmtMin(prod)+' / '+fmtMin(kNum(o.prod_est_min))+'</td>'+
       '<td class="sep">'+kFmt(qtd)+' / '+kFmt(rodar)+'</td>'+
       '<td>'+(dReal>=0?'+':'')+kFmt(dReal)+' ('+kPctD(dReal,base)+')</td>'+
       '<td>'+(dPrev>=0?'+':'')+kFmt(dPrev)+' ('+kPct(qtd,rodar)+')</td>'+
@@ -2690,7 +2695,7 @@ async function kpiAbrirOS(pedido,item){
   var f0=kOsMetros(ops)||{}, tQtd=kNum(f0.qtd_real), tRodar=kRodar(f0), tLiq=kNum(f0.qtd_est);
   var dRealT=tQtd-tLiq, dPrevT=tQtd-tRodar, pctRT=tLiq>0?(dRealT/tLiq*100):null; // Total (nivel-OS): desp. real e vs prev = 1a etapa (NAO somam etapas)
   var foot='<tr style="font-weight:700"><td class="l" colspan="2">Total <span style="font-weight:400">(nível-OS: produzido, desp. real e vs prev = 1ª etapa · não somam)</span></td>'+
-    '<td class="sep">'+kFmt(tSetup)+' / '+kFmt(tSetupEst)+'</td><td>'+kFmt(tProd)+' / '+kFmt(tProdEst)+'</td>'+
+    '<td class="sep">'+fmtMin(tSetup)+' / '+fmtMin(tSetupEst)+'</td><td>'+fmtMin(tProd)+' / '+fmtMin(tProdEst)+'</td>'+
     '<td class="sep">'+kFmt(tQtd)+' / '+kFmt(tRodar)+'</td>'+
     '<td>'+(dRealT>=0?'+':'')+kFmt(dRealT)+(pctRT!=null?(' ('+(pctRT>=0?'+':'')+kFmt(pctRT)+'%)'):'')+'</td>'+
     '<td>'+(dPrevT>=0?'+':'')+kFmt(dPrevT)+' ('+kPctD(dPrevT,tRodar)+')</td>'+
@@ -5033,7 +5038,7 @@ function apRenderOp(r,op,estado){
       motS+'<button class="ap-btn-sec" onclick="apSetupParada(\''+op.id+'\')"><i class="ti ti-player-pause"></i> Parada</button>'+
       '<input class="ap-input" id="ap-qs-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' final (opc.)"><button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')"><i class="ti ti-player-stop"></i> Finalizar setup</button>';
   } else if(op.status==='setup_ok'){
-    fb='<div class="ap-est">Setup concluído: <b>'+apFmt(apMsMin(setupMs))+' min</b> · desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></div>';
+    fb='<div class="ap-est">Setup concluído: <b>'+fmtMin(apMsMin(setupMs))+'</b> · desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')"><i class="ti ti-player-play"></i> Iniciar produção</button>';
   } else if(op.status==='em_producao'){
     fb=(lancChips?'<div class="ap-est">'+lancChips+'</div>':'')+
@@ -5049,11 +5054,11 @@ function apRenderOp(r,op,estado){
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'parada_fim\')"><i class="ti ti-player-play"></i> Retomar '+(emSetupPar?'setup':'produção')+'</button>';
   } else if(op.status==='finalizada'){
     var prodMs=apSomaPares(ev,'prod_inicio','prod_fim')-apSomaPares(ev,'parada_inicio','parada_fim');
-    fb='<div class="ap-est"><span>setup: <b>'+apFmt(apMsMin(setupMs))+' min</b></span><span>produção: <b>'+apFmt(apMsMin(Math.max(0,prodMs)))+' min</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b></span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
+    fb='<div class="ap-est"><span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b></span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
     acoes = '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')"><i class="ti ti-lock-open"></i> Reabrir</button>';
   }
   var est = (op.setup_est_min!=null||op.prod_est_min!=null)
-    ? '<div class="ap-est ap-hint"><span>estim.: setup '+apFmt(op.setup_est_min)+' min'+(op.desp_setup_est!=null?(' · '+apFmt(op.desp_setup_est)+' '+apEsc(unit)):'')+'</span><span>produção '+apFmt(op.prod_est_min)+' min</span>'+
+    ? '<div class="ap-est ap-hint"><span>estim.: setup '+fmtMin(op.setup_est_min)+(op.desp_setup_est!=null?(' · '+apFmt(op.desp_setup_est)+' '+apEsc(unit)):'')+'</span><span>produção '+fmtMin(op.prod_est_min)+'</span>'+
       (op.qtd_rodar_est!=null
         ? '<span>rodar <b>'+apFmt(op.qtd_rodar_est)+' '+apEsc(unit)+'</b> <span style="opacity:.7">(líq. '+apFmt(op.qtd_est)+')</span></span>'
         : '<span>qtd '+apFmt(op.qtd_est)+' '+apEsc(unit)+'</span>')+
@@ -5318,7 +5323,7 @@ function renderFichaRoteiro(){
       var velE=g.velocidade||0, velunit=modo==='unidade'?'batidas/h':'m/h';
       var imgLine='';
       if(modo==='unidade'){ var carrN=Math.max(1,parseInt(e.carreiras)||1), repN=Math.max(1,parseInt(e.repeticoes)||1); imgLine='<span>imagens: <b>'+(carrN*repN)+'</b> ('+carrN+' carreira(s) × '+repN+' repetição(ões))</span>'; }
-      estLine='<div class="ap-est"><span>setup est.: <b>'+apFmt(setupE)+' min</b></span>'+
+      estLine='<div class="ap-est"><span>setup est.: <b>'+fmtMin(setupE)+'</b></span>'+
         '<span>desperdício setup: <b>'+apFmt(despE)+' '+dunit+'</b></span>'+
         '<span>velocidade: <b>'+apFmt(velE)+' '+velunit+'</b></span>'+imgLine+
         (modo==='unidade'?'':'<span>passo: <b>'+apFmt(passo)+' mm</b></span>')+'</div>';
@@ -5630,10 +5635,10 @@ function custoProduto(prod,etapas,conv,acabs,qtd,um){
     var gLabel=(gObj&&gObj.display)||it.e.grupo, maqNome=sub?sub.nome:('média '+gLabel), uL=(it.est.unit==='un'?'un':'m');
     var rh=sub?(Number(CUSTO_HORA_SUB[String(sub.id)])||0):custoHoraGrupo(it.e.grupo); if(rh<=0)return;
     var hAc=(Number(it.est.setup)||0)/60, cAc=hAc*rh;   // ACERTO = tempo de setup (min -> h) x R$/h
-    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' '+uL+' · '+apFmt(Number(it.est.setup)||0)+' min',tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
+    if(cAc>0){ vHora+=cAc; linhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.est.desp)||0)+' '+uL+' · '+fmtMin(Number(it.est.setup)||0),tipo:'F',unid:'h',qtd:hAc,custo:rh,total:cAc}); }
     var vel=sub?(Number(sub.velocidade)||Number(sub.velocidade_pagina)||0):(Number(it.est.vel)||0);
     if(vel>0){ var hPr=(Number(it.qtdRodar)||0)/vel, cPr=hPr*rh;   // EXECUCAO = metros rodar / velocidade
-      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' '+uL+' · '+apFmt(hPr*60)+' min · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
+      vHora+=cPr; linhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(Number(it.qtdRodar)||0)+' '+uL+' · '+fmtMin(hPr*60)+' · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:hPr,custo:rh,total:cPr}); }
   });
   var digEt=null; for(var di=0;di<ests.length;di++){ if(/digital/i.test(ests[di].e.grupo||'')){ digEt=ests[di]; break; } }
   var digSubPref=null; if(digEt){ var dsub=custoSubDaEtapa(digEt.e); if(dsub)digSubPref=dsub.id; }
@@ -5844,9 +5849,9 @@ function custoRealOS(prod,etapas,conv,acabs,opsKpi,saldo,um){
     var uL=(o.unidade_est==='un'?'un':'m');
     var setMin=kNum(o.setup_real_min), prodMin=kNum(o.prod_real_min), qr=kNum(o.qtd_real), despS=kNum(o.desp_setup_real);
     if(setMin>0){ var h=setMin/60, c=h*rh; horaReal+=c; temReal=true;
-      fabLinhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(despS)+' '+uL+' · '+apFmt(setMin)+' min',tipo:'F',unid:'h',qtd:h,custo:rh,total:c}); }
+      fabLinhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(despS)+' '+uL+' · '+fmtMin(setMin),tipo:'F',unid:'h',qtd:h,custo:rh,total:c}); }
     if(prodMin>0){ var h2=prodMin/60, c2=h2*rh, vel=h2>0?(qr/h2):0; horaReal+=c2; temReal=true;
-      fabLinhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(qr)+' '+uL+' · '+apFmt(prodMin)+' min · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:h2,custo:rh,total:c2}); }
+      fabLinhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(qr)+' '+uL+' · '+fmtMin(prodMin)+' · '+apFmt(vel)+' '+uL+'/h',tipo:'V',unid:'h',qtd:h2,custo:rh,total:c2}); }
   });
   var ref=(typeof kOsMetros==='function')?(kOsMetros(opsKpi||[])||null):null;
   var metrosReal=(ref&&ref.unidade_est==='m')?kNum(ref.qtd_real):0;
