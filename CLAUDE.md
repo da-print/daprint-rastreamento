@@ -914,3 +914,39 @@ abertos (A1, A2, A5, A6, A7, A12, A14) aguardam decisão; só o **A3** foi corri
 - **Hardening futuro (fora do A3):** a "defesa em profundidade" dentro de `_recompute_imagens` (revalidar
   papel/status) que o `29_` menciona **não existe** na versão em produção; reintroduzi-la exigiria
   `CREATE OR REPLACE` (alteração maior) — avaliar junto do A6.
+
+### A1 — custo/fornecedor de MP: `materias_primas` restrita + sidecar `ordens_mp_custo`
+**Parte 1 (tabela base) — EM PRODUÇÃO (2026-11-29):** política `mp_select` de `materias_primas` passou de
+`using(true)` para **`using(posso_editar())`** (gestor/editor). Operador/visualizador/representante/anon não
+leem mais custo/fornecedor/ICMS/IPI da tabela via API. Validado em leitura (política única de SELECT + def de
+`posso_editar()`). Não tocou cálculos (todos de gestor/editor); nome da MP no painel do operador degrada para o
+fallback `produtos.substrato`.
+
+**Parte 2 — snapshot financeiro em `ordens` (A1 estrutural): FASE A1 CONCLUÍDA e APROVADA (2026-11-29).**
+Motivo: os 4 campos financeiros de snapshot viviam em `ordens` (`mp_valor_m2`, `mp_icms_pct`, `mp_ipi_pct`,
+`mp_fornecedor`), que o operador lê (OS da máquina dele) — logo restringir só `materias_primas`/a view não
+fecha; é preciso tirar as colunas de `ordens`. Decidida a **Alternativa 1** (sidecar protegida), em fases.
+- **Estrutura criada (`38_ordens_mp_custo.sql`):** tabela `ordens_mp_custo` **1:1** com `ordens`
+  (`ordem_id uuid PK/FK → ordens(id) ON DELETE CASCADE`) + `mp_valor_m2/mp_icms_pct/mp_ipi_pct numeric`,
+  `mp_fornecedor text`, `atualizado_em timestamptz`. Campos **técnicos** (`mp_id/mp_nome/mp_largura_mm`)
+  **permanecem em `ordens`**.
+- **Segurança:** RLS habilitada; políticas `omc_select` (SELECT) e `omc_write` (ALL) **ambas `posso_editar()`**.
+  Confirmado em leitura: só 2 políticas; operador/representante/anon = 0 linhas e sem escrita.
+- **Migração de dados (`38_ordens_mp_custo_copia.sql`, BLOCO A):** **319** snapshots copiados **sem recálculo**
+  (`on conflict do nothing`, nunca sobrescreve). Verificação de integridade (leitura): origem **319** =
+  destino **319**, **faltantes 0**, **órfãos 0**, **divergências 0** nos 4 campos (`is distinct from`),
+  não‑nulos batendo (fornecedor 316=316 — 3 OS sem fornecedor na origem, fiel).
+- **Scripts auxiliares:** `38_..._validacao.sql` (SELECTs), `38_..._rollback.sql` (BLOCO 1 pré‑`39_` / BLOCO 2
+  pós‑drop; todos os `DROP` comentados, só após repovoar+validar — rollback nunca apaga a única cópia).
+
+**Pendentes (NÃO feitos nesta etapa):** go‑live A2 — `38c_rpc_set_ordem_mp.sql` (RPC transacional, gate
+**`sou_gestor()`** ativo; `posso_editar()` preparado mas não autorizado) + `38b_v_ordem_materia_sidecar.sql`
+(view → sidecar) + ajuste do frontend (`salvarConfigOS`/`materializarProduto` passam a gravar via a RPC);
+depois reconciliação (BLOCO B) + revalidação. **DROP** das 4 colunas de `ordens` só no `39_`, com autorização
+específica (5 critérios objetivos).
+
+**Limitação atual da proteção financeira (IMPORTANTE):** enquanto o go‑live/`39_` não ocorrerem, **a exposição
+financeira de `ordens` NÃO está resolvida** — os 4 campos continuam em `ordens` e legíveis pelo operador nas OS
+da máquina dele (direto na tabela e via `v_ordem_materia`, que ainda lê `ordens`). A sidecar hoje é só uma cópia
+fiel que **nada consome ainda**; a produção segue idêntica. A proteção só se completa após a view passar a ler a
+sidecar, a RPC virar o único caminho de escrita e as colunas serem removidas de `ordens`.
