@@ -1788,7 +1788,7 @@ async function enviarParaBanco(){
         // Materializa as operacoes das OS novas cujo produto JA tem ficha cadastrada
         // (senao o item fica preso em "Em carteira" ate alguem reabrir e salvar a ficha).
         msg.textContent='Materializando fichas das novas OS...';
-        try{ await materializarPendentes(); }catch(e){ console.warn('materializarPendentes falhou:', e); }
+        try{ var _mp=await materializarPendentes(); if(_mp&&_mp.mpErros&&_mp.mpErros.length){ console.warn('set_ordem_mp (upload) falhou em', _mp.mpErros); if(typeof toastInfo==='function')toastInfo(_mp.mpErros.length+' OS: custo de matéria-prima não gravado no upload — reabra a OS e salve novamente.'); } }catch(e){ console.warn('materializarPendentes falhou:', e); }
       }catch(e){
         console.warn('sincronizar_ordens falhou:', e);
         alert('Pedidos enviados, mas a SINCRONIZAÇÃO da camada de apontamento (tabela ordens) falhou:\n\n'+(e.message||e)+'\n\nSem isso, as OS não aparecem no apontamento. Verifique: (1) você está logado como GESTOR; (2) o 13_producao_apontamentos.sql atualizado foi aplicado. Depois refaça o upload.');
@@ -4476,12 +4476,15 @@ async function salvarConfigOS(){
         p_mp_ipi_pct:_mp?_mp.ipi_pct:null,
         p_mp_fornecedor:_mp?(_mp.fornecedor||null):null
       });
-      // rpc() NAO lanca: erro vem em rr.error. Se a RPC ainda nao existe no banco
-      // (pre go-live), degrada silencioso; QUALQUER outra falha e real -> lanca p/
-      // o catch externo mostrar o alerta e NAO fechar/recarregar como salvo.
+      // rpc() NAO lanca: erro vem em rr.error. QUALQUER falha (inclusive RPC ausente)
+      // e tratada como ERRO EXPLICITO — sem degradacao silenciosa (item 3). Aqui o
+      // roteiro/ops JA foram salvos, entao e GRAVACAO PARCIAL: informa, NAO reverte
+      // o que ja persistiu e deixa o usuario reabrir e salvar de novo (snapshot idempotente).
       if(rr&&rr.error){
-        var _em=(rr.error.message||'')+'';
-        if(!/set_ordem_mp|PGRST202|does not exist|could not find|function/i.test(_em)) throw rr.error;
+        fecharConfigOS();
+        recarregarDoBanco(true,true);
+        alert('Gravação PARCIAL: o roteiro desta OS foi salvo, mas o CUSTO da matéria-prima NÃO foi gravado.\n\nReabra a configuração da OS e salve novamente para registrar o custo.\n\nDetalhe: '+(rr.error.message||rr.error));
+        return;
       }
     }
     fecharConfigOS();
@@ -5394,7 +5397,8 @@ async function materializarProduto(pa){
   var etapas=(await supabaseClient.from('produto_etapas').select('*').eq('produto_codigo',pa).order('ordem')).data||[];
   var conv=(await supabaseClient.from('produto_conversoes').select('*').eq('produto_codigo',pa)).data||[];
   var grupos=(await supabaseClient.from('maquinas_grupos').select('*')).data||[]; var gmap={}; grupos.forEach(function(g){gmap[g.nome]=g;});
-  if(!etapas.length)return 0;
+  var mpErros=[];
+  if(!etapas.length)return {n:0,mpErros:mpErros};
   var ords=(await supabaseClient.from('ordens').select('*').eq('produto_codigo',pa)).data||[];
   var n=0;
   for(var i=0;i<ords.length;i++){
@@ -5433,12 +5437,12 @@ async function materializarProduto(pa){
       var _mp=(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.materia_prima_id);})[0];
       // guard (o.mp_id==null) preservado: congela, NAO sobrescreve snapshot existente.
       // Gravacao via RPC transacional (tecnicos em ordens + financeiro na sidecar).
-      // Em lote (salvarFicha/import): falha de 1 OS NAO aborta tudo, mas NAO e
-      // ignorada em silencio -> console.warn (rpc() nao lanca; erro em rr.error).
-      if(_mp){ var rr=await supabaseClient.rpc('set_ordem_mp',{p_ordem_id:o.id,p_mp_id:_mp.id,p_mp_nome:_mp.nome,p_mp_largura:(prod.larg_substrato!=null?prod.larg_substrato:_mp.largura_mm),p_mp_valor_m2:_mp.valor_m2,p_mp_icms_pct:_mp.icms_pct,p_mp_ipi_pct:_mp.ipi_pct,p_mp_fornecedor:(_mp.fornecedor||null)}); if(rr&&rr.error){ var _em=(rr.error.message||'')+''; if(!/set_ordem_mp|PGRST202|does not exist|could not find|function/i.test(_em)) console.warn('set_ordem_mp (materializar) falhou em', o.pedido+'-'+o.item, _em); } }
+      // Em lote: falha de 1 OS NAO aborta as demais, mas e COLETADA em mpErros e
+      // comunicada ao chamador (sem degradacao silenciosa, item 3). rpc() nao lanca.
+      if(_mp){ var rr=await supabaseClient.rpc('set_ordem_mp',{p_ordem_id:o.id,p_mp_id:_mp.id,p_mp_nome:_mp.nome,p_mp_largura:(prod.larg_substrato!=null?prod.larg_substrato:_mp.largura_mm),p_mp_valor_m2:_mp.valor_m2,p_mp_icms_pct:_mp.icms_pct,p_mp_ipi_pct:_mp.ipi_pct,p_mp_fornecedor:(_mp.fornecedor||null)}); if(rr&&rr.error){ mpErros.push(o.pedido+'-'+o.item+': '+(rr.error.message||rr.error)); } }
     }
   }
-  return n;
+  return {n:n,mpErros:mpErros};
 }
 // Materializa as OS que ja tem ficha mas ainda nao tem ordem_operacoes (ex.: pedido
 // novo chegou por upload DEPOIS da ficha ja estar cadastrada). Sem isso o item fica
@@ -5448,7 +5452,7 @@ async function materializarPendentes(){
     var aOrd=await lerTabelaCompleta('ordens','id,produto_codigo',['id']);
     var aOps=await lerTabelaCompleta('ordem_operacoes','ordem_id',['ordem_id']);
     var aEt=await lerTabelaCompleta('produto_etapas','produto_codigo',['produto_codigo']);
-    if(aOrd.error||aOps.error||aEt.error)return {prods:0,mat:0};
+    if(aOrd.error||aOps.error||aEt.error)return {prods:0,mat:0,mpErros:[]};
     var comOps={}; (aOps.data||[]).forEach(function(o){comOps[o.ordem_id]=true;});
     var temFicha={}; (aEt.data||[]).forEach(function(e){temFicha[e.produto_codigo]=true;});
     var pend={};
@@ -5456,10 +5460,10 @@ async function materializarPendentes(){
       var c=o.produto_codigo;
       if(c&&temFicha[c]&&!comOps[o.id]&&!/^(PR|SE)/i.test(c))pend[c]=true;
     });
-    var pas=Object.keys(pend), mat=0;
-    for(var i=0;i<pas.length;i++){ try{ mat+=await materializarProduto(pas[i]); }catch(e){ console.warn('materializarPendentes',pas[i],e); } }
-    return {prods:pas.length,mat:mat};
-  }catch(e){ console.warn('materializarPendentes',e); return {prods:0,mat:0}; }
+    var pas=Object.keys(pend), mat=0, mpErros=[];
+    for(var i=0;i<pas.length;i++){ try{ var mr=await materializarProduto(pas[i]); mat+=(mr&&mr.n)||0; if(mr&&mr.mpErros&&mr.mpErros.length)mpErros=mpErros.concat(mr.mpErros); }catch(e){ console.warn('materializarPendentes',pas[i],e); } }
+    return {prods:pas.length,mat:mat,mpErros:mpErros};
+  }catch(e){ console.warn('materializarPendentes',e); return {prods:0,mat:0,mpErros:[]}; }
 }
 // Opcoes do select de materia-prima na ficha (so ativas + a atual, mesmo inativa).
 function fichaMPOptions(sel){
@@ -6274,9 +6278,13 @@ async function salvarFicha(){
       var _ac=FICHA_ACAB.filter(function(a){return a.materia_prima_id;});
       if(_ac.length){ var iac=await supabaseClient.from('produto_acabamentos').insert(_ac.map(function(a,idx){var o={produto_codigo:pa,materia_prima_id:a.materia_prima_id,ocupacao:a.ocupacao||0,fita_larg_mm:a.fita_larg_mm,fita_alt_mm:a.fita_alt_mm,valor_zinco:a.valor_zinco||0,ordem:idx+1}; if(window._acabClicheReady){o.cliche_carreiras=a.cliche_carreiras!=null?a.cliche_carreiras:null;o.cliche_repeticoes=a.cliche_repeticoes!=null?a.cliche_repeticoes:null;o.cliche_espaco=a.cliche_espaco!=null?a.cliche_espaco:null;o.cliche_esqueleto=a.cliche_esqueleto!=null?a.cliche_esqueleto:null;} return o;})); if(iac.error)throw iac.error; }
     }
-    var n=await materializarProduto(pa);
+    var mr=await materializarProduto(pa); var n=(mr&&mr.n)||0;
     fecharFicha();
-    alert('Ficha salva. Operações materializadas em '+n+' OS.');
+    if(mr&&mr.mpErros&&mr.mpErros.length){
+      alert('Ficha salva e operações materializadas em '+n+' OS.\n\nATENÇÃO (gravação parcial): o CUSTO da matéria-prima NÃO foi gravado em '+mr.mpErros.length+' OS:\n'+mr.mpErros.slice(0,10).join('\n')+(mr.mpErros.length>10?'\n…':'')+'\n\nReabra a configuração dessas OS e salve novamente para registrar o custo.');
+    } else {
+      alert('Ficha salva. Operações materializadas em '+n+' OS.');
+    }
     if(AP_KEY){ var r=ITENS.find(function(x){return x.key===AP_KEY;}); if(r)apCarregar(r); }
     var fv=document.getElementById('fichas-view');
     if(fv&&fv.style.display!=='none')renderFichas();
@@ -6439,7 +6447,7 @@ function importarFichas(input){
           if(rotErr.length)erros.push(cod+' grupo desconhecido: '+rotErr.map(function(e){return e.__erro;}).join(', '));
           var rotOk=rot.filter(function(e){return !e.__erro;});
           if(rotOk.length){var ie=await supabaseClient.from('produto_etapas').insert(rotOk.map(function(e,idx){return {produto_codigo:cod,ordem:idx+1,grupo:e.grupo,carreiras:e.carreiras||1,repeticoes:e.repeticoes||1,acab_verniz:!!e.acab_verniz,acab_laminacao:!!e.acab_laminacao};})); if(ie.error)erros.push(cod+' roteiro: '+ie.error.message);}
-          try{await materializarProduto(cod);}catch(e){erros.push(cod+' materializar: '+(e.message||e));}
+          try{ var mr=await materializarProduto(cod); if(mr&&mr.mpErros&&mr.mpErros.length)erros.push(cod+' custo MP nao gravado em '+mr.mpErros.length+' OS'); }catch(e){erros.push(cod+' materializar: '+(e.message||e));}
           ok++;
         }
         input.value='';
