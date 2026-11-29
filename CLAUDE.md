@@ -666,8 +666,9 @@ carreiras × repetições **no setup** (antes só na ficha). Igual à VOREY (ide
 
 ### Lançamento manual recalcula + rótulos + prévia — `29_recalcular_imagens.sql`
 - **`29_`** (endurecida em 2 revisões de segurança): separa o recálculo numa função **interna**
-  `_recompute_imagens` (**sem grant** a authenticated/anon/public; revalida permissão por defesa em
-  profundidade) e expõe a chamável `recalcular_op_imagens` (`FOR UPDATE`, valida permissão +
+  `_recompute_imagens` (**que deveria ficar sem grant** a authenticated/anon/public — ver §20: em
+  produção o `revoke` do `29_` NÃO havia sido aplicado e a interna estava executável por anon/authenticated;
+  revogado em 2026-11-29) e expõe a chamável `recalcular_op_imagens` (`FOR UPDATE`, valida permissão +
   `status='aguardando'` **antes** de qualquer efeito, depois chama a interna). Serve p/ o
   **lançamento manual** de VOREY/batida (`apManualRegistrar`) também recalcular a etapa (máquina +
   carreiras × repetições) antes de gravar o bloco, igual ao Iniciar setup. A `iniciar_setup_pagina`
@@ -880,3 +881,36 @@ Sensível (gestor/editor). Reusa o motor de custo (§17), os impostos (§18) e a
 
 **PENDENTE:** aplicar o `37_` e publicar; margem real por **faturamento parcial** (hoje a receita usa o saldo do pedido,
 e o apontamento reflete o que já rodou — pode haver descasamento de base quando a OS produziu ≠ do saldo).
+
+## 20. Estabilização técnica — fase E (auditoria + correções de segurança) (2026-11-29)
+
+Fase de endurecimento **sem alterar regras de negócio/cálculos**. Auditoria E1 (leitura de código) +
+verificação E3-A (leitura real do banco via MCP `supabase-pcp`, sessão `supabase_read_only_user`). Achados
+abertos (A1, A2, A5, A6, A7, A12, A14) aguardam decisão; só o **A3** foi corrigido até aqui.
+
+### A3 — `_recompute_imagens` executável sem autorização — **CORRIGIDO (2026-11-29)**
+- **Vulnerabilidade:** a função interna `public._recompute_imagens(uuid,text,integer,integer)` (SECURITY
+  DEFINER, owner `postgres`) estava com **EXECUTE concedido a `anon` e `authenticated`** — o `revoke` previsto
+  no `29_recalcular_imagens.sql:85` **nunca havia sido aplicado em produção**. O corpo em produção **não checa
+  papel nem status** (ao contrário do comentário do `29_`): vai direto ao `UPDATE ordem_operacoes` (maquina,
+  carreiras, repeticoes, qtd_est, qtd_rodar_est, desp_prod_est, desp_setup_est, vel_est, prod_est_min). Logo,
+  qualquer usuário autenticado (inclusive operador) — ou a anon key — podia **sobrescrever a estimativa de
+  qualquer OS** (até em produção/finalizada e de máquina alheia) chamando a RPC direto, furando os wrappers
+  `recalcular_op_imagens`/`iniciar_setup_pagina` (que validam `posso_editar() OR grupo_na_minha_maquina` **e**
+  `status='aguardando'`).
+- **Correção aplicada (pelo usuário, no SQL Editor):**
+  `revoke all on function public._recompute_imagens(uuid,text,integer,integer) from public, anon, authenticated;`
+  (exatamente o `29_:85`). **Não** se alterou a migration histórica `29_` nem o código operacional.
+- **Verificação de permissões (MCP leitura, 2026-11-29):** ACL passou a `postgres=X | service_role=X`;
+  `has_function_privilege` = `anon:false`, `authenticated:false`, `public:false`, `service_role:true`.
+  Nada mais mudou (72 políticas, 39 funções DEFINER, 35 tabelas com RLS — iguais à linha de base).
+- **Dependências (confirmadas por leitura):** só os wrappers `recalcular_op_imagens` e `iniciar_setup_pagina`
+  chamam a interna (ambos SECURITY DEFINER owner `postgres`, executam como `postgres`, logo **não** dependem do
+  grant revogado); nenhum trigger a referencia; o `app.html` chama **apenas os wrappers** (`:4974`, `:5096`),
+  nunca a interna. Por isso a revogação **não quebra** nenhum fluxo autorizado.
+- **Validação funcional:** **Iniciar setup** (VOREY/BATIDA) testado pelo usuário e **OK**.
+- **PENDENTE de teste específico:** **recálculo manual de carreiras/repetições** (`recalcular_op_imagens`,
+  botão "Carreiras") ainda não validado após a correção.
+- **Hardening futuro (fora do A3):** a "defesa em profundidade" dentro de `_recompute_imagens` (revalidar
+  papel/status) que o `29_` menciona **não existe** na versão em produção; reintroduzi-la exigiria
+  `CREATE OR REPLACE` (alteração maior) — avaliar junto do A6.
