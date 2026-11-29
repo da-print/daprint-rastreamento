@@ -4459,13 +4459,30 @@ async function salvarConfigOS(){
     }
     var ur=await supabaseClient.from('ordens').update({roteiro_custom:true}).eq('id',OSR.ordemId);
     if(ur.error)throw ur.error;
-    // snapshot de MP desta OS (congela custo); try/catch degrada se o 21_ nao aplicado
+    // snapshot de MP desta OS (congela custo) via RPC transacional set_ordem_mp:
+    // grava tecnicos em ordens + financeiro na sidecar ordens_mp_custo, atomico
+    // (gate sou_gestor() no banco). try/catch degrada se a RPC ainda nao existir
+    // (este frontend NAO deve ser publicado antes do 38c_rpc_set_ordem_mp.sql).
     if(window._mpReady){
       var _mp=(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(OSR.mpId);})[0];
-      var snap=_mp
-        ?{mp_id:_mp.id,mp_nome:_mp.nome,mp_fornecedor:_mp.fornecedor||null,mp_valor_m2:_mp.valor_m2,mp_icms_pct:_mp.icms_pct,mp_ipi_pct:_mp.ipi_pct,mp_largura_mm:(OSR.mpLarg!=null?OSR.mpLarg:_mp.largura_mm)}
-        :{mp_id:null,mp_nome:null,mp_fornecedor:null,mp_valor_m2:null,mp_icms_pct:null,mp_ipi_pct:null,mp_largura_mm:(OSR.mpLarg!=null?OSR.mpLarg:null)};
-      try{ await supabaseClient.from('ordens').update(snap).eq('id',OSR.ordemId); }catch(e){}
+      var _larg=(OSR.mpLarg!=null?OSR.mpLarg:(_mp?_mp.largura_mm:null));
+      var rr=await supabaseClient.rpc('set_ordem_mp',{
+        p_ordem_id:OSR.ordemId,
+        p_mp_id:_mp?_mp.id:null,
+        p_mp_nome:_mp?_mp.nome:null,
+        p_mp_largura:_larg,
+        p_mp_valor_m2:_mp?_mp.valor_m2:null,
+        p_mp_icms_pct:_mp?_mp.icms_pct:null,
+        p_mp_ipi_pct:_mp?_mp.ipi_pct:null,
+        p_mp_fornecedor:_mp?(_mp.fornecedor||null):null
+      });
+      // rpc() NAO lanca: erro vem em rr.error. Se a RPC ainda nao existe no banco
+      // (pre go-live), degrada silencioso; QUALQUER outra falha e real -> lanca p/
+      // o catch externo mostrar o alerta e NAO fechar/recarregar como salvo.
+      if(rr&&rr.error){
+        var _em=(rr.error.message||'')+'';
+        if(!/set_ordem_mp|PGRST202|does not exist|could not find|function/i.test(_em)) throw rr.error;
+      }
     }
     fecharConfigOS();
     recarregarDoBanco(true,true);
@@ -5414,7 +5431,11 @@ async function materializarProduto(pa){
     // try/catch: degrada se o 21_ (colunas mp_* em ordens) ainda nao foi aplicado.
     if((o.mp_id==null)&&prod.materia_prima_id!=null){
       var _mp=(MATERIAS_PRIMAS||[]).filter(function(m){return String(m.id)===String(prod.materia_prima_id);})[0];
-      if(_mp){ try{ await supabaseClient.from('ordens').update({mp_id:_mp.id,mp_nome:_mp.nome,mp_fornecedor:_mp.fornecedor||null,mp_valor_m2:_mp.valor_m2,mp_icms_pct:_mp.icms_pct,mp_ipi_pct:_mp.ipi_pct,mp_largura_mm:(prod.larg_substrato!=null?prod.larg_substrato:_mp.largura_mm)}).eq('id',o.id); }catch(e){} }
+      // guard (o.mp_id==null) preservado: congela, NAO sobrescreve snapshot existente.
+      // Gravacao via RPC transacional (tecnicos em ordens + financeiro na sidecar).
+      // Em lote (salvarFicha/import): falha de 1 OS NAO aborta tudo, mas NAO e
+      // ignorada em silencio -> console.warn (rpc() nao lanca; erro em rr.error).
+      if(_mp){ var rr=await supabaseClient.rpc('set_ordem_mp',{p_ordem_id:o.id,p_mp_id:_mp.id,p_mp_nome:_mp.nome,p_mp_largura:(prod.larg_substrato!=null?prod.larg_substrato:_mp.largura_mm),p_mp_valor_m2:_mp.valor_m2,p_mp_icms_pct:_mp.icms_pct,p_mp_ipi_pct:_mp.ipi_pct,p_mp_fornecedor:(_mp.fornecedor||null)}); if(rr&&rr.error){ var _em=(rr.error.message||'')+''; if(!/set_ordem_mp|PGRST202|does not exist|could not find|function/i.test(_em)) console.warn('set_ordem_mp (materializar) falhou em', o.pedido+'-'+o.item, _em); } }
     }
   }
   return n;
