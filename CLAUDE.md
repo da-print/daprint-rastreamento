@@ -1038,10 +1038,39 @@ antigas de `ordens` (ver pendências ao final). Resumo objetivo do go-live:
   end-to-end** (a RPC depende de `auth.uid()` e o conector MCP não autentica; sem senhas de teste, o browser também
   não loga). Bloqueio **provado estaticamente** (gate `sou_gestor()` + RLS `posso_editar()` da sidecar + EXECUTE sem
   `anon` + `security_invoker` da view). Falta só a confirmação por sessão autenticada de operador.
-- **4 colunas financeiras antigas em `ordens`** (`mp_valor_m2`, `mp_icms_pct`, `mp_ipi_pct`, `mp_fornecedor`)
-  **continuam presentes** (a RPC ainda as espelha, por transição). Enquanto existirem, seguem legíveis pelo operador
-  nas OS da máquina dele. **A remoção é o `39_`**, que exige autorização específica (os 5 critérios objetivos) e
-  **não** foi executado. Só após o `39_` a exposição financeira de `ordens` fica totalmente fechada.
+- **4 colunas financeiras antigas em `ordens`** (`mp_valor_m2`, `mp_icms_pct`, `mp_ipi_pct`, `mp_fornecedor`):
+  **REMOVIDAS em produção pela fase A3 (2026-11-30) — ver §20.1.** (Pendência resolvida.)
+
+### A3 — go-live da proteção financeira (2026-11-30) — §20.1
+
+**Status: EM PRODUÇÃO e validado.** Fecha em definitivo a exposição financeira de `ordens`: a escrita
+financeira passou a ser exclusiva do gestor e as 4 colunas antigas foram removidas. Produção/frontend
+intocados (sem republicar o `app.html`), bancos alterados só por DDL autorizado, sem deploy/merge.
+
+- **`38d_omc_write_gestor.sql`** (aplicado em prod): policy `omc_write` da sidecar `ordens_mp_custo` passa
+  de `posso_editar()` para **`sou_gestor()`** (USING + WITH CHECK) — fecha a escrita DIRETA da sidecar pelo
+  editor via API (a RPC `set_ordem_mp` já era gestor-only). **`omc_select` mantido em `posso_editar()`** por
+  decisão: o editor PRECISA LER o custo (telas de Custo/Margem/KPI liberadas a gestor+editor). Rollback:
+  `38d_omc_write_gestor_rollback.sql` (volta a `posso_editar()`).
+- **`39_ordens_drop_mp_financeiro.sql`** (aplicado em prod): (1) `create or replace` de `set_ordem_mp`
+  removendo as 4 atribuições a `ordens.mp_*` (o `update ordens` passa a tocar só `mp_id/mp_nome/mp_largura_mm`;
+  assinatura, gate `sou_gestor()` e gravação na sidecar inalterados); (2) **drop** das 4 colunas de `ordens`.
+  Idempotente, com **trava** que ABORTA sem dropar se houver OS com financeiro fora da sidecar. Rollback:
+  `39_ordens_drop_mp_financeiro_rollback.sql` (recria colunas + repovoa da sidecar + valida + restaura a RPC
+  com espelho; **sidecar nunca é dropada**).
+- **Validação em HOMOLOGAÇÃO** (`jtbomdvnkilbsniatejs`), aprovada pelo usuário:
+  `Z_executor_A3_omc.sql` (8/8 — gestor escreve; editor/operador/representante bloqueados na escrita direta;
+  editor ainda lê; policies corretas), `39_validacao.sql` (5/5) e regressão `Z_executor_CDEG.sql` (17/17).
+- **Validação em PRODUÇÃO (read-only, MCP `supabase-pcp`):** 4 colunas financeiras ausentes; técnicas
+  preservadas; `sidecar=325`, 0 órfãs; `v_ordem_materia` lê a sidecar (não `ordens.mp_*`) e o gestor segue
+  vendo valor; corpo vivo da RPC não referencia as colunas dropadas (runtime-safe); `omc_write=sou_gestor()`,
+  `omc_select=posso_editar()`; `execute` de `set_ordem_mp` = authenticated sim / anon não. Nenhuma OS real
+  tocada (só leitura + inspeção de catálogo).
+- **Frontend sem alteração:** `app.html` em produção lê financeiro só via `v_ordem_materia` (sidecar) e grava
+  só via `set_ordem_mp` (assinatura inalterada); os `ordens.select('*')` nunca leem as 4 colunas.
+- **Testes versionados:** `tests/sql/Z_executor_A3_omc.sql` (8 testes de permissão) e `39_validacao.sql`.
+- **Pendência remanescente:** **T6 end-to-end** (bloqueio de escrita por não-gestor autenticado) segue provado
+  estaticamente + comportamental em homolog; em produção não é exercível por sessão autenticada via MCP.
 
 ## 21. Infraestrutura de testes automatizados (2026-11-30)
 
