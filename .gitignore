@@ -18,3 +18,28 @@ supabase/.temp/
 # Observacao: config.js contem apenas a Publishable key do Supabase,
 # que e publica por design e protegida por RLS. Por isso e versionada.
 # NUNCA adicione aqui a Secret key (service_role) - essa jamais vai ao repo.
+
+# =====================================================================
+# Preparacao de sync entre PCs (2026-11-30) - protecao do repo PUBLICO.
+# NAO remove nada ja rastreado; apenas impede inclusao acidental.
+# =====================================================================
+
+# Credenciais / ambiente local - cobre .env em qualquer pasta.
+# (tests/e2e/.env.example, modelo SEM segredos, permanece versionado)
+.env
+.env.local
+
+# Config MCP local da maquina (URLs/OAuth; especifico deste PC)
+.mcp.json
+
+# Backups locais do app.html (snapshots de trabalho, nao versionar)
+app.html.bak-*
+
+# Artefatos / resultados de teste
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# Ambiente de HOMOLOGACAO: exclusivamente local por enquanto
+homolog/
