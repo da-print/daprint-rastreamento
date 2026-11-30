@@ -1,0 +1,39 @@
+name: Testes Camada A (SQL/RLS) — scaffold
+
+# ESTRUTURA para o futuro. A Camada A exige um BANCO (executa SET LOCAL ROLE +
+# escritas transacionais revertidas na branch de HOMOLOG). Isso é "teste de escrita"
+# e depende de credencial de banco — portanto fica DESABILITADO no CI por ora
+# (sem secrets, sem escrita). NUNCA apontar para produção (bsfikgsrmrxdfzpptzia).
+on:
+  workflow_dispatch: {}   # manual apenas
+
+permissions:
+  contents: read
+
+jobs:
+  checagem-estatica:
+    name: Camada A — checagem estática dos arquivos SQL (sem banco)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sanidade dos arquivos SQL (guard anti-produção presente)
+        run: |
+          set -e
+          test -f tests/sql/Z_executor_CDEG.sql
+          grep -q "GUARD: seed de homologacao" tests/sql/Z_executor_CDEG.sql
+          echo "OK: executor presente e com guard anti-produção."
+
+  # ------------------------------------------------------------------
+  # FUTURO (NÃO habilitar agora): rodar o executor contra a branch de HOMOLOG via psql.
+  # Requer o secret HOMOLOG_DB_URL (string de conexão da BRANCH de homolog — NUNCA produção).
+  # O executor já é idempotente, transacional (fixtures revertidas) e tem guard anti-produção.
+  # Deixado comentado de propósito — sem credencial de banco e sem escrita no CI por ora.
+  # executor-homolog:
+  #   if: ${{ secrets.HOMOLOG_DB_URL != '' }}
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Rodar executor C/D/E/G (retorna a tabela de resultados)
+  #       env:
+  #         PGURL: ${{ secrets.HOMOLOG_DB_URL }}
+  #       run: psql "$PGURL" -v ON_ERROR_STOP=1 -f tests/sql/Z_executor_CDEG.sql

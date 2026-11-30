@@ -950,3 +950,83 @@ financeira de `ordens` NÃO está resolvida** — os 4 campos continuam em `orde
 da máquina dele (direto na tabela e via `v_ordem_materia`, que ainda lê `ordens`). A sidecar hoje é só uma cópia
 fiel que **nada consome ainda**; a produção segue idêntica. A proteção só se completa após a view passar a ler a
 sidecar, a RPC virar o único caminho de escrita e as colunas serem removidas de `ordens`.
+
+### A1/A2 — GO-LIVE da integração financeira concluído (2026-11-29)
+
+**Status: EM PRODUÇÃO.** A "Limitação atual" logo acima fica **superada** no que toca à view e ao caminho de
+escrita: a view já lê a sidecar e o frontend grava via RPC. Permanece pendente **apenas** a remoção das 4 colunas
+antigas de `ordens` (ver pendências ao final). Resumo objetivo do go-live:
+
+- **Versão publicada:** frontend `app.html` **commit `2ab88e5`** na `main` (deploy Vercel **Ready**). O commit
+  homologado **`c69e46d`** (branch `feat/a2-backport-minimo`, backport mínimo A2 sobre `origin/main`) foi
+  **incorporado à produção por equivalência de conteúdo**: `git diff -w` entre `2ab88e5` e `c69e46d` = **VAZIO**
+  (idênticos modulo fim-de-linha). A `c69e46d` não foi mergeada/pushada; a `main` recebeu o `app.html` por upload.
+- **Integração financeira A2 implantada:** escrita de MP da OS deixou de gravar `ordens.mp_*` direto e passou a
+  usar a **RPC transacional `set_ordem_mp`** (técnicos em `ordens` + financeiro na sidecar `ordens_mp_custo`,
+  atômico). No frontend servido: **2** chamadas `set_ordem_mp`, **0** `update(snap)`/escrita direta a `ordens.mp_*`.
+- **RPC `set_ordem_mp` ativa** com gate **`sou_gestor()`** (SECURITY DEFINER); EXECUTE revogado de `anon`/`public`,
+  concedido a `authenticated` (gate interno decide). **Não** foi ativado `posso_editar()` (sem ampliação do editor).
+- **View `v_ordem_materia`** reaplicada pelo `38b_`: lê a sidecar (`ordens_mp_custo`) com **`security_invoker=true`**
+  (não-gestor → LEFT JOIN na sidecar sem linha → financeiro nulo).
+- **Dados:** **319** snapshots na sidecar, **0** divergências/órfãos/faltantes vs `ordens`. **KPI** `v_ordem_materia`:
+  **637 linhas**, hash de conteúdo `f0c7f5c7819bb798a8a476e6a1311989` (idêntico antes/depois do go-live — a saída não
+  mudou porque `ordens.mp_*` == sidecar em todas as linhas).
+- **Frontend publicado e validado na URL de produção** (`daprint-rastreamento.vercel.app`): `config.js` aponta para
+  produção (`bsfikgsrmrxdfzpptzia`), **nenhum** artefato de homologação servido (`/homolog/config.js` = 404).
+- **Rollback disponível:** frontend = `app.html` de produção anterior (`origin/main` `1c06b2e`, arquivo
+  `app.html.rollback-producao-1c06b2e`); view = `38r_rollback_view_A2.sql` (reaponta `v_ordem_materia` a `ordens.mp_*`).
+  O `38c_` (RPC) permaneceu vivo durante o rollback temporário da view (foi inócuo). Sidecar nunca foi dropada.
+
+**Pendências futuras (não feitas, exigem etapa específica):**
+- **T6 — não-gestor autenticado:** o bloqueio de escrita financeira por perfil sem permissão **não foi exercido
+  end-to-end** (a RPC depende de `auth.uid()` e o conector MCP não autentica; sem senhas de teste, o browser também
+  não loga). Bloqueio **provado estaticamente** (gate `sou_gestor()` + RLS `posso_editar()` da sidecar + EXECUTE sem
+  `anon` + `security_invoker` da view). Falta só a confirmação por sessão autenticada de operador.
+- **4 colunas financeiras antigas em `ordens`** (`mp_valor_m2`, `mp_icms_pct`, `mp_ipi_pct`, `mp_fornecedor`)
+  **continuam presentes** (a RPC ainda as espelha, por transição). Enquanto existirem, seguem legíveis pelo operador
+  nas OS da máquina dele. **A remoção é o `39_`**, que exige autorização específica (os 5 critérios objetivos) e
+  **não** foi executado. Só após o `39_` a exposição financeira de `ordens` fica totalmente fechada.
+
+## 21. Infraestrutura de testes automatizados (2026-11-30)
+
+Suíte reutilizável em **`tests/`** para proteger o PCP a cada atualização, com menos teste manual.
+**Não** toca produção/regras/cálculos; roda só na **branch de homologação** (`jtbomdvnkilbsniatejs`).
+
+### Camada A — SQL/RLS (EM USO, APROVADA)
+- **`tests/sql/`**: `A_estrutura_seguranca.sql` (A1–A7) e `B_integridade_views.sql` (B1–B6) são
+  **somente-leitura** (rodam pelo conector read-only ou no SQL Editor); `Z_executor_CDEG.sql` é o
+  **executor único** dos 17 testes C/D/E/G (RLS por papel, RPC `set_ordem_mp`, bloqueio não-gestor/T6,
+  transições de status por apontamento).
+- **Resultado (2026-11-30): 30/30 PASS, 0 FAIL, 0 NÃO_EXEC** (13 read-only A/B + 17 C/D/E/G).
+- **Como o executor funciona:** RLS real via `set local role authenticated` + JWT simulado dos 4 usuários
+  fictícios (`*.homolog@teste.local`); **self-check CTX** (impede PASS por admin/bypass); cada teste em
+  **subtransação revertida** (fixtures/`set role`/escritas de `set_ordem_mp`/apontamentos são desfeitos —
+  **nada persiste**); **guard anti-produção** (exige o seed `TESTE-PA-*`); resultado numa **tabela**
+  (`_res_cdeg`, 17 linhas + RESUMO APROVADO/REPROVADO) — sem depender de Messages nem de `RAISE` final.
+- **Decisões de teste registradas:** (1) o `ts` dos apontamentos do grupo G é **crescente** (numa única
+  transação `now()` é fixo, e `parada_fim` volta a `em_producao` só se `prod_inicio.ts < parada_fim.ts`;
+  em produção são transações separadas e o trigger está correto — foi artefato do teste, não do PCP).
+  (2) O **representante não enxerga nenhuma OS** na camada de matéria/financeiro — `ordens` tem RLS
+  `ve_tudo() OR id in (minhas_ordens_ids())`, `ve_tudo()` não inclui representante e ele não tem máquinas;
+  logo C4 comprova **0 linhas em `v_ordem_materia`** (zero exposição), com controle positivo cruzado em C6
+  (gestor vê 1,00 na mesma OS). Não se amplia a permissão do representante para "ver uma OS".
+- **Pré-req:** seed fictício `900001–900004` + 4 usuários (ver `A2_seed_homologacao.md`, no scratchpad).
+
+### Camada B — unitários de cálculo (EM USO, 29/29 PASS)
+- **`tests/js/`** (Node nativo, sem dependências): extrai as funções **reais** do `app.html` (sem
+  refatorá-lo) e as testa com oráculos independentes — conversões, estimativa/carreiras, setup/produção,
+  cascata, custo (substrato/hora/clichê/verniz/cold/hot/laminação/ribbon/tinta flexo e digital),
+  impostos/margem (inclusive negativos) e extremos/nulos/arredondamento. Comando: `node --test "tests/js/*.test.mjs"`.
+
+### Camada C — E2E Playwright (PREPARADA; pendente de credenciais)
+- **`tests/e2e/`**: estrutura segura — bloqueia requisições à produção, confirma o alvo homolog pelo
+  `SUPABASE_URL` efetivo, credenciais **só por `.env` local** (ignorado pelo Git; `node_modules` idem).
+  `00_guard` (sem auth) **executado e PASS**; os 11 demais exigem as 4 senhas dos usuários fictícios e a
+  calibração final dos seletores numa sessão logada. Comando: `cd tests/e2e && npx playwright test`.
+
+### CI (GitHub Actions)
+- **`.github/workflows/testes-camada-b.yml`** — ATIVO (PR + push nas branches de dev); Node 20, sem
+  dependências/segredos, falha se algum teste falhar, permissão só-leitura.
+- **`testes-camada-a.yml`** e **`testes-camada-c.yml`** — scaffolds **manuais** (`workflow_dispatch`),
+  **sem segredos e sem escrita** (A: checagem estática; C: `playwright test --list`); os passos reais de
+  execução ficam comentados, a habilitar no futuro com secrets (`HOMOLOG_DB_URL`; `E2E_*`).

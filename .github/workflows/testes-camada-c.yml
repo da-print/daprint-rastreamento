@@ -1,0 +1,50 @@
+name: Testes Camada C (E2E Playwright) — scaffold
+
+# ESTRUTURA para o futuro. Por ora, SÓ validação ESTRUTURAL (compila os specs com
+# `--list`): NÃO abre navegador, NÃO usa credenciais, NÃO toca Supabase/produção.
+# A execução real (login dos usuários fictícios na branch de homolog) fica DESABILITADA
+# até que os secrets sejam configurados — e NUNCA deve apontar para produção.
+on:
+  workflow_dispatch: {}   # manual apenas (sem gatilho automático)
+
+permissions:
+  contents: read
+
+jobs:
+  estrutura-e2e:
+    name: Camada C — validação estrutural (sem browser/credenciais)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Instalar dependências do E2E
+        working-directory: tests/e2e
+        run: npm ci || npm install
+      - name: Validar specs (compila, não executa browser)
+        working-directory: tests/e2e
+        run: npx playwright test --list
+
+  # ------------------------------------------------------------------
+  # FUTURO (NÃO habilitar agora): execução real contra a branch de HOMOLOG.
+  # Requer configurar os secrets no repositório (NUNCA produção):
+  #   E2E_BASE_URL, E2E_GESTOR_EMAIL/PASSWORD, E2E_EDITOR_*, E2E_OPERADOR_*, E2E_REP_*
+  # e um passo que sirva a pasta homolog/ (config aponta p/ jtbomdvnkilbsniatejs).
+  # Deixado comentado de propósito — sem credenciais e sem escrita no CI por ora.
+  # e2e-homolog:
+  #   if: ${{ secrets.E2E_BASE_URL != '' }}
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with: { node-version: '20' }
+  #     - working-directory: tests/e2e
+  #       run: npm ci && npx playwright install --with-deps chromium
+  #     - working-directory: tests/e2e
+  #       env:
+  #         E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+  #         E2E_GESTOR_EMAIL: ${{ secrets.E2E_GESTOR_EMAIL }}
+  #         E2E_GESTOR_PASSWORD: ${{ secrets.E2E_GESTOR_PASSWORD }}
+  #         # ... demais usuários ...
+  #       run: npx playwright test

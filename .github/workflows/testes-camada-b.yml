@@ -1,0 +1,34 @@
+name: Testes Camada B (cálculos)
+
+# Roda os testes unitários de cálculo (tests/js) a cada PR e a cada push na branch
+# de desenvolvimento. NÃO acessa Supabase (nenhum segredo) e NÃO publica no Vercel.
+on:
+  pull_request:
+  push:
+    branches:
+      - feat/acoes-prioridade
+      - develop
+      - dev
+  workflow_dispatch: {}
+
+# Permissão mínima: somente leitura do repositório. Sem escrita, sem deploy.
+permissions:
+  contents: read
+
+jobs:
+  camada-b:
+    name: Camada B — unitários de cálculo (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20' # LTS; usa apenas APIs nativas (node:test, node:vm)
+
+      # A Camada B não tem dependências externas (node:test é nativo). Nada a instalar.
+      - name: Rodar testes JS (PASS/FAIL)
+        run: node --test tests/js/*.test.mjs
+        # node --test sai com código != 0 se qualquer teste falhar => o workflow FALHA.
