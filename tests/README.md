@@ -74,11 +74,11 @@ Cobre conversões, estimativa por etapa/carreiras, setup/produção, cascata, cu
 clichê, verniz/cold/hot/laminação, ribbon, tinta flexo/digital), impostos/margem (inclusive negativos)
 e extremos/nulos/arredondamentos. Ver `tests/js/README.md`.
 
-## Camada C — E2E Playwright (PREPARADA, não executada)
-Em `tests/e2e/` — estrutura reutilizável e segura (bloqueia produção, confirma alvo homolog,
-credenciais só por env). Aguarda credenciais + instalação do Playwright. Comando único:
+## Camada C — E2E Playwright (leitura: 9/9 PASS em 2026-11-30)
+Em `tests/e2e/` — só homologação, com gravações barradas na rede e credenciais só por `.env` local.
+Os testes de gravação continuam `test.fixme` (exigem autorização). Comando (só leitura):
 ```
-cd tests/e2e && npx playwright test
+cd tests/e2e && npx playwright test 00_guard 01_login 02_ordens 03_config_os "05_bloqueio_financeiro.spec.ts:16"
 ```
 Ver `tests/e2e/README.md`. (As propostas originais `camada_B_proposta.md` / `camada_C_proposta.md`
 ficam como registro histórico do desenho.)

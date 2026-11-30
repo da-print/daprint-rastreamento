@@ -27,7 +27,13 @@ supabase/.temp/
 # Credenciais / ambiente local - cobre .env em qualquer pasta.
 # (tests/e2e/.env.example, modelo SEM segredos, permanece versionado)
 .env
-.env.local
+.env.*
+!.env.example
+
+# Configuracoes e anotacoes locais de cada PC (valem nos dois computadores,
+# sem depender do .git/info/exclude, que nao e sincronizado)
+.claude/
+*.local.*
 
 # Config MCP local da maquina (URLs/OAuth; especifico deste PC)
 .mcp.json

@@ -22,7 +22,12 @@ export async function login(page: Page, papel: Papel) {
   if (!c) throw new Error('SEM CREDENCIAIS para ' + papel + ' (defina ' + ENV[papel].join(' e ') + ')');
   await page.goto('/index.html');
   await page.fill('#email', c.email);
-  await page.fill('#senha', c.password);
+  try {
+    await page.fill('#senha', c.password);
+  } catch {
+    // O erro original do fill() traz o valor digitado no log: não repassar.
+    throw new Error('falha ao preencher o campo #senha (' + papel + ')');
+  }
   await Promise.all([
     page.waitForURL(/app\.html/, { timeout: 15_000 }),
     page.click('#btn-entrar'),

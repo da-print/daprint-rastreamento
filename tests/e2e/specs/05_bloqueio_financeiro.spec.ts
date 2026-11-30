@@ -17,7 +17,17 @@ test.describe('Bloqueio financeiro por perfil', () => {
     test.skip(!creds('operador'), 'sem credenciais de operador');
     await confirmHomologTarget(page);
     await login(page, 'operador');
-    // Reforço visual do RLS: nenhum valor financeiro de MP deve aparecer.
-    await expect(page.getByText(/valor\/m²|ICMS|R\$\s*\/\s*m²/i)).toHaveCount(0);
+    // Reforço visual do RLS: nenhum valor financeiro de MP deve APARECER. Usa innerText
+    // (só texto visível): o HTML traz rótulos estáticos ocultos de telas de outros perfis.
+    const financeiro = /valor\/m²|ICMS|\bIPI\b|R\$|FORN-TESTE/i;
+    // Espera os dados carregarem; sem isso a checagem passaria com a tela vazia.
+    await expect(page.locator('#painel-view').getByText('900003-1')).toBeVisible({ timeout: 15_000 });
+    expect(await page.locator('body').innerText()).not.toMatch(financeiro);
+    // Ficha técnica (popup somente leitura).
+    await page.getByRole('button', { name: /ações/i }).first().click();
+    await page.locator('#modal-acoes').getByRole('button', { name: /ver ficha/i }).click();
+    const ficha = page.locator('#modal-verficha');
+    await expect(ficha.getByText('Largura substrato')).toBeVisible();
+    expect(await ficha.innerText()).not.toMatch(financeiro);
   });
 });

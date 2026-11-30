@@ -25,4 +25,4 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream' });
     res.end(body);
   } catch { res.writeHead(404); res.end('not found'); }
-}).listen(PORT, () => console.log(`[homolog] servidor estático em http://localhost:${PORT} (pasta homolog/)`));
+}).listen(PORT, '127.0.0.1', () => console.log(`[homolog] servidor estático em http://127.0.0.1:${PORT} (pasta homolog/)`));

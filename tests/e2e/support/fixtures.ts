@@ -5,19 +5,50 @@ import type { Page } from '@playwright/test';
 export const PROD_REF = 'bsfikgsrmrxdfzpptzia';     // PRODUÇÃO — proibido
 export const HOMOLOG_REF = 'jtbomdvnkilbsniatejs';  // homologação
 
-// Fixture `page` endurecida: ABORTA qualquer requisição que toque o projeto de PRODUÇÃO.
-// Defesa em profundidade — mesmo que a baseURL esteja errada, nada chega à produção.
+const HOMOLOG_HOST = HOMOLOG_REF + '.supabase.co';
+
+// RPCs chamadas por POST que apenas CONSULTAM (as demais são tratadas como escrita).
+const RPC_LEITURA = new Set(['listar_orfas_atencao', 'listar_historico', 'listar_uploads', 'listar_usuarios']);
+
+// Devolve o motivo do bloqueio, ou null se a requisição é permitida.
+// 1) Supabase: SOMENTE o projeto de homologação.
+// 2) Somente leitura: fora login/sessão, nenhum método que grave dados.
+export function motivoBloqueio(method: string, rawUrl: string): string | null {
+  if (rawUrl.includes(PROD_REF)) return 'PRODUÇÃO';
+  const u = new URL(rawUrl);
+  if (!/(^|\.)supabase\.(co|in|net)$/i.test(u.hostname)) return null;
+  if (u.hostname !== HOMOLOG_HOST) return 'projeto Supabase diferente da homologação';
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
+  if (method === 'POST' && (u.pathname === '/auth/v1/token' || u.pathname === '/auth/v1/logout')) return null;
+  const rpc = u.pathname.match(/^\/rest\/v1\/rpc\/([a-z0-9_]+)$/i);
+  if (method === 'POST' && rpc && RPC_LEITURA.has(rpc[1])) return null;
+  return 'gravação em modo somente leitura';
+}
+
+// Fixture `page` endurecida: aborta o que motivoBloqueio() recusar e FALHA o teste
+// se algo tiver sido bloqueado.
 export const test = base.extend({
   page: async ({ page }, use) => {
+    const bloqueios: string[] = [];
     await page.route('**/*', (route) => {
-      const url = route.request().url();
-      if (url.includes(PROD_REF)) return route.abort('blockedbyclient');
-      return route.continue();
+      const req = route.request();
+      const motivo = motivoBloqueio(req.method(), req.url());
+      if (!motivo) return route.continue();
+      const u = new URL(req.url()); // sem query string no relatório
+      bloqueios.push(`${motivo}: ${req.method()} ${u.hostname}${u.pathname}`);
+      return route.abort('blockedbyclient');
     });
-    page.on('request', (r) => {
-      if (r.url().includes(PROD_REF)) throw new Error('BLOQUEIO: requisição à PRODUÇÃO detectada: ' + r.url());
-    });
+    // WebSocket (Realtime) não passa por page.route. Fora da homologação ele é
+    // interceptado e fechado sem conectar ao servidor, e o teste falha.
+    await page.routeWebSocket(
+      (u) => /(^|\.)supabase\.(co|in|net)$/i.test(u.hostname) && u.hostname !== HOMOLOG_HOST,
+      (ws) => {
+        bloqueios.push('websocket fora da homologação: ' + new URL(ws.url()).hostname);
+        ws.close();
+      },
+    );
     await use(page);
+    expect(bloqueios, 'requisições proibidas detectadas').toEqual([]);
   },
 });
 export { expect };

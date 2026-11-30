@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-11-23.
+Última atualização: 2026-11-30.
 
 ## 1. Visão geral
 
@@ -21,15 +21,71 @@ Repositório/remoto: `github.com/da-print/daprint-rastreamento`. Deploy: Vercel.
 
 ## 2. Regras de trabalho (IMPORTANTE)
 
-- **Deploy é 100% manual do usuário.** Nunca fazer `git push` nem acionar deploy.
-  Entregar os arquivos; o usuário publica no GitHub/Vercel (publicar substitui a produção,
-  então ele não publica em horário de trabalho).
+- **Deploy de produção é 100% manual do usuário.** Nunca publicar na `main` nem acionar deploy
+  de produção (publicar substitui a produção, então ele não publica em horário de trabalho).
+  O **único** push permitido sem novo pedido é o do **protocolo de sincronização (§2.1)**, na
+  branch `feat/acoes-prioridade`.
 - **Usuário costuma estar conectado remotamente** e sem acesso à pasta. Para entregar
   arquivos para teste/publicação, usar `SendUserFile` (manda o arquivo na conversa).
 - Aplicar migrations/alterar RLS/funções no banco de produção exige **autorização explícita
   por ação**. O schema é entregue como arquivo `.sql` para o usuário aplicar.
 - Segurança: escapar todo valor vindo do banco em HTML (`esc()`/`apEsc()`); nunca expor
   dados pessoais além do necessário.
+
+## 2.1 Protocolo permanente de sincronização entre computadores (2026-11-30)
+
+O PCP é desenvolvido em mais de um computador. O protocolo vale **igualmente em qualquer um**:
+não depende do nome do PC nem do caminho da pasta (comandos sempre na raiz do repositório).
+**Nada roda em segundo plano** (sem hook, tarefa agendada ou monitor): a sincronização só
+acontece quando o Claude está trabalhando no repositório.
+
+### Ao iniciar a sessão (antes de editar qualquer arquivo)
+1. `git branch --show-current`
+2. `git status --short --branch`
+3. `git fetch --prune origin`
+4. Comparar: `git rev-list --left-right --count HEAD...@{u}` (à frente / atrás).
+5. Decidir:
+   - **Árvore limpa** (`git status --porcelain` vazio; ignorados não contam), **só atrás** da
+     remota (avanço direto): `git pull --ff-only` e informar o que chegou.
+   - **Árvore limpa e já atualizada:** seguir.
+   - **Alterações locais, divergência, commits locais não publicados, outra branch, sem upstream
+     ou falha no fetch/pull:** **não mexer**. Preservar tudo e informar o bloqueio (o que há e
+     quais as opções). Sem `reset`, `checkout --`, `restore`, `clean`, `stash` automático, merge,
+     rebase ou troca de branch por conta própria.
+
+### Ao concluir uma tarefa aprovada pelo usuário
+1. Rodar os testes pertinentes. No mínimo `node --test "tests/js/*.test.mjs"`; os E2E de
+   leitura quando a mudança os afetar e o PC tiver `homolog/` e `.env` (se não rodarem, dizer).
+   **Teste que grava dados exige autorização específica.** Com teste falhando, não publicar.
+2. Revisar `git status` e o diff completo.
+3. **Repositório é PÚBLICO:** revisar o que será publicado (conteúdo e commits ainda não
+   enviados) — sem senhas, tokens, chaves secretas/`service_role`, dados reais de clientes,
+   planilhas, dumps, e-mails pessoais ou detalhe novo de falha de segurança ainda aberta.
+4. `git add <arquivo> <arquivo>` **só dos arquivos da tarefa**. Nunca `git add .`, `git add -A`
+   nem `git commit -a`. Conferir com `git diff --cached --stat`.
+5. Commit e `git fetch` de novo. Push **somente** assim:
+   `git push origin feat/acoes-prioridade`. Nunca `--force`. Se for rejeitado, parar e informar.
+6. Confirmar com `git ls-remote origin` que a branch remota está no commit local e que a
+   `main` não mudou.
+
+### Exige autorização explícita, a cada vez
+Merge ou rebase com a `main`; qualquer push na `main`; deploy; qualquer alteração na produção
+(banco, RLS, funções, Vercel); testes que gravam dados.
+
+> **Efeito do push:** a integração GitHub↔Vercel cria um **deploy de Preview** a cada push na
+> branch. Não substitui a produção, mas o Preview usa o `config.js` versionado, que aponta para o
+> **banco de PRODUÇÃO**: não usar o Preview para testar gravações.
+
+### Nunca versionar
+Credenciais, `.env` (e variantes; só o `.env.example` sem segredos), `homolog/`, `.mcp.json`,
+`.claude/`, arquivos `*.local.*`, resultados de teste e backups. Estão no `.gitignore`; não usar
+`git add -f` para contorná-lo.
+
+### O que NÃO viaja pelo Git (preparar em cada PC)
+`homolog/` (com a chave publicável da homologação no `config.js`), `tests/e2e/.env`,
+`node_modules` (`npm ci` em `tests/e2e`), configuração dos conectores MCP (somente leitura),
+`*.local.*` (inclui `tests/e2e/PENDENCIAS_E2E.local.md`) e a memória do Claude. Pendência que
+precise valer nos dois PCs deve ser registrada **neste documento**.
 
 ## 3. Arquitetura — duas camadas convivendo
 
@@ -1018,11 +1074,19 @@ Suíte reutilizável em **`tests/`** para proteger o PCP a cada atualização, c
   cascata, custo (substrato/hora/clichê/verniz/cold/hot/laminação/ribbon/tinta flexo e digital),
   impostos/margem (inclusive negativos) e extremos/nulos/arredondamento. Comando: `node --test "tests/js/*.test.mjs"`.
 
-### Camada C — E2E Playwright (PREPARADA; pendente de credenciais)
-- **`tests/e2e/`**: estrutura segura — bloqueia requisições à produção, confirma o alvo homolog pelo
-  `SUPABASE_URL` efetivo, credenciais **só por `.env` local** (ignorado pelo Git; `node_modules` idem).
-  `00_guard` (sem auth) **executado e PASS**; os 11 demais exigem as 4 senhas dos usuários fictícios e a
-  calibração final dos seletores numa sessão logada. Comando: `cd tests/e2e && npx playwright test`.
+### Camada C — E2E Playwright (LEITURA APROVADA 9/9, 2026-11-30)
+- **`tests/e2e/`**: aceita só frontend local e o projeto Supabase de homologação; barra na rede qualquer
+  gravação (libera login/logout e 4 RPCs `STABLE` de consulta) e o teste falha se algo for barrado;
+  `trace` desligado; credenciais **só por `.env` local** (ignorado pelo Git; `node_modules` idem).
+- **Resultado: 9/9 PASS** — `00_guard`, `01_login` (4 perfis), `02_ordens` (2), `03_config_os` (abre e
+  cancela) e a parte de leitura do `05` (operador não **vê** valor financeiro no painel nem na ficha).
+- **Limites:** o `05` comprova a **tela**, não o acesso direto à API (as pendências de segurança da §20
+  continuam valendo); o `02` do operador só confirma que a página abre; o `01` não testa permissões.
+- **Não autorizados (gravam dados), ainda `test.fixme`:** `04_mp_crud`, `05` (editor) e `06_apontamento`.
+  Não remover o `fixme` nem executar sem autorização específica.
+- **Comando (só leitura):**
+  `cd tests/e2e && npx playwright test 00_guard 01_login 02_ordens 03_config_os "05_bloqueio_financeiro.spec.ts:16"`
+  (em PC sem o Chromium do Playwright, usar uma config local `*.local.config.ts` com `channel: 'msedge'`).
 
 ### CI (GitHub Actions)
 - **`.github/workflows/testes-camada-b.yml`** — ATIVO (PR + push nas branches de dev); Node 20, sem
