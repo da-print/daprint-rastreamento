@@ -988,12 +988,15 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 
 <div id="kpis-view" style="display:none">
   <style>
-    #kpis-view .kpi-f{padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px}
-    #kpis-view table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:4px}
-    #kpis-view th,#kpis-view td{padding:7px 9px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
-    #kpis-view th{color:var(--text3);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+    #kpis-view{--kpi-sh:0 1px 2px rgba(29,41,57,.04),0 4px 14px rgba(29,41,57,.05)}
+    #kpis-view .kpi-f{padding:8px 11px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px}
+    #kpis-view .kpi-f:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+    #kpis-view table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:0}
+    #kpis-view th,#kpis-view td{padding:9px 11px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+    #kpis-view tbody tr:last-child td{border-bottom:none}
+    #kpis-view th{color:var(--text3);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;background:var(--bg3)}
     #kpis-view th.l,#kpis-view td.l{text-align:left}
-    #kpis-view h3{font-size:14px;margin:18px 0 6px}
+    #kpis-view h3{font-size:14px;margin:0 0 10px;font-weight:700}
     #kpis-view .kpi-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
     #kpis-view .kpi-scroll th.grp{text-align:center}
     #kpis-view .kpi-scroll th.sep,#kpis-view .kpi-scroll td.sep{border-left:1px solid var(--border)}
@@ -1001,30 +1004,109 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     #modal-kpi-os #kpi-os-conteudo{overflow:auto;flex:1;min-height:0}
     #kpis-view tr.kpi-os-row{cursor:pointer}
     #kpis-view tr.kpi-os-row:hover td{background:var(--hover,rgba(127,127,127,.08))}
+    /* ---- premium redesign ---- */
+    #kpis-view .kpi-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+    #kpis-view .kpi-head h2{font-size:21px;margin:0;font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+    #kpis-view .kpi-head .kpi-sub{font-size:12.5px;color:var(--text3);margin-top:3px}
+    #kpis-view .kpi-ic{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);flex:none}
+    #kpis-view .kpi-act{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer}
+    #kpis-view .kpi-act:hover{border-color:var(--accent);color:var(--accent)}
+    #kpis-view .kpi-act svg{width:15px;height:15px}
+    #kpis-view .kpi-filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:11px 13px;margin-bottom:14px;box-shadow:var(--kpi-sh)}
+    #kpis-view .kpi-filters .kfl{display:flex;flex-direction:column;gap:3px}
+    #kpis-view .kpi-filters .kfl>span{font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text4);font-weight:600;padding-left:2px}
+    #kpis-view .kpi-aplicar{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:9px;border:none;background:var(--accent);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;margin-left:auto}
+    #kpis-view .kpi-aplicar:hover{filter:brightness(1.06)}
+    #kpis-view .kpi-limpar{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text3);font-size:12.5px;font-weight:600;cursor:pointer}
+    #kpis-view .kpi-limpar:hover{color:var(--accent);border-color:var(--accent)}
+    #kpis-view #kpi-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
+    #kpis-view .kcard{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 15px;box-shadow:var(--kpi-sh);position:relative;overflow:hidden;min-width:0}
+    #kpis-view .kcard .kc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    #kpis-view .kcard .kc-ic{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+    #kpis-view .kcard .kc-ic svg{width:17px;height:17px}
+    #kpis-view .kcard .kc-lbl{font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.02em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #kpis-view .kcard .kc-val{font-size:25px;font-weight:800;letter-spacing:-.02em;margin-top:9px;line-height:1.05}
+    #kpis-view .kcard .kc-val small{font-size:14px;font-weight:700;color:var(--text3);margin-left:2px}
+    #kpis-view .kcard .kc-foot{font-size:11px;color:var(--text3);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #kpis-view .kbadge{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:20px;margin-top:9px}
+    #kpis-view .kbadge.up{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+    #kpis-view .kbadge.down{background:color-mix(in srgb,var(--danger) 15%,transparent);color:var(--danger)}
+    #kpis-view .kbadge.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+    #kpis-view .kbadge.neutral{background:var(--bg3);color:var(--text3)}
+    #kpis-view .kbadge .kb-ctx{color:var(--text4);font-weight:500}
+    #kpis-view .kpanel{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:16px 17px;box-shadow:var(--kpi-sh);min-width:0}
+    #kpis-view .kpanel-h{display:flex;align-items:center;gap:8px;margin-bottom:13px}
+    #kpis-view .kpanel-h h3{margin:0;display:flex;align-items:center;gap:8px}
+    #kpis-view .kpanel-h .kp-ic{color:var(--accent);display:inline-flex}
+    #kpis-view .kpanel-h .kp-ic svg{width:18px;height:18px}
+    #kpis-view .kpanel-h .kp-right{margin-left:auto;font-size:12px;color:var(--text3)}
+    #kpis-view .kgrid-3{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px;margin-bottom:16px}
+    #kpis-view .kgrid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+    #kpis-view .kpanel-wrap{margin-bottom:16px}
+    #kpis-view .ktbl-card{background:var(--card);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+    #kpis-view .ktbl-card table{margin:0}
+    #kpis-view .kdot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+    #kpis-view .kleg{display:flex;align-items:center;gap:9px;font-size:12.5px;padding:5px 0}
+    #kpis-view .kleg .kl-dot{width:9px;height:9px;border-radius:50%;flex:none}
+    #kpis-view .kleg .kl-nome{flex:1;color:var(--text2)}
+    #kpis-view .kleg .kl-pct{font-weight:700}
+    #kpis-view .kleg .kl-val{color:var(--text3);min-width:56px;text-align:right}
+    #kpis-view .krk{display:flex;flex-direction:column;gap:2px}
+    #kpis-view .krk-row{display:grid;grid-template-columns:150px 1fr auto;gap:12px;align-items:center;padding:9px 6px;border-radius:9px;cursor:pointer}
+    #kpis-view .krk-row:hover{background:var(--hover)}
+    #kpis-view .krk-nome{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;min-width:0}
+    #kpis-view .krk-nome span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #kpis-view .krk-bar{height:9px;border-radius:6px;background:var(--bg3);overflow:hidden;position:relative}
+    #kpis-view .krk-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--accent);display:block}
+    #kpis-view .krk-meta{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--text3);white-space:nowrap}
+    #kpis-view .krk-meta b{color:var(--text);font-weight:700}
+    #kpis-view .krk-ef{font-weight:800;min-width:50px;text-align:right}
+    #kpis-view .krk-chev{color:var(--text4);transition:transform .15s}
+    #kpis-view .krk-row.open .krk-chev{transform:rotate(90deg)}
+    #kpis-view .krk-det{padding:0 6px 10px}
+    #kpis-view .kempty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px 16px;color:var(--text3);gap:8px;min-height:120px}
+    #kpis-view .kempty svg{width:34px;height:34px;color:var(--text4);opacity:.6}
+    #kpis-view .kempty .ke-t{font-weight:600;color:var(--text2);font-size:13px}
+    #kpis-view .kempty .ke-s{font-size:12px;max-width:320px}
+    #kpis-view .kfin-sum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+    #kpis-view .kfin-sum>div{flex:1;min-width:92px;background:var(--bg3);border-radius:9px;padding:8px 10px}
+    #kpis-view .kfin-sum .kf-l{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:var(--text3);font-weight:600}
+    #kpis-view .kfin-sum .kf-v{font-size:16px;font-weight:800;margin-top:2px}
+    #kpis-view .kpi-morebtn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--accent);background:none;border:none;cursor:pointer;padding:0}
+    @media(max-width:1200px){#kpis-view #kpi-cards{grid-template-columns:repeat(3,minmax(0,1fr))}#kpis-view .kgrid-3{grid-template-columns:1fr 1fr}#kpis-view .kgrid-3>.kpanel:first-child{grid-column:1/-1}}
+    @media(max-width:860px){#kpis-view .kgrid-3,#kpis-view .kgrid-2{grid-template-columns:1fr}#kpis-view .kgrid-3>.kpanel:first-child{grid-column:auto}#kpis-view .krk-row{grid-template-columns:110px 1fr auto;gap:8px}#kpis-view .krk-meta{display:none}}
+    @media(max-width:560px){#kpis-view #kpi-cards{grid-template-columns:1fr 1fr}#kpis-view .kpi-head h2{font-size:18px}#kpis-view .krk-row{grid-template-columns:1fr auto}#kpis-view .krk-bar{display:none}}
   </style>
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+  <div class="kpi-head">
     <div>
-      <h2 style="font-size:16px;margin:0">KPIs de produção</h2>
-      <div style="font-size:12px;color:var(--text3)">Estimado × real, paradas e metros — tudo derivado dos apontamentos.</div>
+      <h2><span class="kpi-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="4" y1="20" x2="4" y2="13"/><line x1="10" y1="20" x2="10" y2="5"/><line x1="16" y1="20" x2="16" y2="9"/><line x1="20" y1="20" x2="20" y2="15"/></svg></span>KPIs de Produção</h2>
+      <div class="kpi-sub" id="kpi-subtitulo">Desempenho, produtividade e desvios da produção</div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="kpi-act" onclick="renderKPIs()" title="Recarregar os KPIs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Atualizar</button>
+      <button class="kpi-act" id="kpi-exportar" onclick="kpiExportar()" title="Exportar os KPIs atuais (Excel)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Exportar</button>
+    </div>
+  </div>
+  <div class="kpi-filters">
+    <div class="kfl"><span>Período</span>
       <select id="kpi-periodo" class="kpi-f" onchange="kpiPeriodoChange()">
         <option value="7">Últimos 7 dias</option>
         <option value="30">Últimos 30 dias</option>
         <option value="0">Hoje</option>
         <option value="tudo">Tudo</option>
         <option value="custom">Personalizado…</option>
-      </select>
-      <input type="date" id="kpi-de" class="kpi-f" style="display:none" onchange="renderKpiTabelas()">
-      <input type="date" id="kpi-ate" class="kpi-f" style="display:none" onchange="renderKpiTabelas()">
-      <select id="kpi-grupo" class="kpi-f" onchange="kpiGrupoChange()"><option value="">Todos os grupos</option></select>
-      <select id="kpi-maquina" class="kpi-f" onchange="renderKpiTabelas()"><option value="">Todas as máquinas</option></select>
-      <select id="kpi-operador" class="kpi-f" onchange="renderKpiTabelas()"><option value="">Todos os operadores</option></select>
-      <select id="kpi-cliente" class="kpi-f" onchange="renderKpiTabelas()"><option value="">Todos os clientes</option></select>
-      <input id="kpi-os" class="kpi-f" style="width:120px" placeholder="OS (ped-item)" oninput="renderKpiTabelas()">
-    </div>
+      </select></div>
+    <div class="kfl"><span>&nbsp;</span><input type="date" id="kpi-de" class="kpi-f" style="display:none" onchange="renderKpiTabelas()"></div>
+    <div class="kfl"><span>&nbsp;</span><input type="date" id="kpi-ate" class="kpi-f" style="display:none" onchange="renderKpiTabelas()"></div>
+    <div class="kfl"><span>Grupo</span><select id="kpi-grupo" class="kpi-f" onchange="kpiGrupoChange()"><option value="">Todos os grupos</option></select></div>
+    <div class="kfl"><span>Máquina</span><select id="kpi-maquina" class="kpi-f" onchange="renderKpiTabelas()"><option value="">Todas as máquinas</option></select></div>
+    <div class="kfl"><span>Operador</span><select id="kpi-operador" class="kpi-f" onchange="renderKpiTabelas()"><option value="">Todos os operadores</option></select></div>
+    <div class="kfl"><span>Cliente</span><select id="kpi-cliente" class="kpi-f" onchange="renderKpiTabelas()"><option value="">Todos os clientes</option></select></div>
+    <div class="kfl"><span>OS (ped-item)</span><input id="kpi-os" class="kpi-f" style="width:120px" placeholder="Ex: 12345-1" oninput="renderKpiTabelas()"></div>
+    <button class="kpi-aplicar" onclick="renderKpiTabelas()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>Aplicar filtros</button>
+    <button class="kpi-limpar" onclick="kpiLimparFiltros()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Limpar</button>
   </div>
-  <div id="kpi-cards" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"></div>
+  <div id="kpi-cards"></div>
   <div id="kpi-conteudo"></div>
 </div>
 
@@ -2407,6 +2489,178 @@ function kTbl(headers,rows){
   return '<table><thead><tr>'+headers.map(function(c){return '<th'+(c.l?' class="l"':'')+'>'+apEsc(c.t)+'</th>';}).join('')+'</tr></thead><tbody>'+
     rows.map(function(r){return '<tr>'+r.map(function(cell,i){return '<td'+(headers[i].l?' class="l"':'')+'>'+cell+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
 }
+// ===== Redesign premium: builders de cards, gráficos e rankings (só visual; usam os
+// MESMOS dados/fórmulas já carregados em KPI_OPS/KPI_PARADAS; nenhuma consulta nova) =====
+var KPI_PALETA=['#C0392B','#2563AF','#B8760B','#7C5CBF','#1F9D66','#868789','#D9792B','#3A7D44'];
+var KPI_ICONS={
+  play:'<path d="M5 3l14 9-14 9V3z"/>',
+  pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  trash:'<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.7 2.7-2.1-.6-.6-2.1 2.7-2.7z"/>',
+  chart:'<line x1="4" y1="20" x2="4" y2="13"/><line x1="10" y1="20" x2="10" y2="5"/><line x1="16" y1="20" x2="16" y2="9"/><line x1="20" y1="20" x2="20" y2="15"/>',
+  donut:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/>',
+  pulse:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  cog:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  box:'<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>',
+  alert:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
+};
+function kSvg(name,w){ w=w||18; return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="'+w+'" height="'+w+'">'+(KPI_ICONS[name]||'')+'</svg>'; }
+// card premium: {lbl,icon,tone(ok|danger|warn|info|accent),val,unit,foot,badge:{cls,txt,ctx}}
+function kpiCard(o){
+  var tone=o.tone||'accent';
+  var col={ok:'var(--ok)',danger:'var(--danger)',warn:'var(--warn)',info:'var(--info)',accent:'var(--accent)'}[tone];
+  var icbg='color-mix(in srgb,'+col+' 14%,transparent)';
+  var badge='';
+  if(o.badge){ badge='<div class="kbadge '+o.badge.cls+'">'+(o.badge.arrow||'')+'<span>'+o.badge.txt+'</span>'+(o.badge.ctx?' <span class="kb-ctx">'+o.badge.ctx+'</span>':'')+'</div>'; }
+  return '<div class="kcard">'+
+    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+
+      '<span class="kc-ic" style="background:'+icbg+';color:'+col+'">'+kSvg(o.icon,17)+'</span></div>'+
+    '<div class="kc-val">'+o.val+(o.unit?' <small>'+apEsc(o.unit)+'</small>':'')+'</div>'+
+    (o.foot?'<div class="kc-foot">'+apEsc(o.foot)+'</div>':'')+
+    badge+'</div>';
+}
+function kArrow(up){ return up?'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>':'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'; }
+function kpiEmpty(titulo,sub,icon){
+  return '<div class="kempty">'+kSvg(icon||'box',34)+'<div class="ke-t">'+apEsc(titulo)+'</div>'+(sub?'<div class="ke-s">'+apEsc(sub)+'</div>':'')+'</div>';
+}
+// agregado (mesmas fórmulas dos cards antigos) p/ um conjunto de ops -> reusado no período e no anterior
+function kpiAgrega(rows){
+  var a={setup:0,prod:0,par:0,despS:0,despSEst:0,prodEst:0,rodadoAll:0,rodarAll:0,kbase:0,qtd1a:0,rodar1a:0,liq1a:0,nOs:0};
+  rows.forEach(function(o){ a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.par+=kNum(o.parada_min); a.despS+=kNum(o.desp_setup_real); a.despSEst+=kNum(o.desp_setup_est); a.prodEst+=kNum(o.prod_est_min); a.rodadoAll+=kNum(o.qtd_real); a.rodarAll+=kRodar(o); a.kbase+=kBase(o); });
+  var byOs={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; (byOs[k]=byOs[k]||[]).push(o); });
+  Object.keys(byOs).forEach(function(k){ var o=kOsMetros(byOs[k]); if(!o)return; a.qtd1a+=kNum(o.qtd_real); a.rodar1a+=kRodar(o); a.liq1a+=kNum(o.qtd_est); a.nOs++; });
+  a.rodando=a.setup+a.prod;
+  return a;
+}
+// janela do período anterior (mesmo comprimento, imediatamente antes). null se indefinido (tudo).
+function kpiPeriodoAnterior(per){
+  if(!per||per.de==null)return null;
+  var ate=per.ate!=null?per.ate:Date.now(), len=ate-per.de;
+  if(len<=0)return null;
+  return {de:per.de-len, ate:per.de};
+}
+// badge comparativo entre atual e anterior (menor=melhor opcional). Sem anterior -> badge neutro de contexto.
+function kpiCompBadge(atual,anterior,temAnterior,menorMelhor,unidadeTempo){
+  if(!temAnterior)return {cls:'neutral',txt:'—',ctx:'sem base anterior'};
+  if(anterior===0){ if(atual===0)return {cls:'neutral',txt:'estável',ctx:'vs período anterior'}; return {cls:(menorMelhor?'down':'up'),arrow:kArrow(!menorMelhor),txt:'novo',ctx:'vs período anterior'}; }
+  var d=(atual-anterior)/Math.abs(anterior)*100;
+  var sobe=d>=0, bom=menorMelhor?!sobe:sobe;
+  return {cls:bom?'up':'down',arrow:kArrow(sobe),txt:(sobe?'+':'')+kFmt(d)+'%',ctx:'vs período anterior'};
+}
+// série diária (metros reais x previstos + aproveitamento) a partir das ops filtradas
+function kpiSerieDias(rows){
+  var byDia={};
+  rows.forEach(function(o){ var ts=kpiDataRef(o); if(ts==null||isNaN(ts))return; var d=new Date(ts); var key=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+    var a=(byDia[key]=byDia[key]||{key:key,real:0,prev:0,rodando:0,par:0}); a.real+=kNum(o.qtd_real); a.prev+=kRodar(o); a.rodando+=kNum(o.setup_real_min)+kNum(o.prod_real_min); a.par+=kNum(o.parada_min); });
+  var arr=Object.keys(byDia).sort().map(function(k){ var a=byDia[k]; var dd=a.key.slice(8)+'/'+a.key.slice(5,7); a.lbl=dd; a.apro=(a.rodando+a.par)>0?(a.rodando/(a.rodando+a.par)*100):null; return a; });
+  return arr.slice(-14);
+}
+// gráfico de barras agrupadas (real x previsto) — divs responsivos, sem libs
+function kpiChartProducao(serie){
+  if(!serie.length)return kpiEmpty('Sem produção no período','Os apontamentos de produção aparecerão aqui assim que houver metros lançados.','chart');
+  var max=0; serie.forEach(function(d){ max=Math.max(max,d.real,d.prev); }); if(max<=0)max=1;
+  var cols=serie.map(function(d){
+    var hr=Math.max(2,Math.round(d.real/max*100)), hp=Math.max(2,Math.round(d.prev/max*100));
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0" title="'+apEsc(d.lbl)+' · real '+kFmt(d.real)+' m · previsto '+kFmt(d.prev)+' m">'+
+      '<div style="flex:1;display:flex;align-items:flex-end;gap:3px;width:100%;justify-content:center">'+
+        '<div style="width:42%;max-width:16px;height:'+hr+'%;background:var(--accent);border-radius:4px 4px 0 0"></div>'+
+        '<div style="width:42%;max-width:16px;height:'+hp+'%;background:color-mix(in srgb,var(--text3) 32%,transparent);border-radius:4px 4px 0 0"></div>'+
+      '</div>'+
+      '<div style="font-size:10px;color:var(--text3);white-space:nowrap">'+apEsc(d.lbl)+'</div></div>';
+  }).join('');
+  var leg='<div style="display:flex;gap:16px;justify-content:flex-end;font-size:11.5px;color:var(--text3);margin-bottom:8px">'+
+    '<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:var(--accent);display:inline-block"></i>Real</span>'+
+    '<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:color-mix(in srgb,var(--text3) 32%,transparent);display:inline-block"></i>Previsto</span></div>';
+  return leg+'<div style="display:flex;align-items:stretch;gap:6px;height:210px">'+cols+'</div>';
+}
+// donut de paradas por motivo (SVG) + legenda
+function kpiChartParadas(parArr,totalMin){
+  if(!parArr.length)return kpiEmpty('Nenhuma parada registrada','Quando houver paradas apontadas, o detalhamento por motivo aparece aqui.','donut');
+  var r=52, cx=70, cy=70, C=2*Math.PI*r, off=0, segs='';
+  parArr.forEach(function(p,i){ var frac=totalMin>0?(p.min/totalMin):0; var len=frac*C; var col=KPI_PALETA[i%KPI_PALETA.length];
+    segs+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="16" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 '+cx+' '+cy+')"></circle>';
+    off+=len; });
+  var leg=parArr.map(function(p,i){ var col=KPI_PALETA[i%KPI_PALETA.length]; var pct=totalMin>0?(p.min/totalMin*100):0;
+    return '<div class="kleg"><span class="kl-dot" style="background:'+col+'"></span><span class="kl-nome">'+apEsc(p.motivo)+'</span><span class="kl-pct">'+kFmt(pct)+'%</span><span class="kl-val">'+kHM(p.min)+'</span></div>'; }).join('');
+  var donut='<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+
+    '<div style="position:relative;width:140px;height:140px;flex:none">'+
+      '<svg viewBox="0 0 140 140" width="140" height="140">'+segs+'</svg>'+
+      '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">'+
+        '<div style="font-size:18px;font-weight:800">'+kHM(totalMin)+'</div><div style="font-size:10px;color:var(--text3)">Total de paradas</div></div>'+
+    '</div><div style="flex:1;min-width:150px">'+leg+'</div></div>';
+  return donut;
+}
+// aproveitamento de tempo (rodando vs paradas) + tendência diária — métrica REAL do apontamento (não é OEE)
+function kpiChartAproveitamento(serie,aproAtual){
+  if(aproAtual==null)return kpiEmpty('Aproveitamento indisponível','Depende de tempo rodando e paradas apontadas no período. OEE/Disponibilidade completos exigem turnos (fase 2).','pulse');
+  var pts=serie.filter(function(d){return d.apro!=null;});
+  var big='<div style="font-size:34px;font-weight:800;letter-spacing:-.02em">'+kFmt(aproAtual)+'<span style="font-size:18px">%</span></div>'+
+    '<div style="font-size:11px;color:var(--text3);margin-top:2px">tempo rodando ÷ (rodando + paradas)</div>';
+  var spark='';
+  if(pts.length>=2){
+    var W=100,H=40,min=100,max=0; pts.forEach(function(d){min=Math.min(min,d.apro);max=Math.max(max,d.apro);}); if(max-min<1){max=Math.min(100,max+1);min=Math.max(0,min-1);}
+    var step=W/(pts.length-1);
+    var line=pts.map(function(d,i){ var x=i*step, y=H-((d.apro-min)/(max-min))*H; return (i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1); }).join(' ');
+    var last=pts[pts.length-1], lx=(pts.length-1)*step, ly=H-((last.apro-min)/(max-min))*H;
+    spark='<div style="margin-top:14px"><svg viewBox="0 0 100 44" width="100%" height="56" preserveAspectRatio="none">'+
+      '<path d="'+line+' L'+W+' '+H+' L0 '+H+' Z" fill="color-mix(in srgb,var(--ok) 14%,transparent)" stroke="none"></path>'+
+      '<path d="'+line+'" fill="none" stroke="var(--ok)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"></path>'+
+      '<circle cx="'+lx.toFixed(1)+'" cy="'+ly.toFixed(1)+'" r="2.4" fill="var(--ok)"></circle></svg>'+
+      '<div style="font-size:10.5px;color:var(--text4);margin-top:2px">Tendência por dia ('+pts.length+' dias)</div></div>';
+  }
+  return big+spark;
+}
+// ranking de máquinas com barras horizontais + detalhe expansível
+function kpiRankingMaquinas(maqArr){
+  if(!maqArr.length)return kpiEmpty('Sem produção por máquina','O ranking aparece quando houver apontamentos no período/seleção.','cog');
+  var maxProd=0; maqArr.forEach(function(a){ maxProd=Math.max(maxProd,a.prod); }); if(maxProd<=0)maxProd=1;
+  return '<div class="krk">'+maqArr.map(function(a,i){
+    var dReal=a.qtd-a.base, velReal=a.prod>0?(a.qtd/a.prod*60):0, velPrev=a.velN>0?(a.velSum/a.velN):0;
+    var efic=a.prod>0?(a.prodEst/a.prod*100):null; // aderência: estimado ÷ real (>=100% = no prazo/estimativa ou melhor)
+    var ec=efic==null?'var(--text3)':(efic>=90?'var(--ok)':(efic>=75?'var(--warn)':'var(--danger)'));
+    var pctR=a.base>0?(dReal/a.base*100):0;
+    var bw=Math.max(3,Math.round(a.prod/maxProd*100));
+    var id='rk'+i;
+    var det='<div class="krk-det" id="'+id+'-d" style="display:none"><div class="ktbl-card kpi-scroll"><table><thead><tr>'+
+      '<th class="l">Métrica</th><th>Setup</th><th>Produção real/est.</th><th>Desvio prod.</th><th>Produzido real/est.</th><th>Desp. real</th><th>Desp. setup real/est</th><th>Vel. méd/prev</th></tr></thead><tbody>'+
+      '<tr><td class="l">'+apEsc(kGnome(a.grupo))+' · '+apEsc(a.maquina)+'</td>'+
+      '<td>'+kHM(a.setup)+'</td><td>'+kHM(a.prod)+' / '+kHM(a.prodEst)+'</td>'+
+      '<td>'+((a.prod-a.prodEst)>=0?'+':'')+fmtMin(a.prod-a.prodEst)+'</td>'+
+      '<td>'+kFmt(a.qtd)+' / '+kFmt(a.rodar)+'</td>'+
+      '<td>'+(dReal>=0?'+':'')+kFmt(dReal)+' m</td>'+
+      '<td>'+kFmt(a.despS)+' / '+kFmt(a.despSEst)+'</td>'+
+      '<td>'+kFmt(velReal)+' / '+kFmt(velPrev)+'</td></tr></tbody></table></div></div>';
+    return '<div class="krk-row" id="'+id+'" onclick="kpiToggleRk(\''+id+'\')">'+
+      '<div class="krk-nome"><span class="kdot" style="background:'+ec+'"></span><span>'+apEsc(kGnome(a.grupo))+' · '+apEsc(a.maquina)+'</span></div>'+
+      '<div class="krk-bar"><i style="width:'+bw+'%"></i></div>'+
+      '<div style="display:flex;align-items:center;gap:14px">'+
+        '<div class="krk-meta"><span>Tempo rod. <b>'+kHM(a.prod)+'</b></span><span>Prod. <b>'+kFmt(a.qtd)+' m</b></span><span>Desp. <b>'+(pctR>=0?'+':'')+kFmt(pctR)+'%</b></span></div>'+
+        '<div class="krk-ef" style="color:'+ec+'">'+(efic==null?'—':kFmt(efic)+'%')+'</div>'+
+        '<span class="krk-chev"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>'+
+      '</div></div>'+det;
+  }).join('')+'</div>';
+}
+function kpiToggleRk(id){ var row=document.getElementById(id), det=document.getElementById(id+'-d'); if(!det)return; var open=det.style.display==='none'; det.style.display=open?'block':'none'; if(row)row.classList.toggle('open',open); }
+function kpiLimparFiltros(){
+  var p=document.getElementById('kpi-periodo'); if(p)p.value='7';
+  ['kpi-grupo','kpi-maquina','kpi-operador','kpi-cliente'].forEach(function(id){ var e=document.getElementById(id); if(e)e.value=''; });
+  var o=document.getElementById('kpi-os'); if(o)o.value='';
+  var de=document.getElementById('kpi-de'), ate=document.getElementById('kpi-ate'); if(de){de.style.display='none';de.value='';} if(ate){ate.style.display='none';ate.value='';}
+  renderKpiTabelas();
+}
+function kpiExportar(){
+  if(typeof XLSX==='undefined'){ alert('Exportação indisponível (biblioteca XLSX não carregada).'); return; }
+  var ex=window._kpiExport; if(!ex){ alert('Nada para exportar ainda.'); return; }
+  try{
+    var wb=XLSX.utils.book_new();
+    Object.keys(ex).forEach(function(nome){ var aoa=ex[nome]; if(!aoa||!aoa.length)return; var ws=XLSX.utils.aoa_to_sheet(aoa); XLSX.utils.book_append_sheet(wb,ws,nome.slice(0,31)); });
+    if(!wb.SheetNames.length){ alert('Sem dados no período/seleção para exportar.'); return; }
+    var hoje=new Date().toISOString().slice(0,10);
+    XLSX.writeFile(wb,'kpis_producao_'+hoje+'.xlsx');
+  }catch(e){ alert('Falha ao exportar: '+(e.message||e)); }
+}
 async function renderKPIs(){
   var cont=document.getElementById('kpi-conteudo');
   cont.innerHTML='<div class="ap-hint">Carregando…</div>';
@@ -2525,17 +2779,17 @@ function renderKpiOperador(per){
   rows.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); osSet[o.pedido+'-'+o.item]=1; });
   var cards=document.getElementById('kpi-cards');
   if(cards)cards.innerHTML=[
-    kCard('Horas produtivas',kHM(sProd),'tempo rodando (sem setup)'),
-    kCard('Setup',kHM(sSetup),'tempo de acerto'),
-    kCard('Paradas',kHM(sPar),''),
-    kCard('Produzido',kFmt(sQtd)+' m',''),
-    kCard('Ordens',String(Object.keys(osSet).length),'OS que você produziu')
+    kpiCard({lbl:'Horas produtivas',icon:'play',tone:'ok',val:kHM(sProd),foot:'tempo rodando (sem setup)'}),
+    kpiCard({lbl:'Setup',icon:'wrench',tone:'info',val:kHM(sSetup),foot:'tempo de acerto'}),
+    kpiCard({lbl:'Paradas',icon:'pause',tone:'danger',val:kHM(sPar),foot:'tempo parado'}),
+    kpiCard({lbl:'Produzido',icon:'layers',tone:'ok',val:kFmt(sQtd),unit:'m',foot:'metros lançados'}),
+    kpiCard({lbl:'Ordens',icon:'box',tone:'accent',val:String(Object.keys(osSet).length),foot:'OS que você produziu'})
   ].join('');
   var pos={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; var a=(pos[k]=pos[k]||{pedido:o.pedido,item:o.item,desc:o.descricao||'',prod:0,setup:0,qtd:0,ref:0}); a.prod+=kNum(o.prod_real_min); a.setup+=kNum(o.setup_real_min); a.qtd+=kNum(o.qtd_real); var r=kpiDataRef(o)||0; if(r>a.ref)a.ref=r; });
   var lista=Object.keys(pos).map(function(k){return pos[k];}).sort(function(a,b){return b.ref-a.ref;});
   var linhas=lista.map(function(a){ return [apEsc(a.pedido+'-'+a.item), apEsc(kDescCurta(a.desc)), kHM(a.prod), kHM(a.setup), kFmt(a.qtd)+' m']; });
   var tbl=kTbl([{t:'OS',l:true},{t:'Produto',l:true},{t:'Horas produtivas'},{t:'Setup'},{t:'Metros'}],linhas);
-  document.getElementById('kpi-conteudo').innerHTML='<h3>Minhas ordens</h3><div class="kpi-scroll">'+tbl+'</div>';
+  document.getElementById('kpi-conteudo').innerHTML='<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg('box',18)+'</span><h3>Minhas ordens</h3></div>'+(lista.length?('<div class="ktbl-card kpi-scroll">'+tbl+'</div>'):kpiEmpty('Nenhuma ordem no período','Suas ordens produzidas aparecem aqui.','box'))+'</div>';
 }
 function renderKpiTabelas(){
   if(!document.getElementById('kpi-conteudo'))return;
@@ -2569,14 +2823,29 @@ function renderKpiTabelas(){
   var dReal=sRodadoAll-sKBase, dPrev=sRodadoAll-sRodarAll; // refugo de producao por etapa (por maquina)
   var dRealFis=sQtd-sBase; // DESPERDICIO REAL no nivel-OS = material fisico = rodado da 1a etapa - liquido (NAO soma etapas: mesmo substrato nos 2 passes)
   var dPrevFis=sQtd-sRodar; // DESP. VS PREVISTO no nivel-OS = rodado da 1a etapa - previsto a rodar da 1a etapa (o plano ja embute a cascata; NAO soma etapas)
+  // --- período anterior (mesmos filtros, janela imediatamente anterior) p/ comparativos reais ---
+  var perAnt=kpiPeriodoAnterior(per), temAnt=!!perAnt, prevRows=[];
+  if(perAnt){ prevRows=KPI_OPS.filter(function(o){
+      if(g&&o.grupo!==g)return false; if(m&&o.maquina!==m)return false; if(op&&o.operador_id!==op)return false;
+      if(cli&&(o.cliente_nome||'')!==cli)return false; if(os&&(''+o.pedido+'-'+o.item).toLowerCase().indexOf(os)<0)return false;
+      return kpiNoPeriodo(kpiDataRef(o),perAnt); }); }
+  var pa=temAnt?kpiAgrega(prevRows):null;
+  var aproAtual=(rodando+sPar)>0?(rodando/(rodando+sPar)*100):null;
+  // atualiza subtítulo com o período
+  var subEl=document.getElementById('kpi-subtitulo'); if(subEl){ var pl=document.getElementById('kpi-periodo'); var ptxt=pl?pl.options[pl.selectedIndex].text:''; subEl.textContent='Desempenho, produtividade e desvios · '+ptxt.toLowerCase(); }
   document.getElementById('kpi-cards').innerHTML=[
-    kCard('Tempo rodando',kHM(rodando),'setup '+kHM(sSetup)+' + prod '+kHM(sProd)),
-    kCard('Paradas',kHM(sPar),kFmt(pctPar)+'% do tempo'),
-    kCard('Produzido (1ª etapa)',kFmt(sQtd)+' m','a rodar '+kFmt(sRodar)+' · líq. '+kFmt(sBase)+' · '+nOs+' OS'),
-    kCard('Desperdício real',(dRealFis>=0?'+':'')+kFmt(dRealFis)+' m','material (1ª etapa − líquido) · '+(sBase>0?kFmt(dRealFis/sBase*100)+'% a mais que o líquido':'—')),
-    kCard('Desp. vs previsto',(dPrevFis>=0?'+':'')+kFmt(dPrevFis)+' m','vs a rodar (1ª etapa) · '+(sRodar>0?kFmt(dPrevFis/sRodar*100)+'% a mais que o previsto':'—')),
-    kCard('Desvio produção',(desvio>=0?'+':'')+fmtMin(desvio),'real × estim. · '+kPct(sProd,sProdEst)),
-    kCard('Desp. setup',kFmt(sDespS)+' m','estim. '+kFmt(sDespSEst)+' m · '+kPct(sDespS,sDespSEst))
+    kpiCard({lbl:'Tempo rodando',icon:'play',tone:'ok',val:kHM(rodando),foot:'Setup '+kHM(sSetup)+' + produção '+kHM(sProd),
+      badge:kpiCompBadge(rodando,pa?pa.rodando:0,temAnt,false)}),
+    kpiCard({lbl:'Paradas',icon:'pause',tone:'danger',val:kHM(sPar),foot:kFmt(pctPar)+'% do tempo',
+      badge:kpiCompBadge(sPar,pa?pa.par:0,temAnt,true)}),
+    kpiCard({lbl:'Produzido',icon:'layers',tone:'ok',val:kFmt(sQtd),unit:'m',foot:'1ª etapa · '+nOs+' OS · líq. '+kFmt(sBase)+' m',
+      badge:kpiCompBadge(sQtd,pa?pa.qtd1a:0,temAnt,false)}),
+    kpiCard({lbl:'Desperdício real',icon:'trash',tone:'danger',val:(dRealFis>=0?'+':'')+kFmt(dRealFis),unit:'m',foot:(sQtd>0?kFmt(dRealFis/sQtd*100)+'% do produzido':'material (1ª etapa − líquido)'),
+      badge:(sBase>0?{cls:(dRealFis<=0?'up':'warn'),txt:(dRealFis>=0?'+':'')+kFmt(dRealFis/sBase*100)+'%',ctx:'a mais que o líquido'}:{cls:'neutral',txt:'—',ctx:'sem base'})}),
+    kpiCard({lbl:'Desvio produção',icon:'target',tone:'warn',val:(desvio>=0?'+':'')+fmtMin(desvio),foot:'real × estimado',
+      badge:(sProdEst>0?{cls:(Math.abs(desvio/sProdEst*100)<=5?'warn':(desvio<=0?'up':'down')),arrow:kArrow(desvio>=0),txt:kPct(sProd,sProdEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})}),
+    kpiCard({lbl:'Desvio setup',icon:'wrench',tone:'info',val:kFmt(sDespS),unit:'m',foot:'estim. '+kFmt(sDespSEst)+' m',
+      badge:(sDespSEst>0?{cls:(sDespS<=sDespSEst?'up':'down'),arrow:kArrow(sDespS>=sDespSEst),txt:kPct(sDespS,sDespSEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})})
   ].join('');
   // ---- por maquina (agrupado: Tempo | Metros) ----
   var pm={}; rows.forEach(function(o){ var k=(o.grupo||'')+'||'+(o.maquina||'(sem máquina)'); var a=(pm[k]=pm[k]||{grupo:o.grupo,maquina:o.maquina||'(sem máquina)',n:0,setup:0,prod:0,prodEst:0,qtd:0,rodar:0,base:0,despS:0,despSEst:0,velSum:0,velN:0}); a.n++; a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); a.qtd+=kNum(o.qtd_real); a.rodar+=kRodar(o); a.base+=kBase(o); a.despS+=kNum(o.desp_setup_real); a.despSEst+=kNum(o.desp_setup_est); if(kNum(o.vel_est)>0){a.velSum+=kNum(o.vel_est);a.velN++;} });
@@ -2638,26 +2907,71 @@ function renderKpiTabelas(){
     a.nOs++; a.m2Est+=m2Est; a.m2Real+=m2Real; a.custo+=custo; a.icms+=custo*kNum(info.icms)/100; a.ipi+=custo*kNum(info.ipi)/100;
   });
   var matArr=Object.keys(matAgg).map(function(k){return matAgg[k];}).sort(function(a,b){return b.m2Real-a.m2Real;});
-  var tMat;
-  if(!matArr.length){ tMat='<div class="ap-hint">Sem m² no período/seleção. Requer matéria-prima com largura na ficha e o 20_materias_primas.sql aplicado.</div>'; }
+  var podeFin=!!window._podeEditar; // financeiro (custo/ICMS/IPI) só p/ gestor/editor — não expor a operador/visualizador
+  var totM={nOs:0,m2Est:0,m2Real:0,custo:0,icms:0,ipi:0}, tMat, matFinHtml='';
+  if(!matArr.length){ tMat=kpiEmpty('Sem m² no período','Requer matéria-prima com largura na ficha e o 20_materias_primas.sql aplicado.','box'); }
   else {
-    var tot={nOs:0,m2Est:0,m2Real:0,custo:0,icms:0,ipi:0};
     var linhas=matArr.map(function(a){
       var falta=Math.max(0,a.m2Est-a.m2Real);
-      tot.nOs+=a.nOs; tot.m2Est+=a.m2Est; tot.m2Real+=a.m2Real; tot.custo+=a.custo; tot.icms+=a.icms; tot.ipi+=a.ipi;
+      totM.nOs+=a.nOs; totM.m2Est+=a.m2Est; totM.m2Real+=a.m2Real; totM.custo+=a.custo; totM.icms+=a.icms; totM.ipi+=a.ipi;
       return '<tr><td class="l">'+apEsc(a.nome)+'</td><td>'+a.nOs+'</td>'+
         '<td>'+kFmt(a.m2Est)+'</td><td>'+kFmt(a.m2Real)+'</td><td>'+kFmt(falta)+'</td>'+
-        '<td>'+kBRL(a.custo)+'</td><td>'+kBRL(a.icms)+'</td><td>'+kBRL(a.ipi)+'</td></tr>';
+        (podeFin?('<td>'+kBRL(a.custo)+'</td><td>'+kBRL(a.icms)+'</td><td>'+kBRL(a.ipi)+'</td>'):'')+'</tr>';
     }).join('');
-    linhas+='<tr style="font-weight:700"><td class="l">Total</td><td>'+tot.nOs+'</td><td>'+kFmt(tot.m2Est)+'</td><td>'+kFmt(tot.m2Real)+'</td><td>'+kFmt(Math.max(0,tot.m2Est-tot.m2Real))+'</td><td>'+kBRL(tot.custo)+'</td><td>'+kBRL(tot.icms)+'</td><td>'+kBRL(tot.ipi)+'</td></tr>';
-    tMat='<table><thead><tr><th class="l">Matéria-prima</th><th>OS</th><th>m² estimado</th><th>m² rodado</th><th>m² a produzir</th><th>Custo bruto</th><th>ICMS</th><th>IPI</th></tr></thead><tbody>'+linhas+'</tbody></table>';
+    linhas+='<tr style="font-weight:700"><td class="l">Total</td><td>'+totM.nOs+'</td><td>'+kFmt(totM.m2Est)+'</td><td>'+kFmt(totM.m2Real)+'</td><td>'+kFmt(Math.max(0,totM.m2Est-totM.m2Real))+'</td>'+
+      (podeFin?('<td>'+kBRL(totM.custo)+'</td><td>'+kBRL(totM.icms)+'</td><td>'+kBRL(totM.ipi)+'</td>'):'')+'</tr>';
+    tMat='<div class="ktbl-card kpi-scroll"><table><thead><tr><th class="l">Matéria-prima</th><th>OS</th><th>m² estim.</th><th>m² rodado</th><th>m² a produzir</th>'+
+      (podeFin?'<th>Custo bruto</th><th>ICMS</th><th>IPI</th>':'')+'</tr></thead><tbody>'+linhas+'</tbody></table></div>';
+    matFinHtml='<div class="kfin-sum">'+
+      '<div><div class="kf-l">m² rodado</div><div class="kf-v">'+kFmt(totM.m2Real)+'</div></div>'+
+      '<div><div class="kf-l">m² a produzir</div><div class="kf-v">'+kFmt(Math.max(0,totM.m2Est-totM.m2Real))+'</div></div>'+
+      (podeFin?('<div><div class="kf-l">Custo bruto</div><div class="kf-v" style="color:var(--accent)">'+kBRL(totM.custo)+'</div></div>'+
+                '<div><div class="kf-l">ICMS</div><div class="kf-v">'+kBRL(totM.icms)+'</div></div>'+
+                '<div><div class="kf-l">IPI</div><div class="kf-v">'+kBRL(totM.ipi)+'</div></div>'):'')+'</div>';
   }
+  // ---- paradas (array p/ donut) ----
+  var parArr=Object.keys(pmt).map(function(k){return pmt[k];}).sort(function(a,b){return b.min-a.min;});
+  var totalParMin=0; parArr.forEach(function(p){totalParMin+=p.min;});
+  // ---- OS com maior desvio de produção (top 10 por |desvio %| sobre o previsto a rodar) ----
+  var osDesvio=osList.slice().map(function(a){ a._pct=a.rodar>0?(a.dPrev/a.rodar*100):0; return a; }).sort(function(a,b){return Math.abs(b._pct)-Math.abs(a._pct);});
+  var osTop=osDesvio.slice(0,10);
+  var osDesvHtml;
+  if(!osTop.length){ osDesvHtml=kpiEmpty('Sem OS no período','As ordens com maior desvio aparecem quando houver produção apontada.','alert'); }
+  else {
+    osDesvHtml='<div class="ktbl-card kpi-scroll"><table><thead><tr><th class="l">OS</th><th class="l">Cliente</th><th class="l">Produto</th><th>Estimado (m)</th><th>Real (m)</th><th>Desvio</th><th>Desvio (%)</th></tr></thead><tbody>'+
+      osTop.map(function(a){ var dp=kNum(a.dPrev); return '<tr class="kpi-os-row" onclick="kpiAbrirOS('+a.pedido+','+a.item+')">'+
+        '<td class="l"><b>'+apEsc(a.pedido+'-'+a.item)+'</b></td><td class="l">'+apEsc(a.cliente||'—')+'</td>'+
+        '<td class="l">'+apEsc(kDescCurta(a.desc))+'</td><td>'+kFmt(a.rodar)+'</td><td>'+kFmt(a.qtd)+'</td>'+
+        '<td style="color:'+(dp>=0?'var(--danger)':'var(--ok)')+';font-weight:700">'+(dp>=0?'+':'')+kFmt(dp)+'</td>'+
+        '<td style="color:'+(dp>=0?'var(--danger)':'var(--ok)')+';font-weight:700">'+(a._pct>=0?'+':'')+kFmt(a._pct)+'%</td></tr>'; }).join('')+
+      '</tbody></table></div>'+
+      (osDesvio.length>10?('<div style="margin-top:12px"><button class="kpi-morebtn" onclick="var e=document.getElementById(\'kpi-os-todas\');e.style.display=e.style.display===\'none\'?\'block\':\'none\';this.textContent=e.style.display===\'none\'?\'Ver todas as OS ('+osDesvio.length+')\':\'Ocultar\';">Ver todas as OS ('+osDesvio.length+')</button>'+
+        '<div id="kpi-os-todas" style="display:none;margin-top:10px"><div class="kpi-scroll">'+tDet+'</div></div></div>'):'');
+  }
+  // série diária p/ gráficos
+  var serie=kpiSerieDias(rows);
+  // export (dados já agregados; nada de consulta nova)
+  window._kpiExport={
+    'Resumo':[['Indicador','Valor'],['Tempo rodando (min)',rodando],['Setup (min)',sSetup],['Produção (min)',sProd],['Paradas (min)',sPar],['Produzido 1ª etapa (m)',sQtd],['Previsto a rodar (m)',sRodar],['Líquido (m)',sBase],['Desperdício real (m)',dRealFis],['Desvio produção (min)',desvio],['Desp. setup (m)',sDespS],['OS',nOs]],
+    'Por maquina':[['Máquina','Ops','Setup (min)','Prod real (min)','Prod est (min)','Produzido (m)','Previsto (m)','Desp real (m)','Desp setup (m)']].concat(maqArr.map(function(a){return [kGnome(a.grupo)+' · '+a.maquina,a.n,Math.round(a.setup),Math.round(a.prod),Math.round(a.prodEst),Math.round(a.qtd),Math.round(a.rodar),Math.round(a.qtd-a.base),Math.round(a.despS)];})),
+    'Por operador':[['Operador','Ops','Setup (min)','Prod (min)','Paradas (min)','Metros']].concat(Object.keys(po).map(function(k){var a=po[k];return [KPI_NOMES[a.id]||'—',a.n,Math.round(a.setup),Math.round(a.prod),Math.round(a.par),Math.round(a.qtd)];})),
+    'Paradas':[['Motivo','Ocorrências','Minutos']].concat(parArr.map(function(p){return [p.motivo,p.n,Math.round(p.min)];})),
+    'Materia-prima':[podeFin?['Matéria-prima','OS','m² estim.','m² rodado','Custo bruto','ICMS','IPI']:['Matéria-prima','OS','m² estim.','m² rodado']].concat(matArr.map(function(a){return podeFin?[a.nome,a.nOs,a.m2Est,a.m2Real,a.custo,a.icms,a.ipi]:[a.nome,a.nOs,a.m2Est,a.m2Real];})),
+    'OS':[['OS','Cliente','Produto','Estimado (m)','Real (m)','Desvio (m)','Desvio %']].concat(osDesvio.map(function(a){return [a.pedido+'-'+a.item,a.cliente,a.desc,Math.round(a.rodar),Math.round(a.qtd),Math.round(a.dPrev),Math.round(a._pct)];}))
+  };
+  function kp(ic,titulo,sub,corpo){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
   document.getElementById('kpi-conteudo').innerHTML=
-    '<h3>Por máquina</h3><div class="kpi-scroll">'+tMaq+'</div>'+
-    '<h3>Por operador</h3><div class="kpi-scroll">'+tOp+'</div>'+
-    '<h3>Por matéria-prima <span style="font-weight:400;color:var(--text3);font-size:12px">(m² · custo/ICMS/IPI sobre o rodado = produção + setup · por OS, independe de máquina)</span></h3><div class="kpi-scroll">'+tMat+'</div>'+
-    '<h3>Paradas por motivo</h3><div class="kpi-scroll">'+tPar+'</div>'+
-    '<h3>Estimado × real por OS <span style="font-weight:400;color:var(--text3);font-size:12px">(clique na linha p/ detalhe · máx. 200)</span></h3><div class="kpi-scroll">'+tDet+'</div>';
+    '<div class="kgrid-3">'+
+      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie))+
+      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin))+
+      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual))+
+    '</div>'+
+    '<div class="kgrid-2">'+
+      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr))+
+      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat)+
+    '</div>'+
+    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml)+'</div>'+
+    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')))+'</div>';
 }
 // tabela de OS (linhas clicaveis -> popup de detalhe por maquina/etapa)
 function kOsTabela(list){
