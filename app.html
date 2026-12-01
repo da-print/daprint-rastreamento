@@ -1020,7 +1020,19 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     #kpis-view .kpi-limpar{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text3);font-size:12.5px;font-weight:600;cursor:pointer}
     #kpis-view .kpi-limpar:hover{color:var(--accent);border-color:var(--accent)}
     #kpis-view #kpi-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
-    #kpis-view .kcard{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 15px;box-shadow:var(--kpi-sh);position:relative;overflow:hidden;min-width:0}
+    #kpis-view .kcard{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 15px;box-shadow:var(--kpi-sh);position:relative;overflow:visible;min-width:0}
+    #kpis-view .khelp{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.3px solid var(--text4);color:var(--text4);font-size:10px;font-weight:700;font-style:italic;font-family:Georgia,'Times New Roman',serif;line-height:1;cursor:help;flex:none;user-select:none}
+    #kpis-view .khelp:hover,#kpis-view .khelp:focus{border-color:var(--accent);color:var(--accent);outline:none}
+    #kpis-view .khelp-i{pointer-events:none}
+    #kpis-view .khelp-pop{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:234px;max-width:72vw;background:var(--text);color:var(--card);font-size:11.5px;font-weight:500;font-style:normal;line-height:1.5;padding:9px 12px;border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.24);z-index:50;text-align:left;white-space:normal;letter-spacing:0;text-transform:none}
+    #kpis-view .khelp-pop:before{content:'';position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:var(--text)}
+    #kpis-view .khelp:hover .khelp-pop,#kpis-view .khelp:focus .khelp-pop,#kpis-view .khelp.show .khelp-pop{display:block}
+    #kpis-view .khelp-click{cursor:pointer}
+    #modal-kpi-explica .kexp-sec{margin-bottom:14px}
+    #modal-kpi-explica .kexp-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);font-weight:700;margin-bottom:4px}
+    #modal-kpi-explica .kexp-txt{font-size:13.5px;line-height:1.55;color:var(--text2)}
+    #modal-kpi-explica .kexp-formula{display:block;margin-top:6px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;font-size:12.5px;line-height:1.5;color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    #modal-kpi-explica .kexp-ex{background:color-mix(in srgb,var(--ok) 9%,transparent);border-left:3px solid var(--ok);border-radius:6px;padding:9px 11px;font-size:13px;line-height:1.55;color:var(--text2)}
     #kpis-view .kcard .kc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
     #kpis-view .kcard .kc-ic{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
     #kpis-view .kcard .kc-ic svg{width:17px;height:17px}
@@ -1085,6 +1097,8 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     <div style="display:flex;gap:8px;align-items:center">
       <button class="kpi-act" onclick="renderKPIs()" title="Recarregar os KPIs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Atualizar</button>
       <button class="kpi-act" id="kpi-exportar" onclick="kpiExportar()" title="Exportar os KPIs atuais (Excel)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Exportar</button>
+      <button class="kpi-act" onclick="pdfRelatorioGeral()" title="Relatório PDF do período/filtros (imprimir ou salvar como PDF)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Relatório PDF</button>
+      <button class="kpi-act" onclick="pdfRelatorioOperador()" title="Relatório PDF de um operador (selecione o operador no filtro)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>PDF operador</button>
     </div>
   </div>
   <div class="kpi-filters">
@@ -1135,6 +1149,12 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
   <div class="modal-box">
     <div class="modal-header"><h2 id="kpi-os-titulo">Detalhe da OS</h2><button class="btn-sec" onclick="fecharKpiOS()">Fechar</button></div>
     <div id="kpi-os-conteudo"></div>
+  </div>
+</div>
+<div id="modal-kpi-explica" class="modal-overlay" style="display:none" onclick="if(event.target===this)fecharKpiExplica()">
+  <div class="modal-box" style="max-width:540px">
+    <div class="modal-header"><h2 id="kpi-explica-titulo"></h2><button class="btn-sec" onclick="fecharKpiExplica()">Fechar</button></div>
+    <div id="kpi-explica-corpo"></div>
   </div>
 </div>
 
@@ -1676,6 +1696,8 @@ async function recarregarDoBanco(silencioso, light){
     base[2].data.forEach(function(v){VENDEDORES_DEPARA[v.codigo]=v.nome_exibicao;});
     MAQUINAS_GRUPOS_DB=base[3].data||[];
     MAQUINAS_SUB_DB=base[4].data||[];
+    // _dispReady = o 42_ (horas disponíveis/dia por sub) foi aplicado -> libera cadastro + OEE
+    window._dispReady = (MAQUINAS_SUB_DB.length>0) && ('horas_disp_dia' in MAQUINAS_SUB_DB[0]);
     reconstruirMaquinas();
 
     // Materias-primas (degrada se o 20_ ainda nao foi aplicado).
@@ -2515,12 +2537,97 @@ function kpiCard(o){
   var badge='';
   if(o.badge){ badge='<div class="kbadge '+o.badge.cls+'">'+(o.badge.arrow||'')+'<span>'+o.badge.txt+'</span>'+(o.badge.ctx?' <span class="kb-ctx">'+o.badge.ctx+'</span>':'')+'</div>'; }
   return '<div class="kcard">'+
-    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+
+    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+(o.helpKey?kHelpModal(o.helpKey):(o.help?kHelp(o.help):''))+
       '<span class="kc-ic" style="background:'+icbg+';color:'+col+'">'+kSvg(o.icon,17)+'</span></div>'+
     '<div class="kc-val">'+o.val+(o.unit?' <small>'+apEsc(o.unit)+'</small>':'')+'</div>'+
     (o.foot?'<div class="kc-foot">'+apEsc(o.foot)+'</div>':'')+
     badge+'</div>';
 }
+// ícone "i" de ajuda: tooltip no hover/foco (CSS) e no clique/toque (toggle)
+function kHelp(txt){ if(!txt)return ''; return '<span class="khelp" tabindex="0" role="button" aria-label="O que é este indicador" onclick="kpiTip(this,event)"><span class="khelp-i">i</span><span class="khelp-pop">'+apEsc(txt)+'</span></span>'; }
+function kpiTip(el,ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); var open=el.classList.contains('show'); document.querySelectorAll('#kpis-view .khelp.show').forEach(function(x){x.classList.remove('show');}); if(!open)el.classList.add('show'); }
+document.addEventListener('click',function(){ var s=document.querySelectorAll('#kpis-view .khelp.show'); if(s.length)s.forEach(function(x){x.classList.remove('show');}); });
+// pop-ups de explicação detalhada (Teoria / Como é calculado / Exemplo) — clique no "i".
+var KPI_EXPLICA={
+  oee:{t:'OEE (Overall Equipment Effectiveness)',
+    teoria:'O placar único do rendimento da máquina: junta, num só número, três perdas diferentes — tempo mal usado, velocidade abaixo do nominal e material desperdiçado. É o indicador mais usado para comparar a eficiência de equipamentos.',
+    formula:'OEE = Disponibilidade × Performance × Aproveitamento de material\n(cada fator é limitado a 100% no produto)',
+    ex:'Disponibilidade 75% × Performance 83% × Aproveitamento 95% = 59% de OEE.'},
+  disp:{t:'Disponibilidade',
+    teoria:'Mostra quanto do tempo que a máquina TINHA para trabalhar foi realmente usado operando (acerto/setup + produção). O que falta para 100% foi tempo disponível não aproveitado — paradas, máquina ociosa, espera.',
+    formula:'Disponibilidade = (setup + produção) ÷ horas disponíveis\nhoras disponíveis = horas/dia da sub-máquina × dias úteis (seg–sex) do período × 60',
+    ex:'8 h/dia × 5 dias úteis = 40 h disponíveis. A máquina ficou 30 h operando (setup+produção) → 30 ÷ 40 = 75%.'},
+  perf:{t:'Performance',
+    teoria:'Mostra se a máquina correu perto da velocidade nominal cadastrada. Captura as PERDAS DE VELOCIDADE: rodou mais devagar que o padrão, micro-paradas que ninguém apontou, máquina "patinando".',
+    formula:'Performance = produção real ÷ produção teórica\nprodução teórica = tempo em produção × velocidade nominal',
+    ex:'Ficou 1 h em produção; a 1800 m/h daria 1800 m teóricos. Saíram 1500 m reais → 1500 ÷ 1800 = 83%.'},
+  qual:{t:'Aproveitamento de material',
+    teoria:'Mostra quanto do que a máquina rodou saiu BOM, descontando o que foi rodado a mais do que o pedido precisa (acerto + sobras). Atenção: não é defeito/rejeito medido — você não aponta refugo separado; ele é o mesmo número do card "Desperdício real" (rodado − líquido do pedido).',
+    formula:'Aproveitamento = (rodado − refugo) ÷ rodado\nrefugo = metragem rodada − líquido necessário do pedido',
+    ex:'Rodou 1000 m; o pedido precisa de 950 m bons → refugo 50 m → 950 ÷ 1000 = 95%.'},
+  c_tempo:{t:'Tempo rodando',
+    teoria:'Tempo total em que a máquina ficou em atividade no período — acerto (setup) + produção — somando as etapas. Vem dos apontamentos; NÃO inclui paradas.',
+    formula:'Tempo rodando = Σ setup + Σ produção (todas as etapas)',
+    ex:'5h de setup + 37h de produção = 42h rodando no período.'},
+  c_paradas:{t:'Paradas',
+    teoria:'Tempo total parado (com motivo) apontado no período. Mostra o quanto da operação se perde parado; o detalhe por causa fica no gráfico "Paradas por Motivo".',
+    formula:'% do tempo = paradas ÷ (tempo rodando + paradas)',
+    ex:'Rodando 42h e 4h36 de paradas → 4h36 ÷ 46h36 = 9,9% do tempo.'},
+  c_produzido:{t:'Produzido',
+    teoria:'Metros bons produzidos, medidos na 1ª etapa que rodou de cada OS. Os metros NÃO somam entre etapas (cada etapa roda em carreiras diferentes), por isso usa-se uma etapa de referência por OS. "líq." = quantidade líquida do produto.',
+    formula:'Produzido = Σ metragem real da 1ª etapa de cada OS',
+    ex:'3 OS com 1ª etapa de 10.000, 12.000 e 8.000 m → 30.000 m produzidos.'},
+  c_desp_real:{t:'Desperdício real',
+    teoria:'Material físico rodado a mais do que o líquido que o pedido precisa — o refugo real de substrato da OS. É o mesmo refugo usado no "Aproveitamento de material" do OEE.',
+    formula:'Desperdício real = rodado da 1ª etapa − líquido do produto',
+    ex:'Rodou 10.020 m; o pedido precisa de 9.500 m → +520 m de desperdício (5,5% a mais que o líquido).'},
+  c_desvio_prod:{t:'Desvio produção',
+    teoria:'Diferença entre o tempo REAL de produção e o ESTIMADO (soma das etapas). Positivo = demorou mais que o previsto; negativo = foi mais rápido.',
+    formula:'Desvio produção = tempo real de produção − tempo estimado',
+    ex:'Estimado 36h, real 37h06 → +1h06 (+3,1%).'},
+  c_desvio_setup:{t:'Desvio setup',
+    teoria:'Metros de substrato gastos no acerto (setup), real vs estimado, somando as etapas. Mede o desperdício de material na preparação das máquinas.',
+    formula:'Desvio setup = Σ metros de setup reais (comparado ao estimado)',
+    ex:'Estimado 382 m, real 340 m → 42 m a menos (−11%).'},
+  p_producao:{t:'Produção: Real vs. Previsto',
+    teoria:'Compara, por dia, os metros bons produzidos (barra vermelha) com o previsto a rodar (barra cinza). Agrega todas as etapas que rodaram no dia.',
+    formula:'Por dia: Real = Σ metragem real · Previsto = Σ previsto a rodar',
+    ex:'Em 28/11: real 14.000 m vs previsto 13.500 m → rodou um pouco mais que o planejado.'},
+  p_paradas:{t:'Paradas por Motivo',
+    teoria:'Distribui o tempo total parado por motivo, a partir dos apontamentos de parada. Ajuda a atacar primeiro a maior causa de parada.',
+    formula:'Por motivo: Σ minutos das paradas daquele motivo · % = sobre o total parado',
+    ex:'Setup 42% (1h56), Manutenção 19,6% (54 min), Ajuste 14,5% (40 min)…'},
+  p_aprov:{t:'Aproveitamento de Tempo',
+    teoria:'Atalho rápido: quanto do tempo APONTADO a máquina ficou de fato rodando (vs parada). NÃO é OEE nem Disponibilidade — estes usam as horas disponíveis do turno (painel OEE abaixo).',
+    formula:'Aproveitamento = tempo rodando ÷ (tempo rodando + paradas)',
+    ex:'Rodando 90 min e 10 min parado → 90 ÷ 100 = 90% do tempo apontado.'},
+  p_maquina:{t:'Desempenho por Máquina',
+    teoria:'Ranking das máquinas por tempo de produção. A BARRA é relativa: a máquina que mais rodou fica cheia, as outras proporcionais a ela. A EFICIÊNCIA é a aderência ao tempo estimado (pontinho verde ≥90%, âmbar 75–90%, vermelho <75%). Clique na seta para o detalhe por métrica.',
+    formula:'Barra = tempo de produção da máquina ÷ tempo da máquina que mais rodou\nEficiência = tempo estimado ÷ tempo real de produção',
+    ex:'A máquina levou 90 min no que o padrão faria em 83 min → eficiência 92% (barra cheia se for a que mais rodou).'},
+  p_materia:{t:'Matéria-prima (consumo e custo)',
+    teoria:'m² de substrato consumido por OS (produção + acerto), convertido pela largura. Custo, ICMS e IPI usam o preço congelado (snapshot) de cada OS e aparecem só para gestor/editor.',
+    formula:'m² = metragem × largura (mm) ÷ 1000 · custo bruto = m² × valor/m²',
+    ex:'73 m² × R$ 3,20/m² = R$ 233,60 de custo bruto (ICMS/IPI por fora).'},
+  p_os:{t:'OS com Maior Desvio de Produção',
+    teoria:'Lista as OS ordenadas pelo maior desvio percentual de produção (rodou bem mais ou bem menos que o previsto). Clique na linha para o detalhe por etapa.',
+    formula:'Desvio % = (rodado − previsto a rodar) ÷ previsto a rodar (na 1ª etapa)',
+    ex:'Previsto 12.000 m, rodou 12.840 m → +840 m (+7%).'},
+  p_operador:{t:'Desempenho por Operador',
+    teoria:'Tempo de setup e produção, paradas e metros por operador no período. O setup entra para o operador não parecer ocioso durante o acerto.',
+    formula:'Por operador: Σ setup, Σ produção, Σ paradas, Σ metros',
+    ex:'João: 2h12 de setup + 18h28 de produção, 9h59 de paradas, 54.487 m.'}
+};
+function kHelpModal(key){ return '<span class="khelp khelp-click" tabindex="0" role="button" aria-label="Explicar este indicador" onclick="kpiExplica(\''+key+'\',event)"><span class="khelp-i">i</span></span>'; }
+function kpiExplica(key,ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); var e=KPI_EXPLICA[key]; if(!e)return;
+  var tt=document.getElementById('kpi-explica-titulo'); if(tt)tt.textContent=e.t;
+  var corpo='<div class="kexp-sec"><div class="kexp-lbl">O que é</div><div class="kexp-txt">'+apEsc(e.teoria)+'</div></div>'+
+    '<div class="kexp-sec"><div class="kexp-lbl">Como é calculado</div><code class="kexp-formula">'+apEsc(e.formula)+'</code></div>'+
+    '<div class="kexp-sec"><div class="kexp-lbl">Exemplo</div><div class="kexp-ex">'+apEsc(e.ex)+'</div></div>';
+  var c=document.getElementById('kpi-explica-corpo'); if(c)c.innerHTML=corpo;
+  var m=document.getElementById('modal-kpi-explica'); if(m)m.style.display='flex';
+}
+function fecharKpiExplica(){ var m=document.getElementById('modal-kpi-explica'); if(m)m.style.display='none'; }
 function kArrow(up){ return up?'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>':'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'; }
 function kpiEmpty(titulo,sub,icon){
   return '<div class="kempty">'+kSvg(icon||'box',34)+'<div class="ke-t">'+apEsc(titulo)+'</div>'+(sub?'<div class="ke-s">'+apEsc(sub)+'</div>':'')+'</div>';
@@ -2533,6 +2640,86 @@ function kpiAgrega(rows){
   Object.keys(byOs).forEach(function(k){ var o=kOsMetros(byOs[k]); if(!o)return; a.qtd1a+=kNum(o.qtd_real); a.rodar1a+=kRodar(o); a.liq1a+=kNum(o.qtd_est); a.nOs++; });
   a.rodando=a.setup+a.prod;
   return a;
+}
+// ===== OEE / Disponibilidade (fase 2) — métrica REAL por sub-máquina =====
+// Conta dias úteis (seg–sex) no intervalo [de,ate] inclusive, pelo dia local.
+function kContaDiasUteis(de,ate){
+  if(de==null||ate==null)return 0;
+  var d=new Date(de); d.setHours(0,0,0,0);
+  var end=new Date(ate); end.setHours(0,0,0,0);
+  var n=0,guard=0;
+  while(d.getTime()<=end.getTime()&&guard<4000){ var wd=d.getDay(); if(wd>=1&&wd<=5)n++; d.setDate(d.getDate()+1); guard++; }
+  return n;
+}
+// Janela efetiva do período p/ o tempo disponível. Período limitado usa seus limites;
+// "tudo" usa o span dos apontamentos filtrados (min..max data_ref).
+function kpiJanela(per,rows){
+  var minR=null,maxR=null;
+  rows.forEach(function(o){ var t=kpiDataRef(o); if(t==null||isNaN(t))return; if(minR==null||t<minR)minR=t; if(maxR==null||t>maxR)maxR=t; });
+  var de=(per&&per.de!=null)?per.de:minR;
+  var ate=(per&&per.ate!=null)?per.ate:(per?Date.now():maxR);
+  if(de==null||ate==null)return null;
+  return {de:de,ate:ate};
+}
+// OEE por sub-máquina. dispMap: 'grupo||nome' -> horas_disp_dia. janela={de,ate}.
+// Disponibilidade = tempo operando (setup+produção, setup CONTA) ÷ tempo disponível
+//   (horas/dia × dias úteis seg–sex × 60). Performance = produção real ÷ produção teórica
+//   à velocidade nominal (Σ prod_real_min/60 × vel_est). Qualidade = (rodado − refugo) ÷
+//   rodado (refugo operacional = rodado − kBase). OEE = Disp×Perf×Qual (cada fator ≤100%).
+function kpiOEE(rows,dispMap,janela){
+  if(!janela)return null;
+  var diasUteis=kContaDiasUteis(janela.de,janela.ate);
+  if(diasUteis<=0)return {subs:[],geral:null,diasUteis:0};
+  var bySub={};
+  rows.forEach(function(o){
+    var nome=o.maquina; if(!nome)return;
+    var key=(o.grupo||'')+'||'+nome;
+    var a=(bySub[key]=bySub[key]||{grupo:o.grupo,nome:nome,oper:0,qtd:0,teor:0,refugo:0});
+    a.oper+=kNum(o.setup_real_min)+kNum(o.prod_real_min);
+    var q=kNum(o.qtd_real); a.qtd+=q;
+    a.teor+=kNum(o.prod_real_min)/60*kNum(o.vel_est);
+    a.refugo+=Math.max(0,q-kBase(o));
+  });
+  var subs=[],gOper=0,gDisp=0,gQtd=0,gTeor=0,gRef=0;
+  Object.keys(bySub).forEach(function(k){
+    var a=bySub[k], h=dispMap[k];
+    if(h==null||!(h>0))return; // sem horas cadastradas -> fora do OEE
+    var dispMin=h*60*diasUteis;
+    var disp=dispMin>0?a.oper/dispMin:0;
+    var perf=a.teor>0?a.qtd/a.teor:0;
+    var qual=a.qtd>0?(a.qtd-a.refugo)/a.qtd:0;
+    var oee=Math.min(disp,1)*Math.min(perf,1)*Math.min(qual,1);
+    subs.push({grupo:a.grupo,nome:a.nome,disp:disp,perf:perf,qual:qual,oee:oee});
+    gOper+=a.oper; gDisp+=dispMin; gQtd+=a.qtd; gTeor+=a.teor; gRef+=a.refugo;
+  });
+  subs.sort(function(a,b){return b.oee-a.oee;});
+  if(!subs.length)return {subs:[],geral:null,diasUteis:diasUteis};
+  var gd=gDisp>0?gOper/gDisp:0, gp=gTeor>0?gQtd/gTeor:0, gq=gQtd>0?(gQtd-gRef)/gQtd:0;
+  var geral={disp:gd,perf:gp,qual:gq,oee:Math.min(gd,1)*Math.min(gp,1)*Math.min(gq,1)};
+  return {subs:subs,geral:geral,diasUteis:diasUteis};
+}
+function kPctN(x){ return kFmt((Number(x)||0)*100)+'%'; }
+function kOeeCor(v){ v=Number(v)||0; return v>=0.85?'var(--ok)':(v>=0.65?'var(--warn)':'var(--danger)'); }
+// painel OEE (barra geral + fatores + tabela por sub). Degrada com estado vazio.
+function kpiPainelOEE(oee){
+  if(!window._dispReady)return kpiEmpty('OEE requer cadastro de horas','Cadastre as horas disponíveis/dia por sub-máquina na aba Máquinas (requer a migration 42_). Aí o OEE aparece aqui.','pulse');
+  if(!oee||!oee.geral){
+    if(oee&&oee.diasUteis<=0)return kpiEmpty('Sem dias úteis no período','O período selecionado não tem dias úteis (seg–sex) para calcular o tempo disponível.','pulse');
+    return kpiEmpty('Sem horas cadastradas no período','Nenhuma sub-máquina com apontamento no período tem horas/dia cadastradas. Preencha na aba Máquinas.','pulse');
+  }
+  var g=oee.geral;
+  var fator=function(lbl,v,key){ return '<div style="flex:1;min-width:92px;background:var(--bg3);border-radius:9px;padding:9px 11px"><div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--text3);font-weight:600;display:flex;align-items:center;gap:5px">'+lbl+(key?kHelpModal(key):'')+'</div><div style="font-size:18px;font-weight:800;margin-top:2px;color:'+kOeeCor(v)+'">'+kPctN(v)+'</div></div>'; };
+  var top='<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px">'+
+    '<div style="flex:0 0 auto"><div style="font-size:40px;font-weight:800;letter-spacing:-.02em;color:'+kOeeCor(g.oee)+'">'+kPctN(g.oee)+'</div>'+
+      '<div style="font-size:11px;color:var(--text3);display:flex;align-items:center;gap:5px">OEE geral · '+oee.diasUteis+' dias úteis'+kHelpModal('oee')+'</div></div>'+
+    '<div style="flex:1;display:flex;gap:10px;flex-wrap:wrap;min-width:260px">'+fator('Disponibilidade',g.disp,'disp')+fator('Performance',g.perf,'perf')+fator('Aproveit. material',g.qual,'qual')+'</div></div>';
+  var linhas=oee.subs.map(function(s){
+    return '<tr><td class="l">'+apEsc(kGnome(s.grupo))+' · '+apEsc(s.nome)+'</td>'+
+      '<td>'+kPctN(s.disp)+'</td><td>'+kPctN(s.perf)+'</td><td>'+kPctN(s.qual)+'</td>'+
+      '<td style="font-weight:800;color:'+kOeeCor(s.oee)+'">'+kPctN(s.oee)+'</td></tr>';
+  }).join('');
+  var tbl='<div class="ktbl-card kpi-scroll"><table><thead><tr><th class="l">Sub-máquina</th><th>Disponib.</th><th>Perform.</th><th>Aprov. material</th><th>OEE</th></tr></thead><tbody>'+linhas+'</tbody></table></div>';
+  return top+tbl;
 }
 // janela do período anterior (mesmo comprimento, imediatamente antes). null se indefinido (tudo).
 function kpiPeriodoAnterior(per){
@@ -2623,7 +2810,7 @@ function kpiRankingMaquinas(maqArr){
     var pctR=a.base>0?(dReal/a.base*100):0;
     var bw=Math.max(3,Math.round(a.prod/maxProd*100));
     var id='rk'+i;
-    var det='<div class="krk-det" id="'+id+'-d" style="display:none"><div class="ktbl-card kpi-scroll"><table><thead><tr>'+
+    var det='<div class="krk-det" id="'+id+'-d" style="display:none"><div class="ktbl-card kpi-scroll" style="overflow:auto"><table style="width:max-content;min-width:100%"><thead><tr>'+
       '<th class="l">Métrica</th><th>Setup</th><th>Produção real/est.</th><th>Desvio prod.</th><th>Produzido real/est.</th><th>Desp. real</th><th>Desp. setup real/est</th><th>Vel. méd/prev</th></tr></thead><tbody>'+
       '<tr><td class="l">'+apEsc(kGnome(a.grupo))+' · '+apEsc(a.maquina)+'</td>'+
       '<td>'+kHM(a.setup)+'</td><td>'+kHM(a.prod)+' / '+kHM(a.prodEst)+'</td>'+
@@ -2660,6 +2847,140 @@ function kpiExportar(){
     var hoje=new Date().toISOString().slice(0,10);
     XLSX.writeFile(wb,'kpis_producao_'+hoje+'.xlsx');
   }catch(e){ alert('Falha ao exportar: '+(e.message||e)); }
+}
+// ===== Relatórios em PDF (impressão do navegador — sem biblioteca) =====
+function pdfLogo(){ var i=document.querySelector('.app-topbar img')||document.querySelector('.header img'); return (i&&i.src)||''; }
+function pdfDoc(titulo,sub,corpo){
+  var logo=pdfLogo();
+  var css='*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#222;font-size:12px;background:#fff}'+
+    '.rpt{max-width:1000px;margin:0 auto;padding:26px 32px}'+
+    '.rpt-head{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #C52E35;padding-bottom:13px;margin-bottom:16px}'+
+    '.rpt-head img{height:42px}.rpt-head .rh-tit{text-align:right}.rpt-head h1{font-size:19px;color:#C52E35;font-weight:800;letter-spacing:-.01em}.rpt-head .rh-sub{font-size:11px;color:#666;margin-top:3px}'+
+    '.rpt-filtros{background:#f6f6f7;border:1px solid #e3e3e5;border-radius:8px;padding:9px 13px;font-size:11px;color:#444;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:3px 20px}.rpt-filtros b{color:#111}'+
+    '.rpt h2{font-size:13px;color:#C52E35;font-weight:700;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid #eee}'+
+    '.rpt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:6px}'+
+    '.rpt-card{border:1px solid #e3e3e5;border-radius:8px;padding:9px 11px}.rpt-card .c-l{font-size:9px;text-transform:uppercase;letter-spacing:.03em;color:#888;font-weight:700}.rpt-card .c-v{font-size:18px;font-weight:800;margin-top:2px}.rpt-card .c-s{font-size:9px;color:#999;margin-top:2px}'+
+    'table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:6px}th,td{padding:6px 8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap}'+
+    'th{background:#f6f6f7;color:#555;font-size:9px;text-transform:uppercase;letter-spacing:.03em;font-weight:700}th.l,td.l{text-align:left}tbody tr:nth-child(even) td{background:#fbfbfb}'+
+    '.rpt-oee{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.rpt-oee .oee-big{font-size:30px;font-weight:800;color:#C52E35}.rpt-oee .oee-f{border:1px solid #e3e3e5;border-radius:8px;padding:7px 11px}.rpt-oee .oee-f .f-l{font-size:9px;text-transform:uppercase;color:#888;font-weight:700}.rpt-oee .oee-f .f-v{font-size:15px;font-weight:800}'+
+    '.rpt-obs .o-item{border-left:3px solid #C52E35;background:#faf2f2;border-radius:0 6px 6px 0;padding:7px 10px;margin-bottom:6px;font-size:11px}.rpt-obs .o-meta{font-size:9px;color:#888;margin-bottom:2px}'+
+    '.rpt-foot{margin-top:22px;border-top:1px solid #eee;padding-top:8px;font-size:9px;color:#aaa;display:flex;justify-content:space-between}'+
+    '@media print{@page{margin:12mm}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.rpt{padding:0;max-width:none}h2,tr,.rpt-card,.o-item{break-inside:avoid}}';
+  var agora=new Date(), dt=agora.toLocaleDateString('pt-BR')+' '+agora.toLocaleTimeString('pt-BR').slice(0,5);
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+apEsc(titulo)+'</title><style>'+css+'</style></head><body><div class="rpt">'+
+    '<div class="rpt-head">'+(logo?'<img src="'+logo+'" alt="">':'<div></div>')+'<div class="rh-tit"><h1>'+apEsc(titulo)+'</h1><div class="rh-sub">'+apEsc(sub||'')+'</div></div></div>'+
+    corpo+
+    '<div class="rpt-foot"><span>PCP · Monitoramento de Produção</span><span>Gerado em '+apEsc(dt)+'</span></div>'+
+    '</div><script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
+}
+function pdfAbrir(titulo,sub,corpo){
+  var w=window.open('','_blank'); if(!w){ alert('Permita pop-ups/abertura de janela para gerar o PDF.'); return; }
+  w.document.open(); w.document.write(pdfDoc(titulo,sub,corpo)); w.document.close();
+}
+function pdfCard(l,v,s){ return '<div class="rpt-card"><div class="c-l">'+apEsc(l)+'</div><div class="c-v">'+apEsc(v)+'</div>'+(s?'<div class="c-s">'+apEsc(s)+'</div>':'')+'</div>'; }
+// SEGURANÇA: escapa TODO valor da célula (dados vindos do banco — descrição, cliente, motivo,
+// nome de MP/máquina). Os callers passam só texto/números, nunca HTML confiável.
+function pdfTabela(headers,rows){
+  if(!rows.length)return '<div style="font-size:11px;color:#999;padding:6px 0">Sem dados no período/seleção.</div>';
+  return '<table><thead><tr>'+headers.map(function(h){return '<th'+(h.l?' class="l"':'')+'>'+apEsc(h.t)+'</th>';}).join('')+'</tr></thead><tbody>'+
+    rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(headers[i]&&headers[i].l?' class="l"':'')+'>'+apEsc(c)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
+}
+function pdfFiltrosHtml(f){
+  return '<div class="rpt-filtros"><span><b>Período:</b> '+apEsc(f.periodo)+'</span><span><b>Grupo:</b> '+apEsc(f.grupo)+'</span><span><b>Máquina:</b> '+apEsc(f.maquina)+'</span><span><b>Operador:</b> '+apEsc(f.operador)+'</span><span><b>Cliente:</b> '+apEsc(f.cliente)+'</span>'+(f.os?'<span><b>OS:</b> '+apEsc(f.os)+'</span>':'')+'</div>';
+}
+function pdfRelatorioGeral(){
+  var R=window._kpiReport; if(!R){ alert('Abra a aba KPIs e aguarde carregar os dados.'); return; }
+  var c=R.cards;
+  var cards='<div class="rpt-cards">'+
+    pdfCard('Tempo rodando',kHM(c.rodando),'setup '+kHM(c.setup)+' + prod '+kHM(c.prod))+
+    pdfCard('Paradas',kHM(c.par),kFmt(c.pctPar)+'% do tempo')+
+    pdfCard('Produzido',kFmt(c.qtd)+' m',c.nOs+' OS · líq. '+kFmt(c.base)+' m')+
+    pdfCard('Desperdício real',(c.despReal>=0?'+':'')+kFmt(c.despReal)+' m',(c.base>0?kFmt(c.despReal/c.base*100)+'% a mais que o líquido':''))+
+    pdfCard('Desvio produção',(c.desvio>=0?'+':'')+fmtMin(c.desvio),'tempo real × estimado')+
+    pdfCard('Desp. setup',kFmt(c.despS)+' m','estim. '+kFmt(c.despSEst)+' m')+
+  '</div>';
+  var maq=pdfTabela([{t:'Máquina',l:true},{t:'Ops'},{t:'Setup'},{t:'Produção r/e'},{t:'Produzido r/e'},{t:'Desp. real'},{t:'Vel. méd/prev'}],
+    R.maqArr.map(function(a){ var velReal=a.prod>0?(a.qtd/a.prod*60):0, velPrev=a.velN>0?(a.velSum/a.velN):0;
+      return [kGnome(a.grupo)+' · '+a.maquina,String(a.n),kHM(a.setup),kHM(a.prod)+' / '+kHM(a.prodEst),kFmt(a.qtd)+' / '+kFmt(a.rodar),(a.qtd-a.base>=0?'+':'')+kFmt(a.qtd-a.base)+' m',kFmt(velReal)+' / '+kFmt(velPrev)]; }));
+  var oeeHtml='';
+  if(R.oee&&R.oee.geral){ var g=R.oee.geral;
+    oeeHtml='<h2>OEE / Disponibilidade</h2><div class="rpt-oee"><div class="oee-big">'+kPctN(g.oee)+'</div>'+
+      '<div class="oee-f"><div class="f-l">Disponibilidade</div><div class="f-v">'+kPctN(g.disp)+'</div></div>'+
+      '<div class="oee-f"><div class="f-l">Performance</div><div class="f-v">'+kPctN(g.perf)+'</div></div>'+
+      '<div class="oee-f"><div class="f-l">Aproveit. material</div><div class="f-v">'+kPctN(g.qual)+'</div></div></div>'+
+      pdfTabela([{t:'Sub-máquina',l:true},{t:'Disponib.'},{t:'Perform.'},{t:'Aprov. mat.'},{t:'OEE'}], R.oee.subs.map(function(s){return [kGnome(s.grupo)+' · '+s.nome,kPctN(s.disp),kPctN(s.perf),kPctN(s.qual),kPctN(s.oee)];}));
+  }
+  var par=pdfTabela([{t:'Motivo',l:true},{t:'Ocorrências'},{t:'Tempo'}], R.parArr.map(function(p){return [p.motivo,String(p.n),kHM(p.min)];}));
+  var matHtml='';
+  if(R.matArr.length){ var pf=R.podeFin;
+    matHtml='<h2>Matéria-prima'+(pf?' (custo de produção)':'')+'</h2>'+pdfTabela(
+      pf?[{t:'Matéria-prima',l:true},{t:'OS'},{t:'m² estim.'},{t:'m² rodado'},{t:'Custo bruto'},{t:'ICMS'},{t:'IPI'}]:[{t:'Matéria-prima',l:true},{t:'OS'},{t:'m² estim.'},{t:'m² rodado'}],
+      R.matArr.map(function(a){return pf?[a.nome,String(a.nOs),kFmt(a.m2Est),kFmt(a.m2Real),kBRL(a.custo),kBRL(a.icms),kBRL(a.ipi)]:[a.nome,String(a.nOs),kFmt(a.m2Est),kFmt(a.m2Real)];})); }
+  var os=pdfTabela([{t:'OS',l:true},{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Estimado (m)'},{t:'Real (m)'},{t:'Desvio'},{t:'Desvio %'}],
+    R.osDesvio.slice(0,25).map(function(a){var dp=kNum(a.dPrev);return [a.pedido+'-'+a.item,a.cliente||'—',kDescCurta(a.desc),kFmt(a.rodar),kFmt(a.qtd),(dp>=0?'+':'')+kFmt(dp),(a._pct>=0?'+':'')+kFmt(a._pct)+'%'];}));
+  var corpo=pdfFiltrosHtml(R.filtros)+'<h2>Indicadores do período</h2>'+cards+
+    '<h2>Desempenho por máquina</h2>'+maq+oeeHtml+
+    '<h2>Paradas por motivo</h2>'+par+matHtml+
+    '<h2>OS com maior desvio de produção</h2>'+os;
+  pdfAbrir('Relatório de Produção','Resumo dos indicadores pelo período e filtros aplicados',corpo);
+}
+async function pdfRelatorioOperador(){
+  var opEl=document.getElementById('kpi-operador'); var opId=opEl?opEl.value:'';
+  if(!opId){ alert('Selecione um operador no filtro (no topo) para gerar o relatório dele.'); return; }
+  var nome=KPI_NOMES[opId]||'—', per=kpiPeriodo();
+  var ops=KPI_OPS.filter(function(o){ return o.operador_id===opId && kpiNoPeriodo(kpiDataRef(o),per); });
+  if(!ops.length){ alert('Sem apontamentos desse operador no período selecionado.'); return; }
+  var sSetup=0,sSetupEst=0,sProd=0,sProdEst=0,sPar=0,sQtd=0,sRodar=0,osSet={},velDen=0,velNomNum=0;
+  ops.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sSetupEst+=kNum(o.setup_est_min); sProd+=kNum(o.prod_real_min); sProdEst+=kNum(o.prod_est_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); osSet[o.pedido+'-'+o.item]=1; velDen+=kNum(o.prod_real_min); velNomNum+=kNum(o.prod_real_min)*kNum(o.vel_est); });
+  var velMed=velDen>0?(sQtd/velDen*60):0, velNom=velDen>0?(velNomNum/velDen):0;
+  var cards='<div class="rpt-cards">'+
+    pdfCard('Horas produtivas',kHM(sProd),'tempo rodando (sem setup)')+
+    pdfCard('Setup',kHM(sSetup),'tempo de acerto')+
+    pdfCard('Paradas',kHM(sPar),'tempo parado')+
+    pdfCard('Metros',kFmt(sQtd)+' m','produzidos')+
+    pdfCard('Ordens',String(Object.keys(osSet).length),'OS que produziu')+
+    pdfCard('Velocidade média',kFmt(velMed)+' /h','produção ÷ tempo')+
+  '</div>';
+  // comparativo real × estimado (desempenho do operador)
+  var dPct=function(r,e){ return e>0?(' ('+((r-e)>=0?'+':'')+kFmt((r-e)/e*100)+'%)'):''; };
+  var dT=function(r,e){ return ((r-e)>=0?'+':'')+fmtMin(r-e)+dPct(r,e); };
+  var dM=function(r,e){ return ((r-e)>=0?'+':'')+kFmt(r-e)+' m'+dPct(r,e); };
+  var dV=function(r,e){ return e>0?(((r-e)>=0?'+':'')+kFmt((r-e)/e*100)+'%'):'—'; };
+  var comp=pdfTabela([{t:'Métrica',l:true},{t:'Real'},{t:'Estimado'},{t:'Desvio'}],[
+    ['Setup (tempo)',kHM(sSetup),kHM(sSetupEst),dT(sSetup,sSetupEst)],
+    ['Produção (tempo)',kHM(sProd),kHM(sProdEst),dT(sProd,sProdEst)],
+    ['Metros produzidos',kFmt(sQtd)+' m',kFmt(sRodar)+' m (previsto)',dM(sQtd,sRodar)],
+    ['Velocidade média',kFmt(velMed)+' /h',kFmt(velNom)+' /h (nominal)',dV(velMed,velNom)]
+  ]);
+  // paradas por motivo do operador
+  var pmt={}; KPI_PARADAS.forEach(function(d){ if(d.operador_id!==opId)return; var ts=d.inicio?new Date(d.inicio).getTime():null; if(!kpiNoPeriodo(ts,per))return; var mo=d.motivo||'(sem motivo)'; var a=(pmt[mo]=pmt[mo]||{motivo:mo,n:0,min:0}); a.n++; a.min+=kNum(d.minutos); });
+  var parRows=Object.keys(pmt).map(function(k){return pmt[k];}).sort(function(a,b){return b.min-a.min;}).map(function(a){return [a.motivo,String(a.n),kHM(a.min)];});
+  var par=pdfTabela([{t:'Motivo',l:true},{t:'Ocorrências'},{t:'Tempo'}],parRows);
+  // OS que produziu (com real/estimado + velocidade real × nominal)
+  var pos={}; ops.forEach(function(o){ var k=o.pedido+'-'+o.item; var a=(pos[k]=pos[k]||{pedido:o.pedido,item:o.item,desc:o.descricao||'',setup:0,setupEst:0,prod:0,prodEst:0,qtd:0,rodar:0,vnum:0,vden:0}); a.setup+=kNum(o.setup_real_min); a.setupEst+=kNum(o.setup_est_min); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); a.qtd+=kNum(o.qtd_real); a.rodar+=kRodar(o); a.vnum+=kNum(o.prod_real_min)*kNum(o.vel_est); a.vden+=kNum(o.prod_real_min); });
+  var osRows=Object.keys(pos).map(function(k){return pos[k];}).map(function(a){ var vr=a.vden>0?(a.qtd/a.vden*60):0, vn=a.vden>0?(a.vnum/a.vden):0;
+    return [a.pedido+'-'+a.item,kDescCurta(a.desc),kHM(a.setup)+' / '+kHM(a.setupEst),kHM(a.prod)+' / '+kHM(a.prodEst),kFmt(a.qtd)+' / '+kFmt(a.rodar),kFmt(vr)+' / '+kFmt(vn)]; });
+  var os=pdfTabela([{t:'OS',l:true},{t:'Produto',l:true},{t:'Setup r/e'},{t:'Produção r/e'},{t:'Metros r/prev'},{t:'Vel. real/nom'}],osRows);
+  // observações registradas pelo operador no período (consulta de leitura)
+  var obsHtml='<div style="font-size:11px;color:#999;padding:4px 0">Nenhuma observação registrada no período.</div>';
+  try{
+    var ra=await supabaseClient.from('apontamentos').select('operacao_id,ts,motivo').eq('tipo','observacao').eq('operador_id',opId).order('ts',{ascending:true});
+    if(ra&&!ra.error){
+      var opById={}; KPI_OPS.forEach(function(o){ opById[o.operacao_id]=o; });
+      var lista=(ra.data||[]).filter(function(a){ var ts=a.ts?new Date(a.ts).getTime():null; return kpiNoPeriodo(ts,per)&&(a.motivo||'').trim(); });
+      if(lista.length){ obsHtml='<div class="rpt-obs">'+lista.map(function(a){ var o=opById[a.operacao_id]; var ctx=o?((o.pedido+'-'+o.item)+' · '+kGnome(o.grupo)+(o.maquina?(' · '+o.maquina):'')):''; var dt=a.ts?new Date(a.ts).toLocaleString('pt-BR').slice(0,16):'';
+        return '<div class="o-item"><div class="o-meta">'+apEsc(dt)+(ctx?(' · '+apEsc(ctx)):'')+'</div>'+apEsc(a.motivo)+'</div>'; }).join('')+'</div>'; }
+    }
+  }catch(e){ obsHtml='<div style="font-size:11px;color:#c0392b;padding:4px 0">Não foi possível carregar as observações.</div>'; }
+  var plSel=document.getElementById('kpi-periodo'); var perTxt=plSel?plSel.options[plSel.selectedIndex].text:'';
+  var corpo='<div class="rpt-filtros"><span><b>Operador:</b> '+apEsc(nome)+'</span><span><b>Período:</b> '+apEsc(perTxt)+'</span></div>'+
+    '<h2>Resumo do operador</h2>'+cards+
+    '<h2>Comparativo real × estimado</h2>'+comp+
+    '<div style="font-size:9.5px;color:#999;margin:-2px 0 6px">Desvio no tempo: positivo = demorou mais que o estimado. Metros: real × previsto a rodar. Velocidade: real × nominal da máquina.</div>'+
+    '<h2>Paradas por motivo</h2>'+par+
+    '<h2>Ordens produzidas <span style="font-size:10px;font-weight:400;color:#999">(real / estimado · vel. real / nominal)</span></h2>'+os+
+    '<h2>Observações registradas nos apontamentos</h2>'+obsHtml;
+  pdfAbrir('Relatório de Desempenho — '+nome,'Avaliação do operador no período',corpo);
 }
 async function renderKPIs(){
   var cont=document.getElementById('kpi-conteudo');
@@ -2835,16 +3156,22 @@ function renderKpiTabelas(){
   var subEl=document.getElementById('kpi-subtitulo'); if(subEl){ var pl=document.getElementById('kpi-periodo'); var ptxt=pl?pl.options[pl.selectedIndex].text:''; subEl.textContent='Desempenho, produtividade e desvios · '+ptxt.toLowerCase(); }
   document.getElementById('kpi-cards').innerHTML=[
     kpiCard({lbl:'Tempo rodando',icon:'play',tone:'ok',val:kHM(rodando),foot:'Setup '+kHM(sSetup)+' + produção '+kHM(sProd),
+      helpKey:'c_tempo',
       badge:kpiCompBadge(rodando,pa?pa.rodando:0,temAnt,false)}),
     kpiCard({lbl:'Paradas',icon:'pause',tone:'danger',val:kHM(sPar),foot:kFmt(pctPar)+'% do tempo',
+      helpKey:'c_paradas',
       badge:kpiCompBadge(sPar,pa?pa.par:0,temAnt,true)}),
     kpiCard({lbl:'Produzido',icon:'layers',tone:'ok',val:kFmt(sQtd),unit:'m',foot:'1ª etapa · '+nOs+' OS · líq. '+kFmt(sBase)+' m',
+      helpKey:'c_produzido',
       badge:kpiCompBadge(sQtd,pa?pa.qtd1a:0,temAnt,false)}),
     kpiCard({lbl:'Desperdício real',icon:'trash',tone:'danger',val:(dRealFis>=0?'+':'')+kFmt(dRealFis),unit:'m',foot:(sQtd>0?kFmt(dRealFis/sQtd*100)+'% do produzido':'material (1ª etapa − líquido)'),
+      helpKey:'c_desp_real',
       badge:(sBase>0?{cls:(dRealFis<=0?'up':'warn'),txt:(dRealFis>=0?'+':'')+kFmt(dRealFis/sBase*100)+'%',ctx:'a mais que o líquido'}:{cls:'neutral',txt:'—',ctx:'sem base'})}),
     kpiCard({lbl:'Desvio produção',icon:'target',tone:'warn',val:(desvio>=0?'+':'')+fmtMin(desvio),foot:'real × estimado',
+      helpKey:'c_desvio_prod',
       badge:(sProdEst>0?{cls:(Math.abs(desvio/sProdEst*100)<=5?'warn':(desvio<=0?'up':'down')),arrow:kArrow(desvio>=0),txt:kPct(sProd,sProdEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})}),
     kpiCard({lbl:'Desvio setup',icon:'wrench',tone:'info',val:kFmt(sDespS),unit:'m',foot:'estim. '+kFmt(sDespSEst)+' m',
+      helpKey:'c_desvio_setup',
       badge:(sDespSEst>0?{cls:(sDespS<=sDespSEst?'up':'down'),arrow:kArrow(sDespS>=sDespSEst),txt:kPct(sDespS,sDespSEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})})
   ].join('');
   // ---- por maquina (agrupado: Tempo | Metros) ----
@@ -2950,6 +3277,9 @@ function renderKpiTabelas(){
   }
   // série diária p/ gráficos
   var serie=kpiSerieDias(rows);
+  // OEE / Disponibilidade (fase 2): horas disponíveis por sub (do 42_) + janela do período
+  var dispMap={}; (MAQUINAS_SUB_DB||[]).forEach(function(s){ if(s&&s.horas_disp_dia!=null&&Number(s.horas_disp_dia)>0)dispMap[(s.grupo||'')+'||'+s.nome]=Number(s.horas_disp_dia); });
+  var oee=window._dispReady?kpiOEE(rows,dispMap,kpiJanela(per,rows)):null;
   // export (dados já agregados; nada de consulta nova)
   window._kpiExport={
     'Resumo':[['Indicador','Valor'],['Tempo rodando (min)',rodando],['Setup (min)',sSetup],['Produção (min)',sProd],['Paradas (min)',sPar],['Produzido 1ª etapa (m)',sQtd],['Previsto a rodar (m)',sRodar],['Líquido (m)',sBase],['Desperdício real (m)',dRealFis],['Desvio produção (min)',desvio],['Desp. setup (m)',sDespS],['OS',nOs]],
@@ -2959,19 +3289,28 @@ function renderKpiTabelas(){
     'Materia-prima':[podeFin?['Matéria-prima','OS','m² estim.','m² rodado','Custo bruto','ICMS','IPI']:['Matéria-prima','OS','m² estim.','m² rodado']].concat(matArr.map(function(a){return podeFin?[a.nome,a.nOs,a.m2Est,a.m2Real,a.custo,a.icms,a.ipi]:[a.nome,a.nOs,a.m2Est,a.m2Real];})),
     'OS':[['OS','Cliente','Produto','Estimado (m)','Real (m)','Desvio (m)','Desvio %']].concat(osDesvio.map(function(a){return [a.pedido+'-'+a.item,a.cliente,a.desc,Math.round(a.rodar),Math.round(a.qtd),Math.round(a.dPrev),Math.round(a._pct)];}))
   };
-  function kp(ic,titulo,sub,corpo){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
+  // snapshot estruturado p/ o relatório PDF (mesmos agregados já calculados; sem consulta nova)
+  var plSel=document.getElementById('kpi-periodo');
+  window._kpiReport={
+    filtros:{ periodo:(plSel?plSel.options[plSel.selectedIndex].text:''), grupo:(g?kGnome(g):'Todos os grupos'), maquina:(m||'Todas as máquinas'), operador:(op?(KPI_NOMES[op]||'—'):'Todos os operadores'), cliente:(cli||'Todos os clientes'), os:(os||'') },
+    cards:{ rodando:rodando, setup:sSetup, prod:sProd, par:sPar, pctPar:pctPar, qtd:sQtd, rodar:sRodar, base:sBase, despReal:dRealFis, desvio:desvio, despS:sDespS, despSEst:sDespSEst, nOs:nOs, aprov:aproAtual },
+    maqArr:maqArr, parArr:parArr, totalParMin:totalParMin, matArr:matArr, totM:totM, podeFin:podeFin, osDesvio:osDesvio,
+    operadores:Object.keys(po).map(function(k){return po[k];}), oee:oee, per:per
+  };
+  function kp(ic,titulo,sub,corpo,helpKey){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(helpKey?kHelpModal(helpKey):'')+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
   document.getElementById('kpi-conteudo').innerHTML=
     '<div class="kgrid-3">'+
-      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie))+
-      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin))+
-      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual))+
+      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie),'p_producao')+
+      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin),'p_paradas')+
+      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'p_aprov')+
     '</div>'+
+    '<div class="kpanel-wrap">'+kp('target','OEE / Disponibilidade','por sub-máquina',kpiPainelOEE(oee),'oee')+'</div>'+
     '<div class="kgrid-2">'+
-      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr))+
-      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat)+
+      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr),'p_maquina')+
+      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat,'p_materia')+
     '</div>'+
-    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml)+'</div>'+
-    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')))+'</div>';
+    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml,'p_os')+'</div>'+
+    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')),'p_operador')+'</div>';
 }
 // tabela de OS (linhas clicaveis -> popup de detalhe por maquina/etapa)
 function kOsTabela(list){
@@ -3947,6 +4286,7 @@ function renderMaquinas(){
             '<span style="font-size:12px;color:var(--text3)">Velocidade:</span>'+
             '<input class="obs-input" style="width:110px" type="number" value="'+(s.velocidade!=null?s.velocidade:'')+'" placeholder="usa grupo" onchange="atualizarVelocidadeSub('+s.id+',this.value)">'+
             (window._mpTipoReady?('<span style="font-size:12px;color:var(--text3)">R$/h:</span><input class="obs-input" style="width:90px" type="number" step="0.01" value="'+(CUSTO_HORA_SUB[String(s.id)]!=null?CUSTO_HORA_SUB[String(s.id)]:'')+'" placeholder="0,00" onchange="atualizarCustoHoraSub('+s.id+',this.value)">'):'')+
+            (window._dispReady?('<span style="font-size:12px;color:var(--text3)" title="Horas disponíveis por dia (turno fixo) — base da Disponibilidade/OEE. Dias úteis seg–sex.">Horas/dia:</span><input class="obs-input" style="width:80px" type="number" step="0.5" min="0" max="24" value="'+(s.horas_disp_dia!=null?s.horas_disp_dia:'')+'" placeholder="ex. 8,5" onchange="atualizarDispSub('+s.id+',this.value)">'):'')+
             '<label style="font-size:12px;color:var(--text);display:inline-flex;align-items:center;gap:4px" title="Calcula por página (carreiras × repetições), como a batida. Ex.: VOREY."><input type="checkbox" '+(s.por_pagina?'checked':'')+' onchange="atualizarPorPaginaSub('+s.id+',this.checked)"> por página</label>'+
             (s.por_pagina?('<span style="font-size:12px;color:var(--text3)">Págs/h:</span><input class="obs-input" style="width:100px" type="number" value="'+(s.velocidade_pagina!=null?s.velocidade_pagina:'')+'" placeholder="páginas/h" onchange="atualizarVelocidadePaginaSub('+s.id+',this.value)">'):'')+
             '<button class="btn-sec" onclick="removerSubMaquina('+s.id+')">Remover</button>'+
@@ -4040,6 +4380,17 @@ async function atualizarVelocidadeSub(id,val){
   var vel=parseInt(val);
   try{
     var r=await supabaseClient.from('maquinas_sub').update({velocidade:isNaN(vel)?null:vel}).eq('id',id);
+    if(r.error)throw r.error;
+    await recarregarConfigMaquinas(true);
+  }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
+}
+// Fase 2 (OEE): horas disponíveis/dia (turno fixo) por sub-máquina. Requer o 42_ (_dispReady).
+async function atualizarDispSub(id,val){
+  if(!window._dispReady){ alert('Aplique o 42_maquina_disponibilidade.sql para usar as horas/dia.'); return; }
+  var h=val===''||val==null?null:parseFloat(String(val).replace(',','.'));
+  if(h!=null&&(isNaN(h)||h<0||h>24)){ alert('Informe horas/dia entre 0 e 24.'); return; }
+  try{
+    var r=await supabaseClient.from('maquinas_sub').update({horas_disp_dia:h}).eq('id',id);
     if(r.error)throw r.error;
     await recarregarConfigMaquinas(true);
   }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
