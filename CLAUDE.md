@@ -1268,3 +1268,25 @@ colunas sem rolagem — `.ktbl-card{overflow:hidden}` vencia o `.kpi-scroll`. Co
 no wrapper + `table{width:max-content;min-width:100%}` → rolagem horizontal.
 
 **PENDENTE:** aplicar o `42_` (usuário), cadastrar horas/dia por sub, publicar o `app.html`; depois validar logado.
+
+## 25. Relatórios em PDF na aba KPIs (2026-12-01)
+
+**Status:** branch `feat/acoes-prioridade`; só **frontend**, **não publicado**. Validado em harness (geral + operador).
+**Método:** impressão do navegador — gera uma página formatada em nova janela (`window.open` + `window.print()`),
+o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar continua como está). Só leitura.
+
+- **Infra** (`pdfDoc`/`pdfAbrir`/`pdfCard`/`pdfTabela`/`pdfFiltrosHtml`): documento A4 com **logo** (lido do
+  `<img>` do cabeçalho via `pdfLogo()`), cabeçalho vermelho, cards, tabelas zebradas e rodapé com data. CSS com
+  `print-color-adjust:exact` e `break-inside:avoid`.
+- **Relatório geral** (`pdfRelatorioGeral`, botão "Relatório PDF"): usa `window._kpiReport` (snapshot estruturado
+  gravado no fim de `renderKpiTabelas`, **mesmos agregados**, sem consulta nova) — respeita período/filtros; traz
+  cards do período, por máquina, **OEE** (se houver), paradas, matéria-prima (financeiro só com `_podeEditar`) e
+  OS com maior desvio.
+- **Relatório do operador** (`pdfRelatorioOperador`, botão "PDF operador"): dispara **pelo filtro de operador**
+  (exige um operador selecionado, senão avisa). Resumo (horas produtivas, setup, paradas, metros, nº OS, velocidade
+  média), paradas por motivo, ordens produzidas e as **observações** que ele registrou no período — **única consulta
+  nova**: `apontamentos` com `tipo='observacao'` + `operador_id` (leitura; gestor/editor, que é quem vê o filtro de
+  operador). Pensado para avaliação de desempenho.
+- `window._kpiReport` guardado junto do `window._kpiExport` em `renderKpiTabelas`.
+
+**PENDENTE:** validar os PDFs logado em homologação (logo/observações reais) com o `app.html` publicado lá.
