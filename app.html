@@ -1430,12 +1430,29 @@ async function sair(){
 // agrupadas numa unica atualizacao, para nao piscar a tela toda hora.
 var REALTIME_CANAL=null;
 var REALTIME_TIMER=null;
+// Coalescedor single-flight p/ os reloads disparados pelo Realtime: sob muitos
+// eventos simultaneos (varios operadores apontando), evita EMPILHAR reloads.
+// Se um reload ja esta em andamento, marca "pendente" e, ao terminar, roda
+// exatamente MAIS UM que captura tudo que chegou no meio. A consistencia final
+// e preservada (o estado apos a rajada e sempre relido do banco); so elimina os
+// reloads redundantes. NAO governa os reloads do usuario (startup/manual/upload),
+// que continuam chamando recarregarDoBanco direto.
+function makeCoalesced(run){
+  var busy=false, pend=false;
+  return async function(){
+    if(busy){ pend=true; return; }
+    busy=true;
+    try{ do{ pend=false; await run(); }while(pend); }
+    finally{ busy=false; }
+  };
+}
+var reloadLeveCoalesced = makeCoalesced(async function(){
+  await recarregarDoBanco(true,true);
+  mostrarIndicadorSincronizado();
+});
 function agendarAtualizacaoAutomatica(){
   if(REALTIME_TIMER)clearTimeout(REALTIME_TIMER);
-  REALTIME_TIMER=setTimeout(async function(){
-    await recarregarDoBanco(true,true);
-    mostrarIndicadorSincronizado();
-  },700);
+  REALTIME_TIMER=setTimeout(function(){ reloadLeveCoalesced(); },700);
 }
 function mostrarIndicadorSincronizado(){
   var el=document.getElementById('sync-indicador');
@@ -1695,7 +1712,8 @@ function rtAgendarReload(){
   _rtTimer=setTimeout(function(){ _rtTimer=null;
     var abertos=['modal-apontamento','modal-ficha','modal-kpi-os'].some(function(id){var e=document.getElementById(id);return e&&e.style.display&&e.style.display!=='none';});
     if(abertos)return; // nao puxa o tapete enquanto edita um modal; o proximo evento recarrega
-    if(typeof recarregarDoBanco==='function')recarregarDoBanco(true,true);
+    if(typeof reloadLeveCoalesced==='function')reloadLeveCoalesced();
+    else if(typeof recarregarDoBanco==='function')recarregarDoBanco(true,true);
   }, 1500);
 }
 function iniciarRealtime(){
@@ -3989,22 +4007,42 @@ var AP_STATUS_LABEL={aguardando:'Aguardando',em_setup:'Em setup',setup_ok:'Setup
 var AP_SUB_CLASS={aguardando:'ap-b-aguard',em_setup:'ap-b-setup',setup_ok:'ap-b-setup',em_producao:'ap-b-prod',parado:'ap-b-parado'};
 // Programador atribui a sub-maquina a uma operacao AGUARDANDO (sem iniciar setup):
 // o item entra na fila daquela maquina. (Gestor/editor, via RLS.)
+// ===================== OPTIMISTIC LOCKING (edicao concorrente de OS) =====================
+// Trava otimista das operacoes: cada UPDATE em ordem_operacoes bumpa lock_version
+// (trigger do 40_). O cliente le a versao ao ABRIR o editor e grava com CAS
+// (where lock_version=<lido>). Se outro usuario alterou a mesma OS no meio, o CAS
+// casa 0 linhas -> AVISA e recarrega, sem sobrescrever silenciosamente.
+// opLockConflito e PURA (testavel): true = a operacao mudou desde o baseline.
+function opLockConflito(baseline, atual){
+  if(!baseline) return false;   // sem baseline capturado, nada a comparar
+  if(!atual) return true;       // a operacao sumiu/foi reconstruida por outro usuario
+  return Number(atual.lock_version) !== Number(baseline.lock_version);
+}
+function alertaConflitoOS(){
+  recarregarDoBanco(true,true);
+  alert('⚠ Outro usuário alterou esta OS enquanto você editava. Suas mudanças NÃO foram salvas. Os dados foram recarregados — confira e, se ainda precisar, refaça a alteração.');
+}
 async function atribuirMaquina(opId,maquina){
   if(!opId)return;
   try{
+    // Le a versao atual (baseline do CAS) + base p/ recalcular tempo pela sub-maquina.
+    var cur=(await supabaseClient.from('ordem_operacoes').select('lock_version,qtd_rodar_est,qtd_est').eq('id',opId).maybeSingle()).data||{};
     var upd={maquina:maquina||null};
     // Gestor atribuindo: ja ajusta a velocidade/tempo estimado pela sub-maquina
     // (ex.: VOREY 600 vs BROTECH 2000), para o painel refletir antes do setup.
     if(maquina){
       var v=getVelocidade({sub:maquina});
       if(v!=null&&v>0){
-        var cur=(await supabaseClient.from('ordem_operacoes').select('qtd_rodar_est,qtd_est').eq('id',opId).maybeSingle()).data||{};
         var base=(cur.qtd_rodar_est!=null)?Number(cur.qtd_rodar_est):(Number(cur.qtd_est)||0);
         upd.vel_est=v; if(base>0)upd.prod_est_min=base/v*60;
       }
     }
-    var r=await supabaseClient.from('ordem_operacoes').update(upd).eq('id',opId);
+    // CAS otimista: so grava se ninguem alterou a operacao desde a leitura acima.
+    var q=supabaseClient.from('ordem_operacoes').update(upd).eq('id',opId);
+    if(cur.lock_version!=null) q=q.eq('lock_version',cur.lock_version);
+    var r=await q.select('id');
     if(r.error)throw r.error;
+    if(cur.lock_version!=null && (!r.data||!r.data.length)){ alertaConflitoOS(); return; }
     recarregarDoBanco(true,true);
   }catch(e){ alert('Não foi possível atribuir a máquina.\n'+(e.message||e)); }
 }
@@ -4084,8 +4122,12 @@ async function salvarCarreiras(){
     var v=parseInt((document.getElementById('carr-input')||{}).value,10)||1; if(v<1)v=1;
     if(v===Number(op.carreiras)){ fecharCarreiras(); return; }
     var c=carrCalc(v);
-    var r=await supabaseClient.from('ordem_operacoes').update({carreiras:v,qtd_est:c.qtd,qtd_rodar_est:c.rodar,prod_est_min:c.prod,desp_prod_est:c.despProd}).eq('id',op.id);
+    // CAS otimista: op.lock_version veio da leitura em abrirCarreiras.
+    var q=supabaseClient.from('ordem_operacoes').update({carreiras:v,qtd_est:c.qtd,qtd_rodar_est:c.rodar,prod_est_min:c.prod,desp_prod_est:c.despProd}).eq('id',op.id);
+    if(op.lock_version!=null) q=q.eq('lock_version',op.lock_version);
+    var r=await q.select('id');
     if(r.error)throw r.error;
+    if(op.lock_version!=null && (!r.data||!r.data.length)){ fecharCarreiras(); alertaConflitoOS(); return; }
     try{ await supabaseClient.from('apontamentos').insert({operacao_id:op.id,tipo:'observacao',motivo:'Carreiras desta rodada: '+(op.carreiras||1)+' → '+v}); }catch(e){}
     fecharCarreiras();
     recarregarDoBanco(true,true);
@@ -4445,20 +4487,47 @@ async function salvarConfigOS(){
     if(!OSR.ordemId)return;
     if(!OSR.roteiro.length){ alert('O roteiro desta OS não pode ficar vazio.'); return; }
     var rows=osrComputarRows(OSR.roteiro);
-    if(!OSR.started){
-      var rins=rows.map(function(row){ row.ordem_id=OSR.ordemId; return row; });
-      var del=await supabaseClient.from('ordem_operacoes').delete().eq('ordem_id',OSR.ordemId); if(del.error)throw del.error;
-      var ins=await supabaseClient.from('ordem_operacoes').insert(rins); if(ins.error)throw ins.error;
-    }else{
-      var opsSorted=OSR.ops.slice().sort(function(a,b){return (a.etapa_idx||0)-(b.etapa_idx||0);});
-      for(var i=0;i<opsSorted.length;i++){
-        var op=opsSorted[i]; if(op.status!=='aguardando')continue; var row=rows[i]; if(!row)continue;
-        var u=await supabaseClient.from('ordem_operacoes').update({carreiras:row.carreiras,qtd_est:row.qtd_est,qtd_rodar_est:row.qtd_rodar_est,prod_est_min:row.prod_est_min,desp_prod_est:row.desp_prod_est,desp_setup_est:row.desp_setup_est,setup_est_min:row.setup_est_min,vel_est:row.vel_est,unidade_est:row.unidade_est}).eq('id',op.id);
-        if(u.error)throw u.error;
-      }
+    // Baseline do optimistic locking (versao lida ao ABRIR o popup).
+    var expected=(OSR.ops||[]).map(function(o){ return {id:o.id, lock_version:o.lock_version}; });
+    // Caminho ATOMICO (41_): a RPC faz check-e-grava numa transacao com row locks,
+    // fechando a janela de concorrencia. Fallback para o caminho cliente se a RPC
+    // ainda nao existir (app publicavel antes/depois do 41_).
+    function _rpcAusente(m){ return /PGRST202|Could not find the function|does not exist|schema cache/i.test(''+(m||'')); }
+    var usouRpc=false;
+    try{
+      var rr=await supabaseClient.rpc('salvar_config_os',{p_ordem_id:OSR.ordemId,p_expected:expected,p_started:!!OSR.started,p_rows:rows});
+      if(rr&&rr.error){
+        var msg=(rr.error.message||'')+' '+(rr.error.code||'');
+        if(/CONFLITO_VERSAO/.test(msg)){ fecharConfigOS(); alertaConflitoOS(); return; }
+        if(_rpcAusente(msg)){ usouRpc=false; } else { throw rr.error; }
+      } else { usouRpc=true; }
+    }catch(eRpc){
+      if(!_rpcAusente(eRpc&&eRpc.message)) throw eRpc;  // erro real: propaga ao catch externo
+      usouRpc=false;                                    // RPC ausente: cai no fallback
     }
-    var ur=await supabaseClient.from('ordens').update({roteiro_custom:true}).eq('id',OSR.ordemId);
-    if(ur.error)throw ur.error;
+    if(!usouRpc){
+      // FALLBACK (sem a RPC 41_): pre-checagem de versao (nao-atomica) + CAS por operacao.
+      var _at=(await supabaseClient.from('ordem_operacoes').select('id,lock_version,status').eq('ordem_id',OSR.ordemId)).data||[];
+      var _by={}; _at.forEach(function(o){_by[o.id]=o;});
+      var _conf=(_at.length!==(OSR.ops||[]).length) || (OSR.ops||[]).some(function(b){ return opLockConflito(b,_by[b.id]); });
+      if(_conf){ fecharConfigOS(); alertaConflitoOS(); return; }
+      if(!OSR.started){
+        var rins=rows.map(function(row){ row.ordem_id=OSR.ordemId; return row; });
+        var del=await supabaseClient.from('ordem_operacoes').delete().eq('ordem_id',OSR.ordemId); if(del.error)throw del.error;
+        var ins=await supabaseClient.from('ordem_operacoes').insert(rins); if(ins.error)throw ins.error;
+      }else{
+        var opsSorted=OSR.ops.slice().sort(function(a,b){return (a.etapa_idx||0)-(b.etapa_idx||0);});
+        for(var i=0;i<opsSorted.length;i++){
+          var op=opsSorted[i]; if(op.status!=='aguardando')continue; var row=rows[i]; if(!row)continue;
+          var q=supabaseClient.from('ordem_operacoes').update({carreiras:row.carreiras,qtd_est:row.qtd_est,qtd_rodar_est:row.qtd_rodar_est,prod_est_min:row.prod_est_min,desp_prod_est:row.desp_prod_est,desp_setup_est:row.desp_setup_est,setup_est_min:row.setup_est_min,vel_est:row.vel_est,unidade_est:row.unidade_est}).eq('id',op.id);
+          if(op.lock_version!=null) q=q.eq('lock_version',op.lock_version);
+          var u=await q.select('id'); if(u.error)throw u.error;
+          if(op.lock_version!=null && (!u.data||!u.data.length)){ fecharConfigOS(); alertaConflitoOS(); return; }
+        }
+      }
+      var ur=await supabaseClient.from('ordens').update({roteiro_custom:true}).eq('id',OSR.ordemId);
+      if(ur.error)throw ur.error;
+    }
     // snapshot de MP desta OS (congela custo) via RPC transacional set_ordem_mp:
     // grava tecnicos em ordens + financeiro na sidecar ordens_mp_custo, atomico
     // (gate sou_gestor() no banco). try/catch degrada se a RPC ainda nao existir
