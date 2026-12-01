@@ -1284,9 +1284,11 @@ o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar c
   OS com maior desvio.
 - **Relatório do operador** (`pdfRelatorioOperador`, botão "PDF operador"): dispara **pelo filtro de operador**
   (exige um operador selecionado, senão avisa). Resumo (horas produtivas, setup, paradas, metros, nº OS, velocidade
-  média), paradas por motivo, ordens produzidas e as **observações** que ele registrou no período — **única consulta
-  nova**: `apontamentos` com `tipo='observacao'` + `operador_id` (leitura; gestor/editor, que é quem vê o filtro de
-  operador). Pensado para avaliação de desempenho.
+  média), **Comparativo real × estimado** (setup/produção em tempo, metros real × previsto, **velocidade real ×
+  nominal** da máquina, com desvio e %), paradas por motivo, ordens produzidas (colunas **real/estimado** + vel.
+  real/nominal) e as **observações** que ele registrou no período — **única consulta nova**: `apontamentos` com
+  `tipo='observacao'` + `operador_id` (leitura; gestor/editor, que é quem vê o filtro de operador). Para avaliação
+  de desempenho (ver o delta do operador vs o estimado).
 - `window._kpiReport` guardado junto do `window._kpiExport` em `renderKpiTabelas`.
 
 **PENDENTE:** validar os PDFs logado em homologação (logo/observações reais) com o `app.html` publicado lá.

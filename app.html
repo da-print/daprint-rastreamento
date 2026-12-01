@@ -2930,9 +2930,9 @@ async function pdfRelatorioOperador(){
   var nome=KPI_NOMES[opId]||'—', per=kpiPeriodo();
   var ops=KPI_OPS.filter(function(o){ return o.operador_id===opId && kpiNoPeriodo(kpiDataRef(o),per); });
   if(!ops.length){ alert('Sem apontamentos desse operador no período selecionado.'); return; }
-  var sSetup=0,sProd=0,sPar=0,sQtd=0,osSet={},velDen=0;
-  ops.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); osSet[o.pedido+'-'+o.item]=1; velDen+=kNum(o.prod_real_min); });
-  var velMed=velDen>0?(sQtd/velDen*60):0;
+  var sSetup=0,sSetupEst=0,sProd=0,sProdEst=0,sPar=0,sQtd=0,sRodar=0,osSet={},velDen=0,velNomNum=0;
+  ops.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sSetupEst+=kNum(o.setup_est_min); sProd+=kNum(o.prod_real_min); sProdEst+=kNum(o.prod_est_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); osSet[o.pedido+'-'+o.item]=1; velDen+=kNum(o.prod_real_min); velNomNum+=kNum(o.prod_real_min)*kNum(o.vel_est); });
+  var velMed=velDen>0?(sQtd/velDen*60):0, velNom=velDen>0?(velNomNum/velDen):0;
   var cards='<div class="rpt-cards">'+
     pdfCard('Horas produtivas',kHM(sProd),'tempo rodando (sem setup)')+
     pdfCard('Setup',kHM(sSetup),'tempo de acerto')+
@@ -2941,14 +2941,26 @@ async function pdfRelatorioOperador(){
     pdfCard('Ordens',String(Object.keys(osSet).length),'OS que produziu')+
     pdfCard('Velocidade média',kFmt(velMed)+' /h','produção ÷ tempo')+
   '</div>';
+  // comparativo real × estimado (desempenho do operador)
+  var dPct=function(r,e){ return e>0?(' ('+((r-e)>=0?'+':'')+kFmt((r-e)/e*100)+'%)'):''; };
+  var dT=function(r,e){ return ((r-e)>=0?'+':'')+fmtMin(r-e)+dPct(r,e); };
+  var dM=function(r,e){ return ((r-e)>=0?'+':'')+kFmt(r-e)+' m'+dPct(r,e); };
+  var dV=function(r,e){ return e>0?(((r-e)>=0?'+':'')+kFmt((r-e)/e*100)+'%'):'—'; };
+  var comp=pdfTabela([{t:'Métrica',l:true},{t:'Real'},{t:'Estimado'},{t:'Desvio'}],[
+    ['Setup (tempo)',kHM(sSetup),kHM(sSetupEst),dT(sSetup,sSetupEst)],
+    ['Produção (tempo)',kHM(sProd),kHM(sProdEst),dT(sProd,sProdEst)],
+    ['Metros produzidos',kFmt(sQtd)+' m',kFmt(sRodar)+' m (previsto)',dM(sQtd,sRodar)],
+    ['Velocidade média',kFmt(velMed)+' /h',kFmt(velNom)+' /h (nominal)',dV(velMed,velNom)]
+  ]);
   // paradas por motivo do operador
   var pmt={}; KPI_PARADAS.forEach(function(d){ if(d.operador_id!==opId)return; var ts=d.inicio?new Date(d.inicio).getTime():null; if(!kpiNoPeriodo(ts,per))return; var mo=d.motivo||'(sem motivo)'; var a=(pmt[mo]=pmt[mo]||{motivo:mo,n:0,min:0}); a.n++; a.min+=kNum(d.minutos); });
   var parRows=Object.keys(pmt).map(function(k){return pmt[k];}).sort(function(a,b){return b.min-a.min;}).map(function(a){return [a.motivo,String(a.n),kHM(a.min)];});
   var par=pdfTabela([{t:'Motivo',l:true},{t:'Ocorrências'},{t:'Tempo'}],parRows);
-  // OS que produziu
-  var pos={}; ops.forEach(function(o){ var k=o.pedido+'-'+o.item; var a=(pos[k]=pos[k]||{pedido:o.pedido,item:o.item,desc:o.descricao||'',cli:o.cliente_nome||'',setup:0,prod:0,qtd:0}); a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.qtd+=kNum(o.qtd_real); });
-  var osRows=Object.keys(pos).map(function(k){return pos[k];}).map(function(a){return [a.pedido+'-'+a.item,a.cli||'—',kDescCurta(a.desc),kHM(a.setup),kHM(a.prod),kFmt(a.qtd)+' m'];});
-  var os=pdfTabela([{t:'OS',l:true},{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Setup'},{t:'Produção'},{t:'Metros'}],osRows);
+  // OS que produziu (com real/estimado + velocidade real × nominal)
+  var pos={}; ops.forEach(function(o){ var k=o.pedido+'-'+o.item; var a=(pos[k]=pos[k]||{pedido:o.pedido,item:o.item,desc:o.descricao||'',setup:0,setupEst:0,prod:0,prodEst:0,qtd:0,rodar:0,vnum:0,vden:0}); a.setup+=kNum(o.setup_real_min); a.setupEst+=kNum(o.setup_est_min); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); a.qtd+=kNum(o.qtd_real); a.rodar+=kRodar(o); a.vnum+=kNum(o.prod_real_min)*kNum(o.vel_est); a.vden+=kNum(o.prod_real_min); });
+  var osRows=Object.keys(pos).map(function(k){return pos[k];}).map(function(a){ var vr=a.vden>0?(a.qtd/a.vden*60):0, vn=a.vden>0?(a.vnum/a.vden):0;
+    return [a.pedido+'-'+a.item,kDescCurta(a.desc),kHM(a.setup)+' / '+kHM(a.setupEst),kHM(a.prod)+' / '+kHM(a.prodEst),kFmt(a.qtd)+' / '+kFmt(a.rodar),kFmt(vr)+' / '+kFmt(vn)]; });
+  var os=pdfTabela([{t:'OS',l:true},{t:'Produto',l:true},{t:'Setup r/e'},{t:'Produção r/e'},{t:'Metros r/prev'},{t:'Vel. real/nom'}],osRows);
   // observações registradas pelo operador no período (consulta de leitura)
   var obsHtml='<div style="font-size:11px;color:#999;padding:4px 0">Nenhuma observação registrada no período.</div>';
   try{
@@ -2963,8 +2975,10 @@ async function pdfRelatorioOperador(){
   var plSel=document.getElementById('kpi-periodo'); var perTxt=plSel?plSel.options[plSel.selectedIndex].text:'';
   var corpo='<div class="rpt-filtros"><span><b>Operador:</b> '+apEsc(nome)+'</span><span><b>Período:</b> '+apEsc(perTxt)+'</span></div>'+
     '<h2>Resumo do operador</h2>'+cards+
+    '<h2>Comparativo real × estimado</h2>'+comp+
+    '<div style="font-size:9.5px;color:#999;margin:-2px 0 6px">Desvio no tempo: positivo = demorou mais que o estimado. Metros: real × previsto a rodar. Velocidade: real × nominal da máquina.</div>'+
     '<h2>Paradas por motivo</h2>'+par+
-    '<h2>Ordens produzidas</h2>'+os+
+    '<h2>Ordens produzidas <span style="font-size:10px;font-weight:400;color:#999">(real / estimado · vel. real / nominal)</span></h2>'+os+
     '<h2>Observações registradas nos apontamentos</h2>'+obsHtml;
   pdfAbrir('Relatório de Desempenho — '+nome,'Avaliação do operador no período',corpo);
 }
