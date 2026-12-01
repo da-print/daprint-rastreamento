@@ -194,15 +194,20 @@ begin
     v_mpa := (select id from public.materias_primas where nome='HOMOLOG-MP-A');
     v_mpb := (select id from public.materias_primas where nome='HOMOLOG-MP-B');
     perform public.set_ordem_mp(v_os, v_mpa,'HOMOLOG-MP-A',100,1.00,18,5,'FORN-TESTE-X');
+    -- A3: o financeiro vive na SIDECAR (ordens_mp_custo); em `ordens` ficam so os
+    -- campos TECNICOS (mp_id/mp_nome/mp_largura_mm). As 4 colunas financeiras de
+    -- `ordens` foram removidas pelo 39_ — este teste le a sidecar + o tecnico.
     d1 := ((select count(*) from public.ordens_mp_custo where ordem_id=v_os)=1
-           and (select mp_valor_m2 from public.ordens where id=v_os)=1.00);
+           and (select mp_valor_m2 from public.ordens_mp_custo where ordem_id=v_os)=1.00
+           and (select mp_id from public.ordens where id=v_os)=v_mpa);
     perform public.set_ordem_mp(v_os, v_mpb,'HOMOLOG-MP-B',200,2.00,12,0,null);
     d2 := ((select count(*) from public.ordens_mp_custo where ordem_id=v_os)=1
            and (select max(mp_valor_m2) from public.ordens_mp_custo where ordem_id=v_os)=2.00
            and (select max(mp_fornecedor) from public.ordens_mp_custo where ordem_id=v_os) is null);
     perform public.set_ordem_mp(v_os, null,null,null,null,null,null,null);
+    -- A3: remover a MP esvazia a sidecar (count=0) e limpa o tecnico em `ordens` (mp_id null).
     d3 := ((select count(*) from public.ordens_mp_custo where ordem_id=v_os)=0
-           and (select mp_valor_m2 from public.ordens where id=v_os) is null);
+           and (select mp_id from public.ordens where id=v_os) is null);
     perform public.set_ordem_mp((select id from public.ordens where pedido=900004 and item=1), v_mpa,'HOMOLOG-MP-A',100,1.00,18,5,'FORN-TESTE-X');
     d5 := ((select count(*) from public.ordens_mp_custo oc join public.ordens o on o.id=oc.ordem_id where o.pedido=900004)=1
            and (select max(oc.mp_valor_m2) from public.ordens_mp_custo oc join public.ordens o on o.id=oc.ordem_id where o.pedido=900004)=1.00);
