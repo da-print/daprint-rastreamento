@@ -2877,11 +2877,13 @@ function pdfAbrir(titulo,sub,corpo){
   var w=window.open('','_blank'); if(!w){ alert('Permita pop-ups/abertura de janela para gerar o PDF.'); return; }
   w.document.open(); w.document.write(pdfDoc(titulo,sub,corpo)); w.document.close();
 }
-function pdfCard(l,v,s){ return '<div class="rpt-card"><div class="c-l">'+apEsc(l)+'</div><div class="c-v">'+v+'</div>'+(s?'<div class="c-s">'+apEsc(s)+'</div>':'')+'</div>'; }
+function pdfCard(l,v,s){ return '<div class="rpt-card"><div class="c-l">'+apEsc(l)+'</div><div class="c-v">'+apEsc(v)+'</div>'+(s?'<div class="c-s">'+apEsc(s)+'</div>':'')+'</div>'; }
+// SEGURANÇA: escapa TODO valor da célula (dados vindos do banco — descrição, cliente, motivo,
+// nome de MP/máquina). Os callers passam só texto/números, nunca HTML confiável.
 function pdfTabela(headers,rows){
   if(!rows.length)return '<div style="font-size:11px;color:#999;padding:6px 0">Sem dados no período/seleção.</div>';
   return '<table><thead><tr>'+headers.map(function(h){return '<th'+(h.l?' class="l"':'')+'>'+apEsc(h.t)+'</th>';}).join('')+'</tr></thead><tbody>'+
-    rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(headers[i]&&headers[i].l?' class="l"':'')+'>'+c+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
+    rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(headers[i]&&headers[i].l?' class="l"':'')+'>'+apEsc(c)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
 }
 function pdfFiltrosHtml(f){
   return '<div class="rpt-filtros"><span><b>Período:</b> '+apEsc(f.periodo)+'</span><span><b>Grupo:</b> '+apEsc(f.grupo)+'</span><span><b>Máquina:</b> '+apEsc(f.maquina)+'</span><span><b>Operador:</b> '+apEsc(f.operador)+'</span><span><b>Cliente:</b> '+apEsc(f.cliente)+'</span>'+(f.os?'<span><b>OS:</b> '+apEsc(f.os)+'</span>':'')+'</div>';
