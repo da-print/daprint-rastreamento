@@ -1027,6 +1027,12 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     #kpis-view .khelp-pop{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:234px;max-width:72vw;background:var(--text);color:var(--card);font-size:11.5px;font-weight:500;font-style:normal;line-height:1.5;padding:9px 12px;border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.24);z-index:50;text-align:left;white-space:normal;letter-spacing:0;text-transform:none}
     #kpis-view .khelp-pop:before{content:'';position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:var(--text)}
     #kpis-view .khelp:hover .khelp-pop,#kpis-view .khelp:focus .khelp-pop,#kpis-view .khelp.show .khelp-pop{display:block}
+    #kpis-view .khelp-click{cursor:pointer}
+    #modal-kpi-explica .kexp-sec{margin-bottom:14px}
+    #modal-kpi-explica .kexp-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);font-weight:700;margin-bottom:4px}
+    #modal-kpi-explica .kexp-txt{font-size:13.5px;line-height:1.55;color:var(--text2)}
+    #modal-kpi-explica .kexp-formula{display:block;margin-top:6px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;font-size:12.5px;line-height:1.5;color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    #modal-kpi-explica .kexp-ex{background:color-mix(in srgb,var(--ok) 9%,transparent);border-left:3px solid var(--ok);border-radius:6px;padding:9px 11px;font-size:13px;line-height:1.55;color:var(--text2)}
     #kpis-view .kcard .kc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
     #kpis-view .kcard .kc-ic{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
     #kpis-view .kcard .kc-ic svg{width:17px;height:17px}
@@ -1141,6 +1147,12 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
   <div class="modal-box">
     <div class="modal-header"><h2 id="kpi-os-titulo">Detalhe da OS</h2><button class="btn-sec" onclick="fecharKpiOS()">Fechar</button></div>
     <div id="kpi-os-conteudo"></div>
+  </div>
+</div>
+<div id="modal-kpi-explica" class="modal-overlay" style="display:none" onclick="if(event.target===this)fecharKpiExplica()">
+  <div class="modal-box" style="max-width:540px">
+    <div class="modal-header"><h2 id="kpi-explica-titulo"></h2><button class="btn-sec" onclick="fecharKpiExplica()">Fechar</button></div>
+    <div id="kpi-explica-corpo"></div>
   </div>
 </div>
 
@@ -2533,6 +2545,35 @@ function kpiCard(o){
 function kHelp(txt){ if(!txt)return ''; return '<span class="khelp" tabindex="0" role="button" aria-label="O que é este indicador" onclick="kpiTip(this,event)"><span class="khelp-i">i</span><span class="khelp-pop">'+apEsc(txt)+'</span></span>'; }
 function kpiTip(el,ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); var open=el.classList.contains('show'); document.querySelectorAll('#kpis-view .khelp.show').forEach(function(x){x.classList.remove('show');}); if(!open)el.classList.add('show'); }
 document.addEventListener('click',function(){ var s=document.querySelectorAll('#kpis-view .khelp.show'); if(s.length)s.forEach(function(x){x.classList.remove('show');}); });
+// pop-ups de explicação detalhada (Teoria / Como é calculado / Exemplo) — clique no "i".
+var KPI_EXPLICA={
+  oee:{t:'OEE (Overall Equipment Effectiveness)',
+    teoria:'O placar único do rendimento da máquina: junta, num só número, três perdas diferentes — tempo mal usado, velocidade abaixo do nominal e material desperdiçado. É o indicador mais usado para comparar a eficiência de equipamentos.',
+    formula:'OEE = Disponibilidade × Performance × Aproveitamento de material\n(cada fator é limitado a 100% no produto)',
+    ex:'Disponibilidade 75% × Performance 83% × Aproveitamento 95% = 59% de OEE.'},
+  disp:{t:'Disponibilidade',
+    teoria:'Mostra quanto do tempo que a máquina TINHA para trabalhar foi realmente usado operando (acerto/setup + produção). O que falta para 100% foi tempo disponível não aproveitado — paradas, máquina ociosa, espera.',
+    formula:'Disponibilidade = (setup + produção) ÷ horas disponíveis\nhoras disponíveis = horas/dia da sub-máquina × dias úteis (seg–sex) do período × 60',
+    ex:'8 h/dia × 5 dias úteis = 40 h disponíveis. A máquina ficou 30 h operando (setup+produção) → 30 ÷ 40 = 75%.'},
+  perf:{t:'Performance',
+    teoria:'Mostra se a máquina correu perto da velocidade nominal cadastrada. Captura as PERDAS DE VELOCIDADE: rodou mais devagar que o padrão, micro-paradas que ninguém apontou, máquina "patinando".',
+    formula:'Performance = produção real ÷ produção teórica\nprodução teórica = tempo em produção × velocidade nominal',
+    ex:'Ficou 1 h em produção; a 1800 m/h daria 1800 m teóricos. Saíram 1500 m reais → 1500 ÷ 1800 = 83%.'},
+  qual:{t:'Aproveitamento de material',
+    teoria:'Mostra quanto do que a máquina rodou saiu BOM, descontando o que foi rodado a mais do que o pedido precisa (acerto + sobras). Atenção: não é defeito/rejeito medido — você não aponta refugo separado; ele é o mesmo número do card "Desperdício real" (rodado − líquido do pedido).',
+    formula:'Aproveitamento = (rodado − refugo) ÷ rodado\nrefugo = metragem rodada − líquido necessário do pedido',
+    ex:'Rodou 1000 m; o pedido precisa de 950 m bons → refugo 50 m → 950 ÷ 1000 = 95%.'}
+};
+function kHelpModal(key){ return '<span class="khelp khelp-click" tabindex="0" role="button" aria-label="Explicar este indicador" onclick="kpiExplica(\''+key+'\',event)"><span class="khelp-i">i</span></span>'; }
+function kpiExplica(key,ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); var e=KPI_EXPLICA[key]; if(!e)return;
+  var tt=document.getElementById('kpi-explica-titulo'); if(tt)tt.textContent=e.t;
+  var corpo='<div class="kexp-sec"><div class="kexp-lbl">O que é</div><div class="kexp-txt">'+apEsc(e.teoria)+'</div></div>'+
+    '<div class="kexp-sec"><div class="kexp-lbl">Como é calculado</div><code class="kexp-formula">'+apEsc(e.formula)+'</code></div>'+
+    '<div class="kexp-sec"><div class="kexp-lbl">Exemplo</div><div class="kexp-ex">'+apEsc(e.ex)+'</div></div>';
+  var c=document.getElementById('kpi-explica-corpo'); if(c)c.innerHTML=corpo;
+  var m=document.getElementById('modal-kpi-explica'); if(m)m.style.display='flex';
+}
+function fecharKpiExplica(){ var m=document.getElementById('modal-kpi-explica'); if(m)m.style.display='none'; }
 function kArrow(up){ return up?'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>':'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'; }
 function kpiEmpty(titulo,sub,icon){
   return '<div class="kempty">'+kSvg(icon||'box',34)+'<div class="ke-t">'+apEsc(titulo)+'</div>'+(sub?'<div class="ke-s">'+apEsc(sub)+'</div>':'')+'</div>';
@@ -2613,17 +2654,17 @@ function kpiPainelOEE(oee){
     return kpiEmpty('Sem horas cadastradas no período','Nenhuma sub-máquina com apontamento no período tem horas/dia cadastradas. Preencha na aba Máquinas.','pulse');
   }
   var g=oee.geral;
-  var fator=function(lbl,v){ return '<div style="flex:1;min-width:92px;background:var(--bg3);border-radius:9px;padding:9px 11px"><div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--text3);font-weight:600">'+lbl+'</div><div style="font-size:18px;font-weight:800;margin-top:2px;color:'+kOeeCor(v)+'">'+kPctN(v)+'</div></div>'; };
+  var fator=function(lbl,v,key){ return '<div style="flex:1;min-width:92px;background:var(--bg3);border-radius:9px;padding:9px 11px"><div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--text3);font-weight:600;display:flex;align-items:center;gap:5px">'+lbl+(key?kHelpModal(key):'')+'</div><div style="font-size:18px;font-weight:800;margin-top:2px;color:'+kOeeCor(v)+'">'+kPctN(v)+'</div></div>'; };
   var top='<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px">'+
     '<div style="flex:0 0 auto"><div style="font-size:40px;font-weight:800;letter-spacing:-.02em;color:'+kOeeCor(g.oee)+'">'+kPctN(g.oee)+'</div>'+
-      '<div style="font-size:11px;color:var(--text3)">OEE geral · '+oee.diasUteis+' dias úteis</div></div>'+
-    '<div style="flex:1;display:flex;gap:10px;flex-wrap:wrap;min-width:260px">'+fator('Disponibilidade',g.disp)+fator('Performance',g.perf)+fator('Qualidade',g.qual)+'</div></div>';
+      '<div style="font-size:11px;color:var(--text3);display:flex;align-items:center;gap:5px">OEE geral · '+oee.diasUteis+' dias úteis'+kHelpModal('oee')+'</div></div>'+
+    '<div style="flex:1;display:flex;gap:10px;flex-wrap:wrap;min-width:260px">'+fator('Disponibilidade',g.disp,'disp')+fator('Performance',g.perf,'perf')+fator('Aproveit. material',g.qual,'qual')+'</div></div>';
   var linhas=oee.subs.map(function(s){
     return '<tr><td class="l">'+apEsc(kGnome(s.grupo))+' · '+apEsc(s.nome)+'</td>'+
       '<td>'+kPctN(s.disp)+'</td><td>'+kPctN(s.perf)+'</td><td>'+kPctN(s.qual)+'</td>'+
       '<td style="font-weight:800;color:'+kOeeCor(s.oee)+'">'+kPctN(s.oee)+'</td></tr>';
   }).join('');
-  var tbl='<div class="ktbl-card kpi-scroll"><table><thead><tr><th class="l">Sub-máquina</th><th>Disponib.</th><th>Perform.</th><th>Qualidade</th><th>OEE</th></tr></thead><tbody>'+linhas+'</tbody></table></div>';
+  var tbl='<div class="ktbl-card kpi-scroll"><table><thead><tr><th class="l">Sub-máquina</th><th>Disponib.</th><th>Perform.</th><th>Aprov. material</th><th>OEE</th></tr></thead><tbody>'+linhas+'</tbody></table></div>';
   return top+tbl;
 }
 // janela do período anterior (mesmo comprimento, imediatamente antes). null se indefinido (tudo).
@@ -3067,7 +3108,7 @@ function renderKpiTabelas(){
       kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin),'Distribuição do tempo parado por motivo no período, a partir dos apontamentos de parada.')+
       kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'Tempo rodando ÷ (tempo rodando + paradas), 100% só do tempo APONTADO. É o aproveitamento do tempo que a máquina esteve em operação; é um atalho — o OEE/Disponibilidade abaixo usa as horas disponíveis por turno.')+
     '</div>'+
-    '<div class="kpanel-wrap">'+kp('target','OEE / Disponibilidade','por sub-máquina',kpiPainelOEE(oee),'OEE = Disponibilidade × Performance × Qualidade, por sub-máquina. Disponibilidade = tempo operando (setup + produção) ÷ horas disponíveis (horas/dia × dias úteis seg–sex). Performance = produção real ÷ produção teórica à velocidade nominal. Qualidade = (rodado − refugo) ÷ rodado. Cadastre as horas/dia na aba Máquinas.')+'</div>'+
+    '<div class="kpanel-wrap">'+kp('target','OEE / Disponibilidade','por sub-máquina',kpiPainelOEE(oee),'OEE = Disponibilidade × Performance × Aproveitamento de material, por sub-máquina. Clique no "i" de cada quadro para a explicação detalhada (teoria + fórmula + exemplo). Cadastre as horas/dia na aba Máquinas.')+'</div>'+
     '<div class="kgrid-2">'+
       kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr),'Barra = tempo de produção da máquina no período. Eficiência = aderência = tempo estimado ÷ tempo real da produção (≥100% = rodou dentro ou abaixo do tempo previsto). Clique para o detalhe.')+
       kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat,'m² de substrato consumido por OS (produção + setup), convertido pela largura. Custo/ICMS/IPI usam o snapshot de preço de cada OS'+(podeFin?'':' (visível só para gestor/editor)')+'.')+

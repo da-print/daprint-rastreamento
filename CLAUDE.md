@@ -1248,11 +1248,18 @@ fica fora do OEE) + check `maquinas_sub_horas_disp_dia_chk`. **Sem RLS nova** �
   (período limitado usa seus limites; "tudo" usa min..max dos apontamentos):
   - **Disponibilidade** = `(Σ setup_real_min + Σ prod_real_min) ÷ (horas/dia × dias úteis seg–sex × 60)`.
   - **Performance** = `Σ qtd_real ÷ Σ (prod_real_min/60 × vel_est)` (produção real ÷ teórica à vel. nominal).
-  - **Qualidade** = `(Σ rodado − Σ refugo) ÷ Σ rodado`, refugo operacional = `rodado − kBase` (mesma base do desperdício real).
+  - **Aproveitamento de material** (antes rotulado "Qualidade" — renomeado 2026-12-01; **mesma fórmula**, só rótulo)
+    = `(Σ rodado − Σ refugo) ÷ Σ rodado`, refugo operacional = `rodado − kBase` (mesmo número do card "Desperdício real").
+    Decisão do usuário: **não é defeito/rejeito medido** (não há apontamento de refugo); é aproveitamento de material.
   - **OEE** = `min(Disp,1) × min(Perf,1) × min(Qual,1)` (cada fator ≤100%, OEE nunca passa de 100%; o % cru de cada
     fator é exibido, podendo passar de 100%).
 
 **Limitações v1:** sem feriados/manutenção programada (conta todo seg–sex do período) — etapa 2b; OEE só em períodos
 com dias úteis; sub que mistura unidades (m/un) é caso raro (cada op é consistente internamente).
+
+**Pop-ups de explicação (2026-12-01):** ícone "i" **clicável** (`kHelpModal`/`kpiExplica`/`fecharKpiExplica`, modal
+`#modal-kpi-explica`) em cada quadro do painel OEE (Disponibilidade, Performance, Aproveit. material, OEE geral) →
+abre modal com **O que é / Como é calculado (fórmula) / Exemplo** (dicionário `KPI_EXPLICA`). Só frontend/texto.
+Os "i" dos 6 cards e dos demais painéis seguem como tooltip no hover (`kHelp`/`kpiTip`); os do OEE são os clicáveis.
 
 **PENDENTE:** aplicar o `42_` (usuário), cadastrar horas/dia por sub, publicar o `app.html`; depois validar logado.
