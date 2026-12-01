@@ -380,7 +380,10 @@ apontamento (ver `aplicar_apontamento`).
 **`34_clientes_fiscal_extra.sql`** (`clientes_fiscal` + `nome_reduzido`, `familia`, `cnpj`; idempotente — ver §18) →
 **`35_margem_preco_um.sql`** (`produto_preco_cliente.preco_um` [default 'MI'] — UM do preço; idempotente — ver §18) →
 **`36_acab_cliche_layout.sql`** (`produto_acabamentos` + `cliche_carreiras`/`cliche_repeticoes`/`cliche_espaco`/`cliche_esqueleto` — layout de clichê próprio do acabamento; nullable, fallback p/ a geometria do produto; idempotente — ver §18) →
-**`37_pedidos_preco_margem.sql`** (MARGEM REAL: tabela **`pedidos_precos`** [pedido+item PK: `preco_un`, `comissao_pct`, `emissao`, `uf`] com RLS `posso_editar()` + RPC aditiva `atualizar_pedidos_extra` que a preenche no upload; **NÃO** mexe na RPC crítica `upload_pedidos_abertos`; idempotente — ver §19).
+**`37_pedidos_preco_margem.sql`** (MARGEM REAL: tabela **`pedidos_precos`** [pedido+item PK: `preco_un`, `comissao_pct`, `emissao`, `uf`] com RLS `posso_editar()` + RPC aditiva `atualizar_pedidos_extra` que a preenche no upload; **NÃO** mexe na RPC crítica `upload_pedidos_abertos`; idempotente — ver §19) →
+**`38*`/`39_`** (proteção financeira A1/A2/A3 — ver §20/§20.1) →
+**`40_ordem_operacoes_lock.sql`** (optimistic locking: coluna `ordem_operacoes.lock_version` + trigger `trg_oo_bump_lock_version` que a incrementa a cada UPDATE; **EM PRODUÇÃO** — ver §22) →
+**`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1123,3 +1126,47 @@ Suíte reutilizável em **`tests/`** para proteger o PCP a cada atualização, c
 - **`testes-camada-a.yml`** e **`testes-camada-c.yml`** — scaffolds **manuais** (`workflow_dispatch`),
   **sem segredos e sem escrita** (A: checagem estática; C: `playwright test --list`); os passos reais de
   execução ficam comentados, a habilitar no futuro com secrets (`HOMOLOG_DB_URL`; `E2E_*`).
+
+## 22. Otimização Realtime + concorrência (fase A4) (2026-11-30) — EM PRODUÇÃO
+
+Auditoria de desempenho/concorrência do `app.html` + proteção contra edição simultânea de OS.
+**Decisão de arquitetura:** índices já cobrem os caminhos quentes (não foi criado nenhum);
+gargalo real = reload do Realtime sem single-flight. Abas pesadas (KPIs/Custo/Margem/Fichas) já
+são lazy. A1/A2/A3, cálculos, permissões e layout preservados. Validado em homolog (A4 31/31 —
+inclui CDEG 17/17, A3 8/8, A4-lock) e publicado em produção (banco `40_`/`41_` + `app.html` na `main`).
+
+### Coalescedor Realtime (frontend, `app.html`)
+- `makeCoalesced(run)` + `reloadLeveCoalesced` (single-flight): os 2 canais Realtime
+  (`agendarAtualizacaoAutomatica` 700ms e `rtAgendarReload` 1500ms) passam por ele. Sob rajada de
+  eventos (muitos operadores apontando), os reloads **não empilham** — 1 em andamento + no máximo 1
+  "trailing" que captura o resto; estado final sempre relido do banco. Não governa os reloads de
+  ação do próprio usuário (startup/manual/upload), que seguem diretos. Teste: `tests/js/concorrencia.test.mjs`.
+
+### Optimistic locking de `ordem_operacoes` (`40_`)
+- Coluna `lock_version` (int, default 0) + trigger `trg_oo_bump_lock_version` (BEFORE UPDATE) que a
+  incrementa a cada UPDATE (inclusive os do apontamento — só um contador, custo desprezível).
+- Frontend grava com **CAS** `... .eq('lock_version', <lido>)`: `atribuirMaquina` e `salvarCarreiras`
+  (baseline lido ao abrir o popup). Conflito (0 linhas) → `alertaConflitoOS` (avisa + recarrega), sem
+  sobrescrita silenciosa. Helper puro `opLockConflito(baseline, atual)` (testado).
+
+### `salvarConfigOS` atômico via RPC `salvar_config_os` (`41_`)
+- Fecha a janela de concorrência do "Salvar roteiro desta OS" (antes: check + delete/insert/updates em
+  chamadas separadas). A RPC faz **check-e-grava numa transação** com `for update` (ordens + ops) +
+  guarda de versão (conjunto+`lock_version` vs baseline `OSR.ops`); em conflito levanta `CONFLITO_VERSAO`.
+  O **cálculo continua no cliente** (`osrComputarRows`/`estimarEtapa`, fonte única); a RPC só persiste.
+- **SECURITY DEFINER**, gate `posso_editar()` = policy de escrita de `ordem_operacoes` (sem ampliar).
+  **Segurança (corrigido 2026-11-30):** o `update ordens set roteiro_custom` fica sob `if public.sou_gestor()`
+  — `ordens` tem RLS de escrita gestor-only; sem o gate, o editor (DEFINER ignora RLS) marcaria
+  `roteiro_custom`, o que a RLS nega. Agora editor atualiza só as operações; só o gestor marca
+  `roteiro_custom` (espelha a RLS). Teste `A4-7` comprova.
+- Frontend com **fallback**: se a RPC estiver ausente, `salvarConfigOS` cai no caminho cliente
+  (pré-checagem de versão + CAS por op). Testes: `tests/sql/Z_executor_A4_lock.sql` (7/7).
+
+### Sequência de implantação usada (DB-first) e rollback
+- Banco primeiro (`40_`→`41_`) — não quebra o frontend antigo (updates antigos não citam `lock_version`;
+  trigger só incrementa; RPC ociosa). Depois publicar o `app.html` novo (o CAS exige `lock_version`,
+  logo o frontend novo **não** pode ir antes do `40_`). Rollback na ordem inversa: frontend anterior →
+  `41_` rollback → `40_` rollback (nunca dropar `lock_version` com o frontend novo no ar).
+
+**PENDENTE:** validação logada (login/navegação) em produção com conta real; remover o backup local
+`app.html.backup-producao-<sha>` após a janela de estabilização.
