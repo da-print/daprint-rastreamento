@@ -2535,7 +2535,7 @@ function kpiCard(o){
   var badge='';
   if(o.badge){ badge='<div class="kbadge '+o.badge.cls+'">'+(o.badge.arrow||'')+'<span>'+o.badge.txt+'</span>'+(o.badge.ctx?' <span class="kb-ctx">'+o.badge.ctx+'</span>':'')+'</div>'; }
   return '<div class="kcard">'+
-    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+(o.help?kHelp(o.help):'')+
+    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+(o.helpKey?kHelpModal(o.helpKey):(o.help?kHelp(o.help):''))+
       '<span class="kc-ic" style="background:'+icbg+';color:'+col+'">'+kSvg(o.icon,17)+'</span></div>'+
     '<div class="kc-val">'+o.val+(o.unit?' <small>'+apEsc(o.unit)+'</small>':'')+'</div>'+
     (o.foot?'<div class="kc-foot">'+apEsc(o.foot)+'</div>':'')+
@@ -2562,7 +2562,59 @@ var KPI_EXPLICA={
   qual:{t:'Aproveitamento de material',
     teoria:'Mostra quanto do que a máquina rodou saiu BOM, descontando o que foi rodado a mais do que o pedido precisa (acerto + sobras). Atenção: não é defeito/rejeito medido — você não aponta refugo separado; ele é o mesmo número do card "Desperdício real" (rodado − líquido do pedido).',
     formula:'Aproveitamento = (rodado − refugo) ÷ rodado\nrefugo = metragem rodada − líquido necessário do pedido',
-    ex:'Rodou 1000 m; o pedido precisa de 950 m bons → refugo 50 m → 950 ÷ 1000 = 95%.'}
+    ex:'Rodou 1000 m; o pedido precisa de 950 m bons → refugo 50 m → 950 ÷ 1000 = 95%.'},
+  c_tempo:{t:'Tempo rodando',
+    teoria:'Tempo total em que a máquina ficou em atividade no período — acerto (setup) + produção — somando as etapas. Vem dos apontamentos; NÃO inclui paradas.',
+    formula:'Tempo rodando = Σ setup + Σ produção (todas as etapas)',
+    ex:'5h de setup + 37h de produção = 42h rodando no período.'},
+  c_paradas:{t:'Paradas',
+    teoria:'Tempo total parado (com motivo) apontado no período. Mostra o quanto da operação se perde parado; o detalhe por causa fica no gráfico "Paradas por Motivo".',
+    formula:'% do tempo = paradas ÷ (tempo rodando + paradas)',
+    ex:'Rodando 42h e 4h36 de paradas → 4h36 ÷ 46h36 = 9,9% do tempo.'},
+  c_produzido:{t:'Produzido',
+    teoria:'Metros bons produzidos, medidos na 1ª etapa que rodou de cada OS. Os metros NÃO somam entre etapas (cada etapa roda em carreiras diferentes), por isso usa-se uma etapa de referência por OS. "líq." = quantidade líquida do produto.',
+    formula:'Produzido = Σ metragem real da 1ª etapa de cada OS',
+    ex:'3 OS com 1ª etapa de 10.000, 12.000 e 8.000 m → 30.000 m produzidos.'},
+  c_desp_real:{t:'Desperdício real',
+    teoria:'Material físico rodado a mais do que o líquido que o pedido precisa — o refugo real de substrato da OS. É o mesmo refugo usado no "Aproveitamento de material" do OEE.',
+    formula:'Desperdício real = rodado da 1ª etapa − líquido do produto',
+    ex:'Rodou 10.020 m; o pedido precisa de 9.500 m → +520 m de desperdício (5,5% a mais que o líquido).'},
+  c_desvio_prod:{t:'Desvio produção',
+    teoria:'Diferença entre o tempo REAL de produção e o ESTIMADO (soma das etapas). Positivo = demorou mais que o previsto; negativo = foi mais rápido.',
+    formula:'Desvio produção = tempo real de produção − tempo estimado',
+    ex:'Estimado 36h, real 37h06 → +1h06 (+3,1%).'},
+  c_desvio_setup:{t:'Desvio setup',
+    teoria:'Metros de substrato gastos no acerto (setup), real vs estimado, somando as etapas. Mede o desperdício de material na preparação das máquinas.',
+    formula:'Desvio setup = Σ metros de setup reais (comparado ao estimado)',
+    ex:'Estimado 382 m, real 340 m → 42 m a menos (−11%).'},
+  p_producao:{t:'Produção: Real vs. Previsto',
+    teoria:'Compara, por dia, os metros bons produzidos (barra vermelha) com o previsto a rodar (barra cinza). Agrega todas as etapas que rodaram no dia.',
+    formula:'Por dia: Real = Σ metragem real · Previsto = Σ previsto a rodar',
+    ex:'Em 28/11: real 14.000 m vs previsto 13.500 m → rodou um pouco mais que o planejado.'},
+  p_paradas:{t:'Paradas por Motivo',
+    teoria:'Distribui o tempo total parado por motivo, a partir dos apontamentos de parada. Ajuda a atacar primeiro a maior causa de parada.',
+    formula:'Por motivo: Σ minutos das paradas daquele motivo · % = sobre o total parado',
+    ex:'Setup 42% (1h56), Manutenção 19,6% (54 min), Ajuste 14,5% (40 min)…'},
+  p_aprov:{t:'Aproveitamento de Tempo',
+    teoria:'Atalho rápido: quanto do tempo APONTADO a máquina ficou de fato rodando (vs parada). NÃO é OEE nem Disponibilidade — estes usam as horas disponíveis do turno (painel OEE abaixo).',
+    formula:'Aproveitamento = tempo rodando ÷ (tempo rodando + paradas)',
+    ex:'Rodando 90 min e 10 min parado → 90 ÷ 100 = 90% do tempo apontado.'},
+  p_maquina:{t:'Desempenho por Máquina',
+    teoria:'Ranking das máquinas por tempo de produção. A BARRA é relativa: a máquina que mais rodou fica cheia, as outras proporcionais a ela. A EFICIÊNCIA é a aderência ao tempo estimado (pontinho verde ≥90%, âmbar 75–90%, vermelho <75%). Clique na seta para o detalhe por métrica.',
+    formula:'Barra = tempo de produção da máquina ÷ tempo da máquina que mais rodou\nEficiência = tempo estimado ÷ tempo real de produção',
+    ex:'A máquina levou 90 min no que o padrão faria em 83 min → eficiência 92% (barra cheia se for a que mais rodou).'},
+  p_materia:{t:'Matéria-prima (consumo e custo)',
+    teoria:'m² de substrato consumido por OS (produção + acerto), convertido pela largura. Custo, ICMS e IPI usam o preço congelado (snapshot) de cada OS e aparecem só para gestor/editor.',
+    formula:'m² = metragem × largura (mm) ÷ 1000 · custo bruto = m² × valor/m²',
+    ex:'73 m² × R$ 3,20/m² = R$ 233,60 de custo bruto (ICMS/IPI por fora).'},
+  p_os:{t:'OS com Maior Desvio de Produção',
+    teoria:'Lista as OS ordenadas pelo maior desvio percentual de produção (rodou bem mais ou bem menos que o previsto). Clique na linha para o detalhe por etapa.',
+    formula:'Desvio % = (rodado − previsto a rodar) ÷ previsto a rodar (na 1ª etapa)',
+    ex:'Previsto 12.000 m, rodou 12.840 m → +840 m (+7%).'},
+  p_operador:{t:'Desempenho por Operador',
+    teoria:'Tempo de setup e produção, paradas e metros por operador no período. O setup entra para o operador não parecer ocioso durante o acerto.',
+    formula:'Por operador: Σ setup, Σ produção, Σ paradas, Σ metros',
+    ex:'João: 2h12 de setup + 18h28 de produção, 9h59 de paradas, 54.487 m.'}
 };
 function kHelpModal(key){ return '<span class="khelp khelp-click" tabindex="0" role="button" aria-label="Explicar este indicador" onclick="kpiExplica(\''+key+'\',event)"><span class="khelp-i">i</span></span>'; }
 function kpiExplica(key,ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); var e=KPI_EXPLICA[key]; if(!e)return;
@@ -2756,7 +2808,7 @@ function kpiRankingMaquinas(maqArr){
     var pctR=a.base>0?(dReal/a.base*100):0;
     var bw=Math.max(3,Math.round(a.prod/maxProd*100));
     var id='rk'+i;
-    var det='<div class="krk-det" id="'+id+'-d" style="display:none"><div class="ktbl-card kpi-scroll"><table><thead><tr>'+
+    var det='<div class="krk-det" id="'+id+'-d" style="display:none"><div class="ktbl-card kpi-scroll" style="overflow:auto"><table style="width:max-content;min-width:100%"><thead><tr>'+
       '<th class="l">Métrica</th><th>Setup</th><th>Produção real/est.</th><th>Desvio prod.</th><th>Produzido real/est.</th><th>Desp. real</th><th>Desp. setup real/est</th><th>Vel. méd/prev</th></tr></thead><tbody>'+
       '<tr><td class="l">'+apEsc(kGnome(a.grupo))+' · '+apEsc(a.maquina)+'</td>'+
       '<td>'+kHM(a.setup)+'</td><td>'+kHM(a.prod)+' / '+kHM(a.prodEst)+'</td>'+
@@ -2968,22 +3020,22 @@ function renderKpiTabelas(){
   var subEl=document.getElementById('kpi-subtitulo'); if(subEl){ var pl=document.getElementById('kpi-periodo'); var ptxt=pl?pl.options[pl.selectedIndex].text:''; subEl.textContent='Desempenho, produtividade e desvios · '+ptxt.toLowerCase(); }
   document.getElementById('kpi-cards').innerHTML=[
     kpiCard({lbl:'Tempo rodando',icon:'play',tone:'ok',val:kHM(rodando),foot:'Setup '+kHM(sSetup)+' + produção '+kHM(sProd),
-      help:'Tempo total de máquina em atividade no período = setup (acerto) + produção, somado entre as etapas. Vem dos apontamentos (não inclui paradas).',
+      helpKey:'c_tempo',
       badge:kpiCompBadge(rodando,pa?pa.rodando:0,temAnt,false)}),
     kpiCard({lbl:'Paradas',icon:'pause',tone:'danger',val:kHM(sPar),foot:kFmt(pctPar)+'% do tempo',
-      help:'Tempo total parado (com motivo) apontado no período. O percentual é sobre o tempo total = rodando + paradas.',
+      helpKey:'c_paradas',
       badge:kpiCompBadge(sPar,pa?pa.par:0,temAnt,true)}),
     kpiCard({lbl:'Produzido',icon:'layers',tone:'ok',val:kFmt(sQtd),unit:'m',foot:'1ª etapa · '+nOs+' OS · líq. '+kFmt(sBase)+' m',
-      help:'Metros bons produzidos, medidos na 1ª etapa que rodou de cada OS (metros não somam entre etapas, pois cada etapa roda em carreiras diferentes). "líq." = quantidade líquida do produto.',
+      helpKey:'c_produzido',
       badge:kpiCompBadge(sQtd,pa?pa.qtd1a:0,temAnt,false)}),
     kpiCard({lbl:'Desperdício real',icon:'trash',tone:'danger',val:(dRealFis>=0?'+':'')+kFmt(dRealFis),unit:'m',foot:(sQtd>0?kFmt(dRealFis/sQtd*100)+'% do produzido':'material (1ª etapa − líquido)'),
-      help:'Material físico a mais que o líquido = rodado da 1ª etapa − quantidade líquida do produto. É o refugo real de substrato da OS (não soma etapas: é o mesmo material nos vários passes).',
+      helpKey:'c_desp_real',
       badge:(sBase>0?{cls:(dRealFis<=0?'up':'warn'),txt:(dRealFis>=0?'+':'')+kFmt(dRealFis/sBase*100)+'%',ctx:'a mais que o líquido'}:{cls:'neutral',txt:'—',ctx:'sem base'})}),
     kpiCard({lbl:'Desvio produção',icon:'target',tone:'warn',val:(desvio>=0?'+':'')+fmtMin(desvio),foot:'real × estimado',
-      help:'Diferença entre o tempo REAL de produção e o ESTIMADO (soma das etapas). Positivo = demorou mais que o previsto; negativo = mais rápido.',
+      helpKey:'c_desvio_prod',
       badge:(sProdEst>0?{cls:(Math.abs(desvio/sProdEst*100)<=5?'warn':(desvio<=0?'up':'down')),arrow:kArrow(desvio>=0),txt:kPct(sProd,sProdEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})}),
     kpiCard({lbl:'Desvio setup',icon:'wrench',tone:'info',val:kFmt(sDespS),unit:'m',foot:'estim. '+kFmt(sDespSEst)+' m',
-      help:'Metros de substrato gastos no acerto (setup), reais vs estimados, somados entre as etapas. Mede o desperdício de material na preparação das máquinas.',
+      helpKey:'c_desvio_setup',
       badge:(sDespSEst>0?{cls:(sDespS<=sDespSEst?'up':'down'),arrow:kArrow(sDespS>=sDespSEst),txt:kPct(sDespS,sDespSEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})})
   ].join('');
   // ---- por maquina (agrupado: Tempo | Metros) ----
@@ -3101,20 +3153,20 @@ function renderKpiTabelas(){
     'Materia-prima':[podeFin?['Matéria-prima','OS','m² estim.','m² rodado','Custo bruto','ICMS','IPI']:['Matéria-prima','OS','m² estim.','m² rodado']].concat(matArr.map(function(a){return podeFin?[a.nome,a.nOs,a.m2Est,a.m2Real,a.custo,a.icms,a.ipi]:[a.nome,a.nOs,a.m2Est,a.m2Real];})),
     'OS':[['OS','Cliente','Produto','Estimado (m)','Real (m)','Desvio (m)','Desvio %']].concat(osDesvio.map(function(a){return [a.pedido+'-'+a.item,a.cliente,a.desc,Math.round(a.rodar),Math.round(a.qtd),Math.round(a.dPrev),Math.round(a._pct)];}))
   };
-  function kp(ic,titulo,sub,corpo,help){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(help?kHelp(help):'')+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
+  function kp(ic,titulo,sub,corpo,helpKey){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(helpKey?kHelpModal(helpKey):'')+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
   document.getElementById('kpi-conteudo').innerHTML=
     '<div class="kgrid-3">'+
-      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie),'Metros bons produzidos por dia (barra vermelha) × o previsto a rodar (barra cinza). Agrega todas as etapas que rodaram no dia.')+
-      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin),'Distribuição do tempo parado por motivo no período, a partir dos apontamentos de parada.')+
-      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'Tempo rodando ÷ (tempo rodando + paradas), 100% só do tempo APONTADO. É o aproveitamento do tempo que a máquina esteve em operação; é um atalho — o OEE/Disponibilidade abaixo usa as horas disponíveis por turno.')+
+      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie),'p_producao')+
+      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin),'p_paradas')+
+      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'p_aprov')+
     '</div>'+
-    '<div class="kpanel-wrap">'+kp('target','OEE / Disponibilidade','por sub-máquina',kpiPainelOEE(oee),'OEE = Disponibilidade × Performance × Aproveitamento de material, por sub-máquina. Clique no "i" de cada quadro para a explicação detalhada (teoria + fórmula + exemplo). Cadastre as horas/dia na aba Máquinas.')+'</div>'+
+    '<div class="kpanel-wrap">'+kp('target','OEE / Disponibilidade','por sub-máquina',kpiPainelOEE(oee),'oee')+'</div>'+
     '<div class="kgrid-2">'+
-      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr),'Barra = tempo de produção da máquina no período. Eficiência = aderência = tempo estimado ÷ tempo real da produção (≥100% = rodou dentro ou abaixo do tempo previsto). Clique para o detalhe.')+
-      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat,'m² de substrato consumido por OS (produção + setup), convertido pela largura. Custo/ICMS/IPI usam o snapshot de preço de cada OS'+(podeFin?'':' (visível só para gestor/editor)')+'.')+
+      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr),'p_maquina')+
+      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat,'p_materia')+
     '</div>'+
-    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml,'OS ordenadas pelo maior desvio percentual de produção = (rodado − previsto a rodar) ÷ previsto a rodar, na 1ª etapa. Clique na linha para o detalhe por etapa.')+'</div>'+
-    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')),'Tempo de setup e produção, paradas e metros por operador no período. O setup entra para não parecer tempo ocioso.')+'</div>';
+    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml,'p_os')+'</div>'+
+    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')),'p_operador')+'</div>';
 }
 // tabela de OS (linhas clicaveis -> popup de detalhe por maquina/etapa)
 function kOsTabela(list){

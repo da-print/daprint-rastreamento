@@ -1257,9 +1257,14 @@ fica fora do OEE) + check `maquinas_sub_horas_disp_dia_chk`. **Sem RLS nova** �
 **Limitações v1:** sem feriados/manutenção programada (conta todo seg–sex do período) — etapa 2b; OEE só em períodos
 com dias úteis; sub que mistura unidades (m/un) é caso raro (cada op é consistente internamente).
 
-**Pop-ups de explicação (2026-12-01):** ícone "i" **clicável** (`kHelpModal`/`kpiExplica`/`fecharKpiExplica`, modal
-`#modal-kpi-explica`) em cada quadro do painel OEE (Disponibilidade, Performance, Aproveit. material, OEE geral) →
-abre modal com **O que é / Como é calculado (fórmula) / Exemplo** (dicionário `KPI_EXPLICA`). Só frontend/texto.
-Os "i" dos 6 cards e dos demais painéis seguem como tooltip no hover (`kHelp`/`kpiTip`); os do OEE são os clicáveis.
+**Pop-ups de explicação (2026-12-01):** **TODOS** os ícones "i" da aba KPIs são **clicáveis** (`kHelpModal`/
+`kpiExplica`/`fecharKpiExplica`, modal `#modal-kpi-explica`) e abrem um modal com **O que é / Como é calculado
+(fórmula) / Exemplo** (dicionário `KPI_EXPLICA`, 18 chaves: os 6 cards `c_*`, os painéis `p_*`, e o OEE
+`oee`/`disp`/`perf`/`qual`). `kpiCard` usa `helpKey` e `kp()` recebe a chave; `kHelp`/`kpiTip` (hover) ficaram
+só como fallback. Só frontend/texto, nenhuma mudança de cálculo.
+
+**Correção (2026-12-01):** o detalhe expansível de "Desempenho por Máquina" (`krk-det`) cortava as últimas
+colunas sem rolagem — `.ktbl-card{overflow:hidden}` vencia o `.kpi-scroll`. Corrigido com `style="overflow:auto"`
+no wrapper + `table{width:max-content;min-width:100%}` → rolagem horizontal.
 
 **PENDENTE:** aplicar o `42_` (usuário), cadastrar horas/dia por sub, publicar o `app.html`; depois validar logado.
