@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-11-30.
+Última atualização: 2026-12-01.
 
 ## 1. Visão geral
 
@@ -384,7 +384,7 @@ apontamento (ver `aplicar_apontamento`).
 **`38*`/`39_`** (proteção financeira A1/A2/A3 — ver §20/§20.1) →
 **`40_ordem_operacoes_lock.sql`** (optimistic locking: coluna `ordem_operacoes.lock_version` + trigger `trg_oo_bump_lock_version` que a incrementa a cada UPDATE; **EM PRODUÇÃO** — ver §22) →
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
-**`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **NÃO aplicada** — ver §24). Rollback: `42_..._rollback.sql`.
+**`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1178,9 +1178,9 @@ remoção do backup local) — nenhuma mudança de código/banco pendente na A4.
 
 ## 23. Redesign visual da aba KPIs (dashboard premium) (2026-11-30)
 
-**Status:** branch `feat/acoes-prioridade`; só **frontend** (`app.html`), **NÃO publicado**. Validado
-visualmente em harness local com dados sintéticos (desktop/tablet/mobile + estados vazios) e pela suíte
-(Camada B 38/38). Nenhuma consulta, RPC, migration ou cálculo novo — **só apresentação**.
+**Status: EM PRODUÇÃO (2026-12-01).** `app.html` publicado na `main` + validado logado em produção.
+Antes: validado em harness local (desktop/tablet/mobile + estados vazios), E2E de leitura na homologação
+(gestor/operador) e suíte (Camada B). Nenhuma consulta, RPC, migration ou cálculo novo — **só apresentação**.
 
 **Regra central:** o redesign é **100% visual**. Toda a camada de dados/fórmulas da §4/§16 (`v_operacao_kpi`,
 `v_parada_detalhe`, `v_ordem_materia`, `kBasesLiquidas`/`kBase`/`kOsMetros`/`kRodar`, cascata, desperdício
@@ -1218,7 +1218,7 @@ real × vs previsto, m²/ICMS/IPI) permanece **intacta** — só mudou o HTML/CS
 de custo p/ gestor; operador na visão pessoal **sem** financeiro). Suíte de leitura **11/12** (1 skip de escrita).
 38/38 unitários. Sem regressão (02_ordens/03_config_os OK), sem gravação.
 
-**PENDENTE:** publicar o `app.html` da branch (deploy manual do usuário).
+**PUBLICADO (2026-12-01):** `app.html` em produção e validado logado.
 
 **Próximo (fase 2 — CONSTRUÍDA, ver §24):** OEE / Disponibilidade. O "Aproveitamento de Tempo"
 atual = `rodando ÷ (rodando+paradas)` do apontamento — **não é OEE**. A fase 2 (migration `42_` + painel OEE)
@@ -1226,9 +1226,9 @@ foi construída na branch; falta **aplicar o `42_` e cadastrar as horas/dia**.
 
 ## 24. OEE / Disponibilidade — fase 2 (2026-12-01)
 
-**Status:** branch `feat/acoes-prioridade`; migration **`42_maquina_disponibilidade.sql`** escrita (**NÃO aplicada** —
-entregue p/ o usuário aplicar) + frontend na branch (**não publicado**). Validado em harness + unitários
-(`tests/js/oee.test.mjs`, 8/8). Aditivo; **não** altera produção/apontamento/cálculos existentes.
+**Status: EM PRODUÇÃO (2026-12-01).** `42_maquina_disponibilidade.sql` **aplicada no banco de produção** +
+`app.html` publicado + horas/dia cadastradas pelo usuário, validado logado. Validado antes em harness +
+unitários (`tests/js/oee.test.mjs`, 8/8). Aditivo; **não** altera produção/apontamento/cálculos existentes.
 
 **Decisões (travadas com o usuário):** granularidade = **sub-máquina**; turno **fixo** (horas/dia constante);
 **setup conta como operação** na Disponibilidade; dias úteis = **seg–sex** (regra fixa no cálculo, sem coluna).
@@ -1267,13 +1267,14 @@ só como fallback. Só frontend/texto, nenhuma mudança de cálculo.
 colunas sem rolagem — `.ktbl-card{overflow:hidden}` vencia o `.kpi-scroll`. Corrigido com `style="overflow:auto"`
 no wrapper + `table{width:max-content;min-width:100%}` → rolagem horizontal.
 
-**PENDENTE:** aplicar o `42_` (usuário), cadastrar horas/dia por sub, publicar o `app.html`; depois validar logado.
+**CONCLUÍDO (2026-12-01):** `42_` aplicado em produção, horas/dia cadastradas, `app.html` publicado e validado logado.
 
 ## 25. Relatórios em PDF na aba KPIs (2026-12-01)
 
-**Status:** branch `feat/acoes-prioridade`; só **frontend**, **não publicado**. Validado em harness (geral + operador).
+**Status: EM PRODUÇÃO (2026-12-01).** Publicado no `app.html` e validado logado (geral + operador).
 **Método:** impressão do navegador — gera uma página formatada em nova janela (`window.open` + `window.print()`),
 o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar continua como está). Só leitura.
+**Segurança:** `pdfTabela`/`pdfCard` escapam toda célula com `apEsc` (fix XSS da revisão automática, 2026-12-01).
 
 - **Infra** (`pdfDoc`/`pdfAbrir`/`pdfCard`/`pdfTabela`/`pdfFiltrosHtml`): documento A4 com **logo** (lido do
   `<img>` do cabeçalho via `pdfLogo()`), cabeçalho vermelho, cards, tabelas zebradas e rodapé com data. CSS com
@@ -1291,4 +1292,4 @@ o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar c
   de desempenho (ver o delta do operador vs o estimado).
 - `window._kpiReport` guardado junto do `window._kpiExport` em `renderKpiTabelas`.
 
-**PENDENTE:** validar os PDFs logado em homologação (logo/observações reais) com o `app.html` publicado lá.
+**VALIDADO em produção (2026-12-01):** PDFs (geral + operador com comparativo real × estimado e observações).
