@@ -1170,3 +1170,43 @@ inclui CDEG 17/17, A3 8/8, A4-lock) e publicado em produção (banco `40_`/`41_`
 
 **PENDENTE:** validação logada (login/navegação) em produção com conta real; remover o backup local
 `app.html.backup-producao-<sha>` após a janela de estabilização.
+
+**Encerramento A4 (2026-11-30):** fase A4 dada por **concluída e em produção** (banco `40_`/`41_` + `app.html`
+na `main`; testes homolog A4 31/31). Restam só os dois itens de higiene acima (validação logada em prod +
+remoção do backup local) — nenhuma mudança de código/banco pendente na A4.
+
+## 23. Redesign visual da aba KPIs (dashboard premium) (2026-11-30)
+
+**Status:** branch `feat/acoes-prioridade`; só **frontend** (`app.html`), **NÃO publicado**. Validado
+visualmente em harness local com dados sintéticos (desktop/tablet/mobile + estados vazios) e pela suíte
+(Camada B 38/38). Nenhuma consulta, RPC, migration ou cálculo novo — **só apresentação**.
+
+**Regra central:** o redesign é **100% visual**. Toda a camada de dados/fórmulas da §4/§16 (`v_operacao_kpi`,
+`v_parada_detalhe`, `v_ordem_materia`, `kBasesLiquidas`/`kBase`/`kOsMetros`/`kRodar`, cascata, desperdício
+real × vs previsto, m²/ICMS/IPI) permanece **intacta** — só mudou o HTML/CSS de saída e foram adicionados
+*builders* puros que consomem os MESMOS agregados já calculados em `renderKpiTabelas`.
+
+- **Header + filtros:** título "KPIs de Produção" + subtítulo com o período; ações **Atualizar** (`renderKPIs()`)
+  e **Exportar** (`kpiExportar()` → XLSX já carregado, monta o workbook a partir de `window._kpiExport`, sem
+  consulta nova; respeita permissão: colunas financeiras da MP só com `_podeEditar`). Barra de filtros com
+  rótulos + **Aplicar filtros** e **Limpar** (`kpiLimparFiltros`); os `onchange` de antes continuam.
+- **6 cards premium** (`kpiCard`): Tempo rodando, Paradas, Produzido, Desperdício real, Desvio produção,
+  Desvio setup — ícone, valor, unidade, rodapé e **badge comparativo**. O comparativo "vs período anterior"
+  (`kpiCompBadge`/`kpiPeriodoAnterior`/`kpiAgrega`) é calculado **em memória** da mesma janela deslocada
+  (sem query); período `tudo`/sem base → badge neutro "sem base anterior". Desvio prod./setup comparam **vs
+  estimado** (fórmula antiga `kPct`).
+- **3 gráficos** (SVG/divs, sem libs): `kpiChartProducao` (barras real×previsto por dia, série de
+  `kpiSerieDias`), `kpiChartParadas` (donut por motivo, de `v_parada_detalhe`), `kpiChartAproveitamento`
+  (**aproveitamento de tempo = rodando ÷ (rodando+paradas)** + sparkline de tendência; **rótulo honesto —
+  NÃO é OEE**; OEE/Disponibilidade seguem na fase 2 por exigirem turnos → estado vazio explica isso).
+- **Desempenho por máquina** (`kpiRankingMaquinas`): ranking com barra horizontal (∝ tempo), dot de status,
+  eficiência = aderência `prod_est ÷ prod_real` e **detalhe expansível** (`kpiToggleRk`) com as colunas
+  antigas por máquina.
+- **Matéria-prima:** resumo financeiro em cards + tabela; **custo/ICMS/IPI só com `window._podeEditar`**
+  (sem permissão mostra só m²) — reforça a proteção financeira da §20 (a view já anula para não-editor).
+- **OS com maior desvio:** top-10 por |desvio %| (estimado=previsto a rodar, real=rodado, clique →
+  `kpiAbrirOS` preservado); "**Ver todas as OS**" revela a tabela detalhada completa (`kOsTabela`).
+- **Estados vazios elegantes** (`kpiEmpty`) em cada painel; a visão pessoal do **operador**
+  (`renderKpiOperador`) ganhou os mesmos cards premium. Responsivo: grid de 6→3→2→1 colunas por breakpoint.
+
+**PENDENTE:** publicar o `app.html` da branch (deploy manual do usuário) e validar com login real em produção.
