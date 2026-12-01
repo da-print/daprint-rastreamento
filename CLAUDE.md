@@ -383,7 +383,8 @@ apontamento (ver `aplicar_apontamento`).
 **`37_pedidos_preco_margem.sql`** (MARGEM REAL: tabela **`pedidos_precos`** [pedido+item PK: `preco_un`, `comissao_pct`, `emissao`, `uf`] com RLS `posso_editar()` + RPC aditiva `atualizar_pedidos_extra` que a preenche no upload; **NÃO** mexe na RPC crítica `upload_pedidos_abertos`; idempotente — ver §19) →
 **`38*`/`39_`** (proteção financeira A1/A2/A3 — ver §20/§20.1) →
 **`40_ordem_operacoes_lock.sql`** (optimistic locking: coluna `ordem_operacoes.lock_version` + trigger `trg_oo_bump_lock_version` que a incrementa a cada UPDATE; **EM PRODUÇÃO** — ver §22) →
-**`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`.
+**`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
+**`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **NÃO aplicada** — ver §24). Rollback: `42_..._rollback.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1219,7 +1220,39 @@ de custo p/ gestor; operador na visão pessoal **sem** financeiro). Suíte de le
 
 **PENDENTE:** publicar o `app.html` da branch (deploy manual do usuário).
 
-**Próximo (fase 2, aprovado p/ planejar — 2026-11-30):** OEE / Disponibilidade. O "Aproveitamento de Tempo"
-atual = `rodando ÷ (rodando+paradas)` do apontamento — **não é OEE**. Falta o **cadastro de horas disponíveis
-por máquina/turno** (tabela de turnos/calendário, §7) p/ a Disponibilidade; Performance (via `vel_est`) e
-Qualidade (via desperdício) já são calculáveis. Exige migration (autorização explícita) + novo painel OEE.
+**Próximo (fase 2 — CONSTRUÍDA, ver §24):** OEE / Disponibilidade. O "Aproveitamento de Tempo"
+atual = `rodando ÷ (rodando+paradas)` do apontamento — **não é OEE**. A fase 2 (migration `42_` + painel OEE)
+foi construída na branch; falta **aplicar o `42_` e cadastrar as horas/dia**.
+
+## 24. OEE / Disponibilidade — fase 2 (2026-12-01)
+
+**Status:** branch `feat/acoes-prioridade`; migration **`42_maquina_disponibilidade.sql`** escrita (**NÃO aplicada** —
+entregue p/ o usuário aplicar) + frontend na branch (**não publicado**). Validado em harness + unitários
+(`tests/js/oee.test.mjs`, 8/8). Aditivo; **não** altera produção/apontamento/cálculos existentes.
+
+**Decisões (travadas com o usuário):** granularidade = **sub-máquina**; turno **fixo** (horas/dia constante);
+**setup conta como operação** na Disponibilidade; dias úteis = **seg–sex** (regra fixa no cálculo, sem coluna).
+
+**Backend (`42_`, idempotente):** coluna `maquinas_sub.horas_disp_dia numeric` (0–24; NULL = não cadastrado →
+fica fora do OEE) + check `maquinas_sub_horas_disp_dia_chk`. **Sem RLS nova** — segue a RLS atual de `maquinas_sub`
+(SELECT authenticated; escrita gestor/editor). Rollback: `42_..._rollback.sql` (dropa coluna+constraint).
+
+**Frontend (`app.html`):**
+- `window._dispReady` = coluna existe (`'horas_disp_dia' in MAQUINAS_SUB_DB[0]`), setado ao carregar `maquinas_sub`.
+- **Cadastro:** input **"Horas/dia"** por sub-máquina na aba **Máquinas** (ao lado de Velocidade/R$h), gate `_dispReady`
+  → `atualizarDispSub(id,val)` grava `maquinas_sub.horas_disp_dia` (valida 0–24).
+- **Painel "OEE / Disponibilidade"** no KPIs (full-width, após os 3 gráficos; `kpiPainelOEE`): OEE geral + fatores
+  Disponibilidade/Performance/Qualidade + tabela por sub-máquina. Degrada com estado vazio se `42_` não aplicado
+  ou sem horas cadastradas no período.
+- **Fórmulas (puras, testadas):** `kpiOEE(rows,dispMap,janela)` + `kContaDiasUteis(de,ate)` (seg–sex) + `kpiJanela(per,rows)`
+  (período limitado usa seus limites; "tudo" usa min..max dos apontamentos):
+  - **Disponibilidade** = `(Σ setup_real_min + Σ prod_real_min) ÷ (horas/dia × dias úteis seg–sex × 60)`.
+  - **Performance** = `Σ qtd_real ÷ Σ (prod_real_min/60 × vel_est)` (produção real ÷ teórica à vel. nominal).
+  - **Qualidade** = `(Σ rodado − Σ refugo) ÷ Σ rodado`, refugo operacional = `rodado − kBase` (mesma base do desperdício real).
+  - **OEE** = `min(Disp,1) × min(Perf,1) × min(Qual,1)` (cada fator ≤100%, OEE nunca passa de 100%; o % cru de cada
+    fator é exibido, podendo passar de 100%).
+
+**Limitações v1:** sem feriados/manutenção programada (conta todo seg–sex do período) — etapa 2b; OEE só em períodos
+com dias úteis; sub que mistura unidades (m/un) é caso raro (cada op é consistente internamente).
+
+**PENDENTE:** aplicar o `42_` (usuário), cadastrar horas/dia por sub, publicar o `app.html`; depois validar logado.

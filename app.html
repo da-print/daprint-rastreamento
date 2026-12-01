@@ -1682,6 +1682,8 @@ async function recarregarDoBanco(silencioso, light){
     base[2].data.forEach(function(v){VENDEDORES_DEPARA[v.codigo]=v.nome_exibicao;});
     MAQUINAS_GRUPOS_DB=base[3].data||[];
     MAQUINAS_SUB_DB=base[4].data||[];
+    // _dispReady = o 42_ (horas disponíveis/dia por sub) foi aplicado -> libera cadastro + OEE
+    window._dispReady = (MAQUINAS_SUB_DB.length>0) && ('horas_disp_dia' in MAQUINAS_SUB_DB[0]);
     reconstruirMaquinas();
 
     // Materias-primas (degrada se o 20_ ainda nao foi aplicado).
@@ -2544,6 +2546,86 @@ function kpiAgrega(rows){
   a.rodando=a.setup+a.prod;
   return a;
 }
+// ===== OEE / Disponibilidade (fase 2) — métrica REAL por sub-máquina =====
+// Conta dias úteis (seg–sex) no intervalo [de,ate] inclusive, pelo dia local.
+function kContaDiasUteis(de,ate){
+  if(de==null||ate==null)return 0;
+  var d=new Date(de); d.setHours(0,0,0,0);
+  var end=new Date(ate); end.setHours(0,0,0,0);
+  var n=0,guard=0;
+  while(d.getTime()<=end.getTime()&&guard<4000){ var wd=d.getDay(); if(wd>=1&&wd<=5)n++; d.setDate(d.getDate()+1); guard++; }
+  return n;
+}
+// Janela efetiva do período p/ o tempo disponível. Período limitado usa seus limites;
+// "tudo" usa o span dos apontamentos filtrados (min..max data_ref).
+function kpiJanela(per,rows){
+  var minR=null,maxR=null;
+  rows.forEach(function(o){ var t=kpiDataRef(o); if(t==null||isNaN(t))return; if(minR==null||t<minR)minR=t; if(maxR==null||t>maxR)maxR=t; });
+  var de=(per&&per.de!=null)?per.de:minR;
+  var ate=(per&&per.ate!=null)?per.ate:(per?Date.now():maxR);
+  if(de==null||ate==null)return null;
+  return {de:de,ate:ate};
+}
+// OEE por sub-máquina. dispMap: 'grupo||nome' -> horas_disp_dia. janela={de,ate}.
+// Disponibilidade = tempo operando (setup+produção, setup CONTA) ÷ tempo disponível
+//   (horas/dia × dias úteis seg–sex × 60). Performance = produção real ÷ produção teórica
+//   à velocidade nominal (Σ prod_real_min/60 × vel_est). Qualidade = (rodado − refugo) ÷
+//   rodado (refugo operacional = rodado − kBase). OEE = Disp×Perf×Qual (cada fator ≤100%).
+function kpiOEE(rows,dispMap,janela){
+  if(!janela)return null;
+  var diasUteis=kContaDiasUteis(janela.de,janela.ate);
+  if(diasUteis<=0)return {subs:[],geral:null,diasUteis:0};
+  var bySub={};
+  rows.forEach(function(o){
+    var nome=o.maquina; if(!nome)return;
+    var key=(o.grupo||'')+'||'+nome;
+    var a=(bySub[key]=bySub[key]||{grupo:o.grupo,nome:nome,oper:0,qtd:0,teor:0,refugo:0});
+    a.oper+=kNum(o.setup_real_min)+kNum(o.prod_real_min);
+    var q=kNum(o.qtd_real); a.qtd+=q;
+    a.teor+=kNum(o.prod_real_min)/60*kNum(o.vel_est);
+    a.refugo+=Math.max(0,q-kBase(o));
+  });
+  var subs=[],gOper=0,gDisp=0,gQtd=0,gTeor=0,gRef=0;
+  Object.keys(bySub).forEach(function(k){
+    var a=bySub[k], h=dispMap[k];
+    if(h==null||!(h>0))return; // sem horas cadastradas -> fora do OEE
+    var dispMin=h*60*diasUteis;
+    var disp=dispMin>0?a.oper/dispMin:0;
+    var perf=a.teor>0?a.qtd/a.teor:0;
+    var qual=a.qtd>0?(a.qtd-a.refugo)/a.qtd:0;
+    var oee=Math.min(disp,1)*Math.min(perf,1)*Math.min(qual,1);
+    subs.push({grupo:a.grupo,nome:a.nome,disp:disp,perf:perf,qual:qual,oee:oee});
+    gOper+=a.oper; gDisp+=dispMin; gQtd+=a.qtd; gTeor+=a.teor; gRef+=a.refugo;
+  });
+  subs.sort(function(a,b){return b.oee-a.oee;});
+  if(!subs.length)return {subs:[],geral:null,diasUteis:diasUteis};
+  var gd=gDisp>0?gOper/gDisp:0, gp=gTeor>0?gQtd/gTeor:0, gq=gQtd>0?(gQtd-gRef)/gQtd:0;
+  var geral={disp:gd,perf:gp,qual:gq,oee:Math.min(gd,1)*Math.min(gp,1)*Math.min(gq,1)};
+  return {subs:subs,geral:geral,diasUteis:diasUteis};
+}
+function kPctN(x){ return kFmt((Number(x)||0)*100)+'%'; }
+function kOeeCor(v){ v=Number(v)||0; return v>=0.85?'var(--ok)':(v>=0.65?'var(--warn)':'var(--danger)'); }
+// painel OEE (barra geral + fatores + tabela por sub). Degrada com estado vazio.
+function kpiPainelOEE(oee){
+  if(!window._dispReady)return kpiEmpty('OEE requer cadastro de horas','Cadastre as horas disponíveis/dia por sub-máquina na aba Máquinas (requer a migration 42_). Aí o OEE aparece aqui.','pulse');
+  if(!oee||!oee.geral){
+    if(oee&&oee.diasUteis<=0)return kpiEmpty('Sem dias úteis no período','O período selecionado não tem dias úteis (seg–sex) para calcular o tempo disponível.','pulse');
+    return kpiEmpty('Sem horas cadastradas no período','Nenhuma sub-máquina com apontamento no período tem horas/dia cadastradas. Preencha na aba Máquinas.','pulse');
+  }
+  var g=oee.geral;
+  var fator=function(lbl,v){ return '<div style="flex:1;min-width:92px;background:var(--bg3);border-radius:9px;padding:9px 11px"><div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--text3);font-weight:600">'+lbl+'</div><div style="font-size:18px;font-weight:800;margin-top:2px;color:'+kOeeCor(v)+'">'+kPctN(v)+'</div></div>'; };
+  var top='<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px">'+
+    '<div style="flex:0 0 auto"><div style="font-size:40px;font-weight:800;letter-spacing:-.02em;color:'+kOeeCor(g.oee)+'">'+kPctN(g.oee)+'</div>'+
+      '<div style="font-size:11px;color:var(--text3)">OEE geral · '+oee.diasUteis+' dias úteis</div></div>'+
+    '<div style="flex:1;display:flex;gap:10px;flex-wrap:wrap;min-width:260px">'+fator('Disponibilidade',g.disp)+fator('Performance',g.perf)+fator('Qualidade',g.qual)+'</div></div>';
+  var linhas=oee.subs.map(function(s){
+    return '<tr><td class="l">'+apEsc(kGnome(s.grupo))+' · '+apEsc(s.nome)+'</td>'+
+      '<td>'+kPctN(s.disp)+'</td><td>'+kPctN(s.perf)+'</td><td>'+kPctN(s.qual)+'</td>'+
+      '<td style="font-weight:800;color:'+kOeeCor(s.oee)+'">'+kPctN(s.oee)+'</td></tr>';
+  }).join('');
+  var tbl='<div class="ktbl-card kpi-scroll"><table><thead><tr><th class="l">Sub-máquina</th><th>Disponib.</th><th>Perform.</th><th>Qualidade</th><th>OEE</th></tr></thead><tbody>'+linhas+'</tbody></table></div>';
+  return top+tbl;
+}
 // janela do período anterior (mesmo comprimento, imediatamente antes). null se indefinido (tudo).
 function kpiPeriodoAnterior(per){
   if(!per||per.de==null)return null;
@@ -2966,6 +3048,9 @@ function renderKpiTabelas(){
   }
   // série diária p/ gráficos
   var serie=kpiSerieDias(rows);
+  // OEE / Disponibilidade (fase 2): horas disponíveis por sub (do 42_) + janela do período
+  var dispMap={}; (MAQUINAS_SUB_DB||[]).forEach(function(s){ if(s&&s.horas_disp_dia!=null&&Number(s.horas_disp_dia)>0)dispMap[(s.grupo||'')+'||'+s.nome]=Number(s.horas_disp_dia); });
+  var oee=window._dispReady?kpiOEE(rows,dispMap,kpiJanela(per,rows)):null;
   // export (dados já agregados; nada de consulta nova)
   window._kpiExport={
     'Resumo':[['Indicador','Valor'],['Tempo rodando (min)',rodando],['Setup (min)',sSetup],['Produção (min)',sProd],['Paradas (min)',sPar],['Produzido 1ª etapa (m)',sQtd],['Previsto a rodar (m)',sRodar],['Líquido (m)',sBase],['Desperdício real (m)',dRealFis],['Desvio produção (min)',desvio],['Desp. setup (m)',sDespS],['OS',nOs]],
@@ -2980,8 +3065,9 @@ function renderKpiTabelas(){
     '<div class="kgrid-3">'+
       kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie),'Metros bons produzidos por dia (barra vermelha) × o previsto a rodar (barra cinza). Agrega todas as etapas que rodaram no dia.')+
       kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin),'Distribuição do tempo parado por motivo no período, a partir dos apontamentos de parada.')+
-      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'Tempo rodando ÷ (tempo rodando + paradas), 100% só do tempo APONTADO. É o aproveitamento do tempo que a máquina esteve em operação; NÃO é OEE nem Disponibilidade — estes exigem as horas disponíveis por turno de cada máquina (ainda não cadastradas).')+
+      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'Tempo rodando ÷ (tempo rodando + paradas), 100% só do tempo APONTADO. É o aproveitamento do tempo que a máquina esteve em operação; é um atalho — o OEE/Disponibilidade abaixo usa as horas disponíveis por turno.')+
     '</div>'+
+    '<div class="kpanel-wrap">'+kp('target','OEE / Disponibilidade','por sub-máquina',kpiPainelOEE(oee),'OEE = Disponibilidade × Performance × Qualidade, por sub-máquina. Disponibilidade = tempo operando (setup + produção) ÷ horas disponíveis (horas/dia × dias úteis seg–sex). Performance = produção real ÷ produção teórica à velocidade nominal. Qualidade = (rodado − refugo) ÷ rodado. Cadastre as horas/dia na aba Máquinas.')+'</div>'+
     '<div class="kgrid-2">'+
       kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr),'Barra = tempo de produção da máquina no período. Eficiência = aderência = tempo estimado ÷ tempo real da produção (≥100% = rodou dentro ou abaixo do tempo previsto). Clique para o detalhe.')+
       kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat,'m² de substrato consumido por OS (produção + setup), convertido pela largura. Custo/ICMS/IPI usam o snapshot de preço de cada OS'+(podeFin?'':' (visível só para gestor/editor)')+'.')+
@@ -3963,6 +4049,7 @@ function renderMaquinas(){
             '<span style="font-size:12px;color:var(--text3)">Velocidade:</span>'+
             '<input class="obs-input" style="width:110px" type="number" value="'+(s.velocidade!=null?s.velocidade:'')+'" placeholder="usa grupo" onchange="atualizarVelocidadeSub('+s.id+',this.value)">'+
             (window._mpTipoReady?('<span style="font-size:12px;color:var(--text3)">R$/h:</span><input class="obs-input" style="width:90px" type="number" step="0.01" value="'+(CUSTO_HORA_SUB[String(s.id)]!=null?CUSTO_HORA_SUB[String(s.id)]:'')+'" placeholder="0,00" onchange="atualizarCustoHoraSub('+s.id+',this.value)">'):'')+
+            (window._dispReady?('<span style="font-size:12px;color:var(--text3)" title="Horas disponíveis por dia (turno fixo) — base da Disponibilidade/OEE. Dias úteis seg–sex.">Horas/dia:</span><input class="obs-input" style="width:80px" type="number" step="0.5" min="0" max="24" value="'+(s.horas_disp_dia!=null?s.horas_disp_dia:'')+'" placeholder="ex. 8,5" onchange="atualizarDispSub('+s.id+',this.value)">'):'')+
             '<label style="font-size:12px;color:var(--text);display:inline-flex;align-items:center;gap:4px" title="Calcula por página (carreiras × repetições), como a batida. Ex.: VOREY."><input type="checkbox" '+(s.por_pagina?'checked':'')+' onchange="atualizarPorPaginaSub('+s.id+',this.checked)"> por página</label>'+
             (s.por_pagina?('<span style="font-size:12px;color:var(--text3)">Págs/h:</span><input class="obs-input" style="width:100px" type="number" value="'+(s.velocidade_pagina!=null?s.velocidade_pagina:'')+'" placeholder="páginas/h" onchange="atualizarVelocidadePaginaSub('+s.id+',this.value)">'):'')+
             '<button class="btn-sec" onclick="removerSubMaquina('+s.id+')">Remover</button>'+
@@ -4056,6 +4143,17 @@ async function atualizarVelocidadeSub(id,val){
   var vel=parseInt(val);
   try{
     var r=await supabaseClient.from('maquinas_sub').update({velocidade:isNaN(vel)?null:vel}).eq('id',id);
+    if(r.error)throw r.error;
+    await recarregarConfigMaquinas(true);
+  }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
+}
+// Fase 2 (OEE): horas disponíveis/dia (turno fixo) por sub-máquina. Requer o 42_ (_dispReady).
+async function atualizarDispSub(id,val){
+  if(!window._dispReady){ alert('Aplique o 42_maquina_disponibilidade.sql para usar as horas/dia.'); return; }
+  var h=val===''||val==null?null:parseFloat(String(val).replace(',','.'));
+  if(h!=null&&(isNaN(h)||h<0||h>24)){ alert('Informe horas/dia entre 0 e 24.'); return; }
+  try{
+    var r=await supabaseClient.from('maquinas_sub').update({horas_disp_dia:h}).eq('id',id);
     if(r.error)throw r.error;
     await recarregarConfigMaquinas(true);
   }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
