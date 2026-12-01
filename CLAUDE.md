@@ -1208,5 +1208,18 @@ real × vs previsto, m²/ICMS/IPI) permanece **intacta** — só mudou o HTML/CS
   `kpiAbrirOS` preservado); "**Ver todas as OS**" revela a tabela detalhada completa (`kOsTabela`).
 - **Estados vazios elegantes** (`kpiEmpty`) em cada painel; a visão pessoal do **operador**
   (`renderKpiOperador`) ganhou os mesmos cards premium. Responsivo: grid de 6→3→2→1 colunas por breakpoint.
+- **Ícones de ajuda** (`kHelp`/`kpiTip`, ícone "i" em círculo): em cada um dos 6 cards e em cada painel,
+  com tooltip explicando o indicador (abre no hover/foco e no clique/toque; fecha ao clicar fora). Só texto
+  descritivo; nenhuma mudança de cálculo.
 
-**PENDENTE:** publicar o `app.html` da branch (deploy manual do usuário) e validar com login real em produção.
+**Validação (2026-11-30):** E2E de leitura na **homologação** (Camada C) com login real **gestor + operador**
+(`tests/e2e/specs/07_kpis.spec.ts` — 6 cards, filtros, exportar, 3 gráficos, ranking, matéria-prima com rótulo
+de custo p/ gestor; operador na visão pessoal **sem** financeiro). Suíte de leitura **11/12** (1 skip de escrita).
+38/38 unitários. Sem regressão (02_ordens/03_config_os OK), sem gravação.
+
+**PENDENTE:** publicar o `app.html` da branch (deploy manual do usuário).
+
+**Próximo (fase 2, aprovado p/ planejar — 2026-11-30):** OEE / Disponibilidade. O "Aproveitamento de Tempo"
+atual = `rodando ÷ (rodando+paradas)` do apontamento — **não é OEE**. Falta o **cadastro de horas disponíveis
+por máquina/turno** (tabela de turnos/calendário, §7) p/ a Disponibilidade; Performance (via `vel_est`) e
+Qualidade (via desperdício) já são calculáveis. Exige migration (autorização explícita) + novo painel OEE.

@@ -1020,7 +1020,13 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     #kpis-view .kpi-limpar{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text3);font-size:12.5px;font-weight:600;cursor:pointer}
     #kpis-view .kpi-limpar:hover{color:var(--accent);border-color:var(--accent)}
     #kpis-view #kpi-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
-    #kpis-view .kcard{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 15px;box-shadow:var(--kpi-sh);position:relative;overflow:hidden;min-width:0}
+    #kpis-view .kcard{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 15px;box-shadow:var(--kpi-sh);position:relative;overflow:visible;min-width:0}
+    #kpis-view .khelp{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.3px solid var(--text4);color:var(--text4);font-size:10px;font-weight:700;font-style:italic;font-family:Georgia,'Times New Roman',serif;line-height:1;cursor:help;flex:none;user-select:none}
+    #kpis-view .khelp:hover,#kpis-view .khelp:focus{border-color:var(--accent);color:var(--accent);outline:none}
+    #kpis-view .khelp-i{pointer-events:none}
+    #kpis-view .khelp-pop{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:234px;max-width:72vw;background:var(--text);color:var(--card);font-size:11.5px;font-weight:500;font-style:normal;line-height:1.5;padding:9px 12px;border-radius:9px;box-shadow:0 10px 28px rgba(0,0,0,.24);z-index:50;text-align:left;white-space:normal;letter-spacing:0;text-transform:none}
+    #kpis-view .khelp-pop:before{content:'';position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:var(--text)}
+    #kpis-view .khelp:hover .khelp-pop,#kpis-view .khelp:focus .khelp-pop,#kpis-view .khelp.show .khelp-pop{display:block}
     #kpis-view .kcard .kc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
     #kpis-view .kcard .kc-ic{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none}
     #kpis-view .kcard .kc-ic svg{width:17px;height:17px}
@@ -2515,12 +2521,16 @@ function kpiCard(o){
   var badge='';
   if(o.badge){ badge='<div class="kbadge '+o.badge.cls+'">'+(o.badge.arrow||'')+'<span>'+o.badge.txt+'</span>'+(o.badge.ctx?' <span class="kb-ctx">'+o.badge.ctx+'</span>':'')+'</div>'; }
   return '<div class="kcard">'+
-    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+
+    '<div class="kc-top"><span class="kc-lbl">'+apEsc(o.lbl)+'</span>'+(o.help?kHelp(o.help):'')+
       '<span class="kc-ic" style="background:'+icbg+';color:'+col+'">'+kSvg(o.icon,17)+'</span></div>'+
     '<div class="kc-val">'+o.val+(o.unit?' <small>'+apEsc(o.unit)+'</small>':'')+'</div>'+
     (o.foot?'<div class="kc-foot">'+apEsc(o.foot)+'</div>':'')+
     badge+'</div>';
 }
+// ícone "i" de ajuda: tooltip no hover/foco (CSS) e no clique/toque (toggle)
+function kHelp(txt){ if(!txt)return ''; return '<span class="khelp" tabindex="0" role="button" aria-label="O que é este indicador" onclick="kpiTip(this,event)"><span class="khelp-i">i</span><span class="khelp-pop">'+apEsc(txt)+'</span></span>'; }
+function kpiTip(el,ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); var open=el.classList.contains('show'); document.querySelectorAll('#kpis-view .khelp.show').forEach(function(x){x.classList.remove('show');}); if(!open)el.classList.add('show'); }
+document.addEventListener('click',function(){ var s=document.querySelectorAll('#kpis-view .khelp.show'); if(s.length)s.forEach(function(x){x.classList.remove('show');}); });
 function kArrow(up){ return up?'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>':'<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'; }
 function kpiEmpty(titulo,sub,icon){
   return '<div class="kempty">'+kSvg(icon||'box',34)+'<div class="ke-t">'+apEsc(titulo)+'</div>'+(sub?'<div class="ke-s">'+apEsc(sub)+'</div>':'')+'</div>';
@@ -2835,16 +2845,22 @@ function renderKpiTabelas(){
   var subEl=document.getElementById('kpi-subtitulo'); if(subEl){ var pl=document.getElementById('kpi-periodo'); var ptxt=pl?pl.options[pl.selectedIndex].text:''; subEl.textContent='Desempenho, produtividade e desvios · '+ptxt.toLowerCase(); }
   document.getElementById('kpi-cards').innerHTML=[
     kpiCard({lbl:'Tempo rodando',icon:'play',tone:'ok',val:kHM(rodando),foot:'Setup '+kHM(sSetup)+' + produção '+kHM(sProd),
+      help:'Tempo total de máquina em atividade no período = setup (acerto) + produção, somado entre as etapas. Vem dos apontamentos (não inclui paradas).',
       badge:kpiCompBadge(rodando,pa?pa.rodando:0,temAnt,false)}),
     kpiCard({lbl:'Paradas',icon:'pause',tone:'danger',val:kHM(sPar),foot:kFmt(pctPar)+'% do tempo',
+      help:'Tempo total parado (com motivo) apontado no período. O percentual é sobre o tempo total = rodando + paradas.',
       badge:kpiCompBadge(sPar,pa?pa.par:0,temAnt,true)}),
     kpiCard({lbl:'Produzido',icon:'layers',tone:'ok',val:kFmt(sQtd),unit:'m',foot:'1ª etapa · '+nOs+' OS · líq. '+kFmt(sBase)+' m',
+      help:'Metros bons produzidos, medidos na 1ª etapa que rodou de cada OS (metros não somam entre etapas, pois cada etapa roda em carreiras diferentes). "líq." = quantidade líquida do produto.',
       badge:kpiCompBadge(sQtd,pa?pa.qtd1a:0,temAnt,false)}),
     kpiCard({lbl:'Desperdício real',icon:'trash',tone:'danger',val:(dRealFis>=0?'+':'')+kFmt(dRealFis),unit:'m',foot:(sQtd>0?kFmt(dRealFis/sQtd*100)+'% do produzido':'material (1ª etapa − líquido)'),
+      help:'Material físico a mais que o líquido = rodado da 1ª etapa − quantidade líquida do produto. É o refugo real de substrato da OS (não soma etapas: é o mesmo material nos vários passes).',
       badge:(sBase>0?{cls:(dRealFis<=0?'up':'warn'),txt:(dRealFis>=0?'+':'')+kFmt(dRealFis/sBase*100)+'%',ctx:'a mais que o líquido'}:{cls:'neutral',txt:'—',ctx:'sem base'})}),
     kpiCard({lbl:'Desvio produção',icon:'target',tone:'warn',val:(desvio>=0?'+':'')+fmtMin(desvio),foot:'real × estimado',
+      help:'Diferença entre o tempo REAL de produção e o ESTIMADO (soma das etapas). Positivo = demorou mais que o previsto; negativo = mais rápido.',
       badge:(sProdEst>0?{cls:(Math.abs(desvio/sProdEst*100)<=5?'warn':(desvio<=0?'up':'down')),arrow:kArrow(desvio>=0),txt:kPct(sProd,sProdEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})}),
     kpiCard({lbl:'Desvio setup',icon:'wrench',tone:'info',val:kFmt(sDespS),unit:'m',foot:'estim. '+kFmt(sDespSEst)+' m',
+      help:'Metros de substrato gastos no acerto (setup), reais vs estimados, somados entre as etapas. Mede o desperdício de material na preparação das máquinas.',
       badge:(sDespSEst>0?{cls:(sDespS<=sDespSEst?'up':'down'),arrow:kArrow(sDespS>=sDespSEst),txt:kPct(sDespS,sDespSEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})})
   ].join('');
   // ---- por maquina (agrupado: Tempo | Metros) ----
@@ -2959,19 +2975,19 @@ function renderKpiTabelas(){
     'Materia-prima':[podeFin?['Matéria-prima','OS','m² estim.','m² rodado','Custo bruto','ICMS','IPI']:['Matéria-prima','OS','m² estim.','m² rodado']].concat(matArr.map(function(a){return podeFin?[a.nome,a.nOs,a.m2Est,a.m2Real,a.custo,a.icms,a.ipi]:[a.nome,a.nOs,a.m2Est,a.m2Real];})),
     'OS':[['OS','Cliente','Produto','Estimado (m)','Real (m)','Desvio (m)','Desvio %']].concat(osDesvio.map(function(a){return [a.pedido+'-'+a.item,a.cliente,a.desc,Math.round(a.rodar),Math.round(a.qtd),Math.round(a.dPrev),Math.round(a._pct)];}))
   };
-  function kp(ic,titulo,sub,corpo){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
+  function kp(ic,titulo,sub,corpo,help){ return '<div class="kpanel"><div class="kpanel-h"><span class="kp-ic">'+kSvg(ic,18)+'</span><h3>'+apEsc(titulo)+'</h3>'+(help?kHelp(help):'')+(sub?'<span class="kp-right">'+apEsc(sub)+'</span>':'')+'</div>'+corpo+'</div>'; }
   document.getElementById('kpi-conteudo').innerHTML=
     '<div class="kgrid-3">'+
-      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie))+
-      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin))+
-      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual))+
+      kp('chart','Produção: Real vs. Previsto','metros/dia',kpiChartProducao(serie),'Metros bons produzidos por dia (barra vermelha) × o previsto a rodar (barra cinza). Agrega todas as etapas que rodaram no dia.')+
+      kp('donut','Paradas por Motivo','',kpiChartParadas(parArr,totalParMin),'Distribuição do tempo parado por motivo no período, a partir dos apontamentos de parada.')+
+      kp('pulse','Aproveitamento de Tempo','rodando vs paradas',kpiChartAproveitamento(serie,aproAtual),'Tempo rodando ÷ (tempo rodando + paradas), 100% só do tempo APONTADO. É o aproveitamento do tempo que a máquina esteve em operação; NÃO é OEE nem Disponibilidade — estes exigem as horas disponíveis por turno de cada máquina (ainda não cadastradas).')+
     '</div>'+
     '<div class="kgrid-2">'+
-      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr))+
-      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat)+
+      kp('cog','Desempenho por Máquina','clique p/ detalhar',kpiRankingMaquinas(maqArr),'Barra = tempo de produção da máquina no período. Eficiência = aderência = tempo estimado ÷ tempo real da produção (≥100% = rodou dentro ou abaixo do tempo previsto). Clique para o detalhe.')+
+      kp('box','Matéria-prima'+(podeFin?' (Custo de Produção)':''),'por OS',matFinHtml+tMat,'m² de substrato consumido por OS (produção + setup), convertido pela largura. Custo/ICMS/IPI usam o snapshot de preço de cada OS'+(podeFin?'':' (visível só para gestor/editor)')+'.')+
     '</div>'+
-    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml)+'</div>'+
-    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')))+'</div>';
+    '<div class="kpanel-wrap">'+kp('alert','OS com Maior Desvio de Produção','',osDesvHtml,'OS ordenadas pelo maior desvio percentual de produção = (rodado − previsto a rodar) ÷ previsto a rodar, na 1ª etapa. Clique na linha para o detalhe por etapa.')+'</div>'+
+    '<div class="kpanel-wrap">'+kp('target','Desempenho por Operador','',(Object.keys(po).length?('<div class="ktbl-card kpi-scroll">'+tOp+'</div>'):kpiEmpty('Sem apontamentos por operador','Aparece quando os operadores lançarem produção/setup.','target')),'Tempo de setup e produção, paradas e metros por operador no período. O setup entra para não parecer tempo ocioso.')+'</div>';
 }
 // tabela de OS (linhas clicaveis -> popup de detalhe por maquina/etapa)
 function kOsTabela(list){
