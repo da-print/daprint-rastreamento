@@ -20,7 +20,7 @@ do $$
 declare
   cur text;
   v_os uuid; v_op uuid; v_op2 uuid; v0 int; v1 int; n int; carr int;
-  claims_ges text; ok boolean; verr text; exp jsonb; rws jsonb;
+  claims_ges text; claims_ed text; ok boolean; verr text; exp jsonb; rws jsonb; rc boolean;
 begin
   if not exists (select 1 from public.produtos where codigo_pa like 'TESTE-PA-%') then
     raise exception 'GUARD: seed de homologacao (TESTE-PA-*) ausente — ambiente nao e homolog. ABORTADO.';
@@ -32,9 +32,11 @@ begin
     (3,'A4-3','NAO_EXEC','nao alcancado'),  -- 2o escritor estale casa 0 linhas (sem sobrescrever)
     (4,'A4-4','NAO_EXEC','nao alcancado'),  -- escritor com versao correta grava
     (5,'A4-5','NAO_EXEC','nao alcancado'),  -- RPC atomica REJEITA baseline estale (CONFLITO_VERSAO) sem gravar
-    (6,'A4-6','NAO_EXEC','nao alcancado');  -- RPC atomica grava quando a versao confere
+    (6,'A4-6','NAO_EXEC','nao alcancado'),  -- RPC atomica grava quando a versao confere
+    (7,'A4-7','NAO_EXEC','nao alcancado');  -- SEGURANCA: editor atualiza ops mas NAO marca roteiro_custom (ordens = sou_gestor)
 
   claims_ges := json_build_object('sub',(select id::text from auth.users where email='gestor.homolog@teste.local'),'role','authenticated')::text;
+  claims_ed  := json_build_object('sub',(select id::text from auth.users where email='editor.homolog@teste.local'),'role','authenticated')::text;
   v_os := (select id from public.ordens where pedido=900003 and item=1);
 
   -- A4-1 (static): coluna lock_version NOT NULL default 0 + trigger BEFORE UPDATE
@@ -163,6 +165,36 @@ begin
     if (select roteiro_custom from public.ordens where id=v_os) is not true then
       raise exception 'FAIL||roteiro_custom nao marcado'; end if;
     raise exception 'OK||RPC gravou e bumpou versao';
+  exception when others then
+    update _res_a4 set status=(case when sqlerrm like 'OK||%' then 'PASS' when sqlerrm like 'NX||%' then 'NAO_EXEC' else 'FAIL' end),
+      motivo=(case when sqlerrm like 'OK||%' then 'ok' when sqlerrm like 'FAIL||%' or sqlerrm like 'NX||%' then substr(sqlerrm,position('||' in sqlerrm)+2) else 'erro: '||sqlerrm end) where id=cur;
+  end;
+
+  -- A4-7 (SEGURANCA): EDITOR chama a RPC -> atualiza as OPERACOES (posso_editar), mas NAO
+  -- marca ordens.roteiro_custom (gate sou_gestor). Comprova que o fix nao amplia o editor
+  -- sobre `ordens` e mantem o split da RLS.
+  cur:='A4-7';
+  begin
+    if v_os is null then raise exception 'NX||seed 900003 ausente'; end if;
+    -- baseline conhecido (como gestor): isola ops e zera roteiro_custom
+    perform set_config('request.jwt.claims', claims_ges, true); set local role authenticated;
+    delete from public.ordem_operacoes where ordem_id=v_os;
+    update public.ordens set roteiro_custom=false where id=v_os;
+    insert into public.ordem_operacoes(ordem_id,etapa_idx,grupo,carreiras,status)
+      values (v_os, 89, 'HOMOLOG-IMP', 1, 'aguardando') returning id, lock_version into v_op, v0;
+    exp := jsonb_build_array(jsonb_build_object('id',v_op::text,'lock_version',v0));
+    rws := jsonb_build_array(jsonb_build_object('etapa_idx',89,'carreiras',5));
+    -- agora como EDITOR
+    perform set_config('request.jwt.claims', claims_ed, true); set local role authenticated;
+    if public.meu_papel() <> 'editor' then raise exception 'FAIL||CTX papel=%', public.meu_papel(); end if;
+    perform public.salvar_config_os(v_os, exp, true, rws);
+    -- verificacao como GESTOR (evita depender da visibilidade RLS do editor nas leituras)
+    perform set_config('request.jwt.claims', claims_ges, true); set local role authenticated;
+    select carreiras into carr from public.ordem_operacoes where id=v_op;
+    select roteiro_custom into rc from public.ordens where id=v_os;
+    if carr <> 5 then raise exception 'FAIL||editor nao atualizou as operacoes (carreiras=%, esperado 5)', carr; end if;
+    if rc is distinct from false then raise exception 'FAIL||editor marcou roteiro_custom=% (AMPLIACAO; esperado false)', rc; end if;
+    raise exception 'OK||editor atualiza ops; roteiro_custom intacto (sem ampliacao)';
   exception when others then
     update _res_a4 set status=(case when sqlerrm like 'OK||%' then 'PASS' when sqlerrm like 'NX||%' then 'NAO_EXEC' else 'FAIL' end),
       motivo=(case when sqlerrm like 'OK||%' then 'ok' when sqlerrm like 'FAIL||%' or sqlerrm like 'NX||%' then substr(sqlerrm,position('||' in sqlerrm)+2) else 'erro: '||sqlerrm end) where id=cur;

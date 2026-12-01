@@ -79,7 +79,14 @@ begin
       and o.status = 'aguardando';
   end if;
 
-  update public.ordens set roteiro_custom = true where id = p_ordem_id;
+  -- `ordens` tem RLS de ESCRITA gestor-only (policy "ordens: gestor escreve" = sou_gestor()).
+  -- Como esta RPC e SECURITY DEFINER, marcar roteiro_custom sem gate AMPLIARIA o editor
+  -- sobre `ordens` (que a RLS nao permite) — e divergiria do comportamento atual (no caminho
+  -- cliente o UPDATE de `ordens` por um editor casa 0 linhas por RLS). Mantem o split:
+  -- so o GESTOR marca roteiro_custom; o editor atualiza apenas as operacoes (posso_editar).
+  if public.sou_gestor() then
+    update public.ordens set roteiro_custom = true where id = p_ordem_id;
+  end if;
 end $fn$;
 
 revoke all     on function public.salvar_config_os(uuid,jsonb,boolean,jsonb) from public, anon;
