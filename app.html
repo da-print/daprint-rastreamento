@@ -923,11 +923,13 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <input id="fichas-busca" placeholder="Buscar código ou descrição" oninput="renderFichasLista()" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px">
-      <button class="btn-sec" onclick="baixarModeloFichas()"><i class="ti ti-file-download"></i> Modelo Excel</button>
       <button class="btn-sec" onclick="exportarFichas()"><i class="ti ti-download"></i> Backup (baixar)</button>
+      <span id="fichas-edit-tools" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn-sec" onclick="baixarModeloFichas()"><i class="ti ti-file-download"></i> Modelo Excel</button>
       <button class="btn-sec" onclick="document.getElementById('fichas-file').click()"><i class="ti ti-upload"></i> Importar Excel</button>
       <input type="file" id="fichas-file" accept=".xlsx,.xls" style="display:none" onchange="importarFichas(this)">
       <button class="btn-primary" onclick="abrirFicha('')">+ Novo produto</button>
+      </span>
     </div>
   </div>
   <div id="fichas-conteudo"></div>
@@ -1662,6 +1664,8 @@ function aplicarPermissoesUI(){
   ['tab-categorias','tab-usuarios','tab-historico','tab-vendedores','tab-maquinas'].forEach(function(id){ var t=document.getElementById(id); if(t)t.style.display=ehGestor?'':'none'; });
   window._podeEditar = perm('acao_editar');
   window._ehOperador = (PERFIL.papel==='visualizador_maquina');
+  // Aba Fichas: ferramentas de edição (Modelo/Importar/Novo) só para quem edita.
+  try{ var _fet=document.getElementById('fichas-edit-tools'); if(_fet)_fet.style.display=window._podeEditar?'flex':'none'; }catch(e){}
   // Sidebar: cada item aparece conforme o flag ver_<aba> do papel (gestor vê tudo).
   try{
     document.querySelectorAll('#side-nav .sb-i[data-aba]').forEach(function(el){
@@ -5000,7 +5004,7 @@ async function verFichaItem(pa,pedido,item){
     var pode=!!window._podeEditar;
     var head='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">'+
       '<div><h3 style="margin:0;font-size:16px">Ficha técnica</h3>'+
-      '<div style="font-size:12px;color:var(--text3)">'+vfEsc(pa)+' · OS '+apEsc(pedido+'-'+item)+'</div></div>'+
+      '<div style="font-size:12px;color:var(--text3)">'+vfEsc(pa)+(pedido?(' · OS '+apEsc(pedido+'-'+item)):'')+'</div></div>'+
       '<button class="carr-x" onclick="fecharVerFicha()">✕</button></div>';
     if(!prod){
       o.querySelector('.modal-box').innerHTML=head+'<div class="ap-hint">Este produto ainda não tem ficha técnica cadastrada.</div>'+
@@ -6037,6 +6041,7 @@ function abrirFichaDaOS(){
   abrirFicha(pa);
 }
 async function abrirFicha(codigoPa){
+  if(!window._podeEditar){ alert('Sem permissão para editar fichas.'); return; }
   FICHA_PA=(codigoPa||'').toUpperCase();
   document.getElementById('ficha-titulo').textContent='Ficha técnica · '+FICHA_PA;
   document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
@@ -6055,6 +6060,7 @@ function fecharFicha(){document.getElementById('modal-ficha').style.display='non
 // Espelho: abre uma NOVA ficha pre-preenchida com os parametros de outra (codigo em
 // branco p/ voce digitar o novo). Copia dimensoes, MP, conversoes e roteiro.
 async function espelharFicha(pa){
+  if(!window._podeEditar){ alert('Sem permissão para editar fichas.'); return; }
   pa=(pa||'').toUpperCase();
   FICHA_PA=null;
   document.getElementById('ficha-titulo').textContent='Nova ficha · espelho de '+pa;
@@ -7161,7 +7167,7 @@ async function renderFichas(){
     var ords=(await supabaseClient.from('ordens').select('produto_codigo')).data||[];
     var rot={}; etapas.forEach(function(e){(rot[e.produto_codigo]=rot[e.produto_codigo]||[]).push(e.grupo);});
     var mpMap={}; (MATERIAS_PRIMAS||[]).forEach(function(m){ mpMap[m.id]=m.nome+(m.fornecedor?(' · '+m.fornecedor):''); });
-    FICHAS_LISTA=prods.map(function(p){return {codigo:p.codigo_pa,descricao:p.descricao||'',cores:p.cores||0,roteiro:rot[p.codigo_pa]||[],materia:(p.materia_prima_id!=null?(mpMap[p.materia_prima_id]||'(MP inativa)'):(p.substrato||'')),larg:p.larg_etiqueta||0,alt:p.alt_etiqueta||0,gap:p.gap_etiqueta||0};});
+    FICHAS_LISTA=prods.map(function(p){return {codigo:p.codigo_pa,descricao:p.descricao||'',cores:p.cores||0,roteiro:rot[p.codigo_pa]||[],materia:(p.materia_prima_id!=null?(mpMap[p.materia_prima_id]||p.substrato||'(MP inativa)'):(p.substrato||'')),larg:p.larg_etiqueta||0,alt:p.alt_etiqueta||0,gap:p.gap_etiqueta||0};});
     var tem={}; prods.forEach(function(p){tem[p.codigo_pa]=true;});
     var seen={}; FICHAS_SEMFICHA=[];
     // PR (revenda) e SE (serviço) nao sao fichas de produto: ficam de fora.
@@ -7177,7 +7183,7 @@ function renderFichasLista(){
   var q=(document.getElementById('fichas-busca').value||'').toLowerCase().trim();
   var lista=FICHAS_LISTA.filter(function(f){ return !q||f.codigo.toLowerCase().indexOf(q)>=0||(f.descricao||'').toLowerCase().indexOf(q)>=0||(f.materia||'').toLowerCase().indexOf(q)>=0; });
   var html='';
-  if(FICHAS_SEMFICHA.length){
+  if(FICHAS_SEMFICHA.length && window._podeEditar){
     var ab=!!window._semFichaAberto;
     html+='<div class="semficha-card'+(ab?' aberto':'')+'">'+
       '<div class="semficha-h" onclick="toggleSemFicha()"><i class="ti ti-chevron-'+(ab?'down':'right')+'"></i><b>Produtos em OS sem ficha</b><span class="semficha-n">'+FICHAS_SEMFICHA.length+'</span></div>'+
@@ -7193,8 +7199,9 @@ function renderFichasLista(){
       var matTxt=f.materia?apEsc(f.materia):'<span style="color:var(--text3)">—</span>';
       var fmtTxt=(f.larg>0&&f.alt>0)?(fichaDim(f.larg)+' × '+fichaDim(f.alt)+' mm'):'<span style="color:var(--text3)">—</span>';
       return '<tr><td style="font-weight:700">'+apEsc(f.codigo)+'</td><td>'+apEsc(f.descricao)+'</td><td>'+matTxt+'</td><td style="white-space:nowrap">'+fmtTxt+'</td><td>'+f.cores+'</td><td>'+rotTxt+'</td>'+
-        '<td style="white-space:nowrap"><button class="btn-sec" onclick="abrirFicha('+jsAttr(f.codigo)+')">Editar</button> <button class="btn-sec" title="Criar nova ficha a partir desta" onclick="espelharFicha('+jsAttr(f.codigo)+')">Espelhar</button>'+
-        (window._podeEditar?(' <button class="btn-sec" title="Clientes, preços e comissão deste produto" onclick="abrirPrecosCliente('+jsAttr(f.codigo)+')">Clientes/Preços</button>'):'')+'</td></tr>';
+        '<td style="white-space:nowrap">'+(window._podeEditar
+          ? '<button class="btn-sec" onclick="abrirFicha('+jsAttr(f.codigo)+')">Editar</button> <button class="btn-sec" title="Criar nova ficha a partir desta" onclick="espelharFicha('+jsAttr(f.codigo)+')">Espelhar</button> <button class="btn-sec" title="Clientes, preços e comissão deste produto" onclick="abrirPrecosCliente('+jsAttr(f.codigo)+')">Clientes/Preços</button>'
+          : '<button class="btn-sec" title="Ver ficha (somente leitura)" onclick="verFichaItem('+jsAttr(f.codigo)+',\'\',\'\')">Ver</button>')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
   el.innerHTML=html;
 }
