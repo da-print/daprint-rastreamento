@@ -1346,3 +1346,16 @@ velocidade/tempo). Já era assim para o modo `validacao`; agora vale para **todo
   e **travava o painel** até ser fechada. Agora imprimem por **iframe invisível na própria página** e o
   removem depois — mesmo padrão já usado no `imprimirFiltro`. Removido o `window.print()` inline do `pdfDoc`
   (a impressão é disparada pelo `onload` do iframe), evitando impressão dupla.
+
+**Refinamento (2026-12-02, operador na aba Fichas):**
+- **Operador não edita ficha (só vê):** `ver_fichas` segue visível ao operador (não está em `PERM_GESTOR_TABS`),
+  mas a aba virou **somente-leitura** para quem não tem `acao_editar` (`window._podeEditar`): as ferramentas de
+  edição do cabeçalho (Modelo/Importar/Novo) ficam num `#fichas-edit-tools` ocultado em `aplicarPermissoesUI`;
+  na lista, **Editar/Espelhar/Clientes-Preços** são trocados por um botão **Ver** (abre `verFichaItem` só-leitura);
+  o card "Produtos em OS sem ficha" (cadastrar) só aparece para editor/gestor; e `abrirFicha`/`espelharFicha`
+  ganharam guarda `if(!_podeEditar) return` (defesa, além da RLS de `produtos`).
+- **MP aparecia "(MP inativa)" para o operador:** `MATERIAS_PRIMAS` vem vazio p/ o operador (RLS de
+  `materias_primas` = `posso_editar()`, §20 A1). A **lista de fichas** agora usa o mesmo fallback do painel —
+  `produtos.substrato` (nome da MP gravado no save) quando o nome não está disponível: `mpMap[id] || substrato ||
+  '(MP inativa)'`. `verFichaItem` já caía nesse fallback. Sem mudança de RLS — o nome já é exposto ao operador no
+  painel; valor/m², ICMS, IPI e fornecedor seguem restritos (só aparecem no `verFichaItem` com `_podeEditar`).
