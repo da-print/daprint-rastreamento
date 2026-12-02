@@ -1293,3 +1293,24 @@ o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar c
 - `window._kpiReport` guardado junto do `window._kpiExport` em `renderKpiTabelas`.
 
 **VALIDADO em produção (2026-12-01):** PDFs (geral + operador com comparativo real × estimado e observações).
+
+## 26. Reabrir etapa exige novo setup (2026-12-02)
+
+**Status: CONSTRUÍDO, NÃO aplicado.** Migration `43_reabertura_setup.sql` + ajuste de texto no
+`app.html` (branch `feat/acoes-prioridade`). Aguarda validação em homologação e aplicação em produção
+(ambas pelo fluxo manual/autorização específica). Mudança de **regra de negócio**, aditiva no comportamento.
+
+**Regra:** reabrir uma etapa = reentrar em produção, logo o operador deve **refazer o setup**. Antes o
+evento `reabertura` levava a etapa para `setup_ok` (caía direto em produção, sem novo acerto); agora
+leva para **`aguardando`** (o fluxo volta ao **Iniciar setup**, escolhendo máquina e re-snapshotando
+velocidade/tempo). Já era assim para o modo `validacao`; agora vale para **todos os modos**.
+
+- **`43_reabertura_setup.sql`** (idempotente, `create or replace`): recria `aplicar_apontamento()` e
+  `status_operacao_log(uuid)` **idênticas às de produção**, mudando SÓ a linha do `reabertura` para
+  `'aguardando'`. Preserva o `parada_fim` ciente da fase (§15/`30_`) e o re-snapshot de velocidade no
+  `setup_inicio` (§4). Rollback: `43_reabertura_setup_rollback.sql` (volta ao `setup_ok`/validação).
+- **Frontend:** só os textos de confirmação de `reabrirApontamento` e `reabrirEtapaAnterior` passam a
+  dizer que a etapa volta para AGUARDANDO (refazer o setup). Os botões de ação do modal/painel já são
+  dirigidos pelo `status`, então com a etapa em `aguardando` aparece o **Iniciar setup** automaticamente —
+  sem outra mudança de código. (`reabrirItem`, que é o reabrir do **finalizado manual** via override, não
+  muda: não passa pelo apontamento.)

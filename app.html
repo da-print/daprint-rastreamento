@@ -883,6 +883,36 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 
     <div id="lista-usuarios"></div>
   </div>
+
+  <div id="modal-user-edit" class="modal-overlay" style="display:none">
+    <div class="modal-box" style="max-width:520px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 style="margin:0">Editar usuário</h3>
+        <button class="btn-sec" onclick="fecharUserEdit()">✕</button>
+      </div>
+      <input type="hidden" id="ue-id">
+      <div style="margin-bottom:10px"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Nome</label>
+        <input type="text" id="ue-nome" class="obs-input" style="width:100%"></div>
+      <div style="margin-bottom:10px"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Papel</label>
+        <select id="ue-papel" class="sel-maquina" style="width:100%" onchange="ueAtualizarCampos()">
+          <option value="editor">Editor (edita produção)</option>
+          <option value="visualizador">Visualizador (vê tudo)</option>
+          <option value="visualizador_maquina">Operador (vê só máquina)</option>
+          <option value="representante">Representante (vê seu vendedor)</option>
+          <option value="gestor">Gestor (acesso total)</option>
+        </select></div>
+      <div id="ue-bloco-vendedor" style="margin-bottom:10px;display:none"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Vendedor vinculado</label>
+        <select id="ue-vendedor" class="sel-maquina" style="width:100%"></select></div>
+      <div id="ue-bloco-maquinas" style="margin-bottom:10px;display:none"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Máquinas permitidas (segure Ctrl para várias)</label>
+        <select id="ue-maquinas" class="sel-maquina" style="width:100%;height:120px" multiple></select></div>
+      <div class="ap-hint" style="margin-bottom:10px">O login/e-mail de acesso não é alterado aqui.</div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button class="btn-primary" onclick="salvarUsuarioEdit()">Salvar</button>
+        <button class="btn-sec" onclick="fecharUserEdit()">Cancelar</button>
+        <span class="upload-msg" id="ue-msg"></span>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="fichas-view" style="display:none">
@@ -2871,11 +2901,30 @@ function pdfDoc(titulo,sub,corpo){
     '<div class="rpt-head">'+(logo?'<img src="'+logo+'" alt="">':'<div></div>')+'<div class="rh-tit"><h1>'+apEsc(titulo)+'</h1><div class="rh-sub">'+apEsc(sub||'')+'</div></div></div>'+
     corpo+
     '<div class="rpt-foot"><span>PCP · Monitoramento de Produção</span><span>Gerado em '+apEsc(dt)+'</span></div>'+
-    '</div><script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
+    '</div></body></html>';
 }
 function pdfAbrir(titulo,sub,corpo){
-  var w=window.open('','_blank'); if(!w){ alert('Permita pop-ups/abertura de janela para gerar o PDF.'); return; }
-  w.document.open(); w.document.write(pdfDoc(titulo,sub,corpo)); w.document.close();
+  // Imprime via iframe invisível na própria página (NÃO abre aba/janela nova).
+  // Antes usava window.open: a janela de impressão separada ficava "presa" à aba
+  // principal e travava o painel até ser fechada. Mesmo fix do imprimirFiltro.
+  var docHtml=pdfDoc(titulo,sub,corpo);
+  var antigo=document.getElementById('iframe-pdf');
+  if(antigo)antigo.parentNode.removeChild(antigo);
+  var iframe=document.createElement('iframe');
+  iframe.id='iframe-pdf';
+  iframe.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(iframe);
+  var doc=iframe.contentWindow.document;
+  doc.open();doc.write(docHtml);doc.close();
+  var jaImprimiu=false;
+  function imprimirEremover(){
+    if(jaImprimiu)return;
+    jaImprimiu=true;
+    try{iframe.contentWindow.focus();iframe.contentWindow.print();}catch(e){}
+    setTimeout(function(){if(iframe.parentNode)iframe.parentNode.removeChild(iframe);},500);
+  }
+  iframe.onload=imprimirEremover;
+  setTimeout(imprimirEremover,500);
 }
 function pdfCard(l,v,s){ return '<div class="rpt-card"><div class="c-l">'+apEsc(l)+'</div><div class="c-v">'+apEsc(v)+'</div>'+(s?'<div class="c-s">'+apEsc(s)+'</div>':'')+'</div>'; }
 // SEGURANÇA: escapa TODO valor da célula (dados vindos do banco — descrição, cliente, motivo,
@@ -3616,12 +3665,12 @@ function blocoGrupoImpressaoHtml(g,itensGrupo,gInfo){
       return ia-ib;
     });
     chaves.forEach(function(s){
-      var lista=porSub[s].slice().sort(ordCompare);
+      var lista=porSub[s].slice().sort(ordComparePainel);
       out.push('<tr class="sub-row"><td colspan="10">&gt; '+s+' - '+lista.length+' pedido(s)</td></tr>');
       out.push(lista.map(linhaImpressaoHtml).join(''));
     });
   }else{
-    var lista2=itensGrupo.slice().sort(ordCompare);
+    var lista2=itensGrupo.slice().sort(ordComparePainel);
     out.push(lista2.map(linhaImpressaoHtml).join(''));
   }
   out.push('</tbody></table>');
@@ -4011,7 +4060,7 @@ async function estornarOS(key){
 }
 async function reabrirApontamento(key){
   var r=ITENS.find(function(x){return x.key===key;}); if(!r)return;
-  if(!confirm('Reabrir esta OS? A última etapa volta para produção para correção/estorno.'))return;
+  if(!confirm('Reabrir esta OS? A última etapa volta para AGUARDANDO — será preciso refazer o setup (Iniciar setup) antes de produzir.'))return;
   try{
     var ro=await supabaseClient.from('ordens').select('id').eq('pedido',r.pedido).eq('item',r.item).maybeSingle();
     if(ro.error||!ro.data)throw (ro.error||new Error('OS não encontrada na camada de apontamento.'));
@@ -4028,7 +4077,7 @@ async function reabrirApontamento(key){
 // de novo sobe mais uma etapa p/ tras. So gestor/editor.
 async function reabrirEtapaAnterior(key){
   var r=ITENS.find(function(x){return x.key===key;}); if(!r)return;
-  if(!confirm('Reabrir a última etapa finalizada (ex.: Corte) para retrabalho? Ela volta para produção.'))return;
+  if(!confirm('Reabrir a última etapa finalizada (ex.: Corte) para retrabalho? Ela volta para AGUARDANDO — refaça o setup antes de produzir.'))return;
   try{
     var ro=await supabaseClient.from('ordens').select('id').eq('pedido',r.pedido).eq('item',r.item).maybeSingle();
     if(ro.error||!ro.data)throw (ro.error||new Error('OS não encontrada na camada de apontamento.'));
@@ -4508,6 +4557,7 @@ async function carregarListaUsuarios(){
     var r=await supabaseClient.rpc('listar_usuarios');
     if(r.error)throw r.error;
     var us=r.data||[];
+    window._usersLista=us;
     if(!us.length){el.innerHTML='<div class="vazio">Nenhum usuário cadastrado.</div>';return;}
     el.innerHTML='<table style="width:100%;border-collapse:collapse;font-size:13px">'+
       '<thead><tr><th style="text-align:left;padding:8px;color:var(--text3)">Nome</th>'+
@@ -4526,6 +4576,7 @@ async function carregarListaUsuarios(){
           '<td style="padding:8px;border-top:1px solid var(--border2)">'+rotuloPapel(u.papel)+'</td>'+
           '<td style="padding:8px;border-top:1px solid var(--border2)">'+vinc+'</td>'+
           '<td style="padding:8px;border-top:1px solid var(--border2);text-align:right">'+
+            '<button class="btn-sec" onclick="editarUsuario(\''+u.id+'\')">Editar</button> '+
             '<button class="btn-sec" onclick="redefinirSenhaUsuario(\''+u.id+'\',\''+(u.nome||'').replace(/\'/g,"")+'\')">Redefinir senha</button> '+
             '<button class="btn-sec" onclick="removerUsuario(\''+u.id+'\',\''+(u.nome||'').replace(/\'/g,"")+'\')">Remover</button>'+
           '</td>'+
@@ -4573,6 +4624,51 @@ async function removerUsuario(id,nome){
     alert('Erro ao remover: '+(e.message||e));
   }
 }
+
+// Edicao de usuario (gestor): altera nome/papel/vinculo direto em profiles (RLS: "gestor gerencia").
+// O login/e-mail de acesso NAO muda aqui (dependeria da Edge Function/auth).
+function editarUsuario(id){
+  var u=(window._usersLista||[]).filter(function(x){return x.id===id;})[0];
+  if(!u){alert('Usuário não encontrado. Recarregue a lista.');return;}
+  window._ueUser=u;
+  document.getElementById('ue-id').value=u.id;
+  document.getElementById('ue-nome').value=u.nome||'';
+  document.getElementById('ue-papel').value=u.papel||'editor';
+  document.getElementById('ue-msg').textContent='';
+  ueAtualizarCampos();
+  document.getElementById('modal-user-edit').style.display='flex';
+}
+function ueAtualizarCampos(){
+  var papel=document.getElementById('ue-papel').value, u=window._ueUser||{};
+  document.getElementById('ue-bloco-vendedor').style.display=(papel==='representante')?'block':'none';
+  document.getElementById('ue-bloco-maquinas').style.display=(papel==='visualizador_maquina')?'block':'none';
+  if(papel==='representante'){
+    var sv=document.getElementById('ue-vendedor'), vistos={}, opts='<option value="">- selecione -</option>';
+    (RAW.clientes||[]).forEach(function(c){ if(c.codigo_vendedor&&!vistos[c.codigo_vendedor]){vistos[c.codigo_vendedor]=true;opts+='<option value="'+apEsc(c.codigo_vendedor)+'">'+apEsc(nomeVendedorExibicao(c.vendedor||c.codigo_vendedor))+'</option>';} });
+    sv.innerHTML=opts; if(u.codigo_vendedor)sv.value=u.codigo_vendedor;
+  }
+  if(papel==='visualizador_maquina'){
+    var cur={}; (u.maquinas_permitidas||[]).forEach(function(g){cur[g]=true;});
+    document.getElementById('ue-maquinas').innerHTML=GRUPOS.map(function(g){return '<option value="'+apEsc(g.nome)+'"'+(cur[g.nome]?' selected':'')+'>'+apEsc(g.display||g.nome)+'</option>';}).join('');
+  }
+}
+async function salvarUsuarioEdit(){
+  var id=document.getElementById('ue-id').value, papel=document.getElementById('ue-papel').value;
+  var nome=(document.getElementById('ue-nome').value||'').trim(), msg=document.getElementById('ue-msg');
+  if(!nome){msg.textContent='Informe o nome.';return;}
+  if(id===window._meuUid && papel!=='gestor' && !confirm('Você está alterando o SEU próprio papel para "'+rotuloPapel(papel)+'". Isso pode remover seu acesso de gestor. Continuar?'))return;
+  var payload={nome:nome,papel:papel,codigo_vendedor:null,maquinas_permitidas:null};
+  if(papel==='representante'){ var cv=document.getElementById('ue-vendedor').value; if(!cv){msg.textContent='Selecione o vendedor.';return;} payload.codigo_vendedor=cv; }
+  if(papel==='visualizador_maquina'){ var ms=Array.prototype.slice.call(document.getElementById('ue-maquinas').selectedOptions).map(function(o){return o.value;}); if(!ms.length){msg.textContent='Selecione ao menos uma máquina.';return;} payload.maquinas_permitidas=ms; }
+  msg.textContent='Salvando…';
+  try{
+    var r=await supabaseClient.from('profiles').update(payload).eq('id',id);
+    if(r.error)throw r.error;
+    fecharUserEdit();
+    carregarListaUsuarios();
+  }catch(e){ msg.textContent='Erro ao salvar: '+(e.message||e); }
+}
+function fecharUserEdit(){ document.getElementById('modal-user-edit').style.display='none'; }
 
 function statusClienteLabel(s){
   return{EM_PRODUCAO:'Em produção',EM_CARTEIRA:'Em produção',AGUARDANDO_FATURAMENTO:'Finalizado, aguardando faturamento',FATURADO:'Faturado'}[s]||s;
@@ -6925,12 +7021,41 @@ function renderClientesLista(){
   var lista=(CLIENTES_FISCAL||[]).filter(function(c){ if(!q)return true; return [c.cliente_codigo,c.nome,c.nome_reduzido,c.familia,c.cnpj,c.uf,c.vendedor].some(function(v){return (''+(v||'')).toLowerCase().indexOf(q)>=0;}); });
   var head='<div style="font-size:13px;color:var(--text3);margin-bottom:8px"><b style="color:var(--text);font-size:15px">'+CLIENTES_FISCAL.length+'</b> cliente(s)'+(q?(' · '+lista.length+' no filtro'):'')+'</div>';
   if(!CLIENTES_FISCAL.length){ el.innerHTML=head+'<div class="ap-hint">Nenhum cliente. Use "Importar Excel".</div>'; return; }
-  var rows=lista.slice(0,500).map(function(c){
-    return '<tr><td>'+apEsc(c.cliente_codigo||'')+'</td><td>'+apEsc(c.nome||'')+'</td><td>'+apEsc(c.nome_reduzido||'')+'</td><td>'+apEsc(c.familia||'')+'</td><td>'+apEsc(c.cnpj||'')+'</td><td>'+apEsc(c.uf||'')+'</td><td>'+apEsc(c.vendedor||'')+'</td></tr>';
+  var rows=lista.slice(0,500).map(function(c,i){
+    return '<tr><td>'+apEsc(c.cliente_codigo||'')+'</td><td>'+apEsc(c.nome||'')+'</td><td>'+apEsc(c.nome_reduzido||'')+'</td><td>'+apEsc(c.familia||'')+'</td><td>'+apEsc(c.cnpj||'')+'</td><td>'+apEsc(c.uf||'')+'</td><td>'+apEsc(c.vendedor||'')+'</td>'+
+      '<td style="text-align:right;white-space:nowrap"><button class="btn-sec" title="Ver itens deste cliente" onclick="cliToggle('+i+','+jsAttr(c.cliente_codigo||'')+')"><span id="cliarw-'+i+'">▸</span></button></td></tr>'+
+      '<tr id="clidet-'+i+'" style="display:none"><td colspan="8" style="background:var(--bg3);padding:8px 12px"><div class="cli-det-body"></div></td></tr>';
   }).join('');
-  el.innerHTML='<style>#clientes-conteudo td,#clientes-conteudo th{border-bottom:1px solid var(--border);text-align:left;padding:4px 8px;font-size:13px}#clientes-conteudo th{color:var(--text3);font-size:11px;text-transform:uppercase}</style>'+
-    head+'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Código</th><th>Razão social</th><th>Nome reduzido</th><th>Família</th><th>CNPJ</th><th>UF</th><th>Vendedor</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  el.innerHTML='<style>#clientes-conteudo td,#clientes-conteudo th{border-bottom:1px solid var(--border);text-align:left;padding:4px 8px;font-size:13px}#clientes-conteudo th{color:var(--text3);font-size:11px;text-transform:uppercase}#clientes-conteudo .cli-det-body table{width:100%;border-collapse:collapse}#clientes-conteudo .cli-det-body th{font-size:10px}</style>'+
+    head+'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Código</th><th>Razão social</th><th>Nome reduzido</th><th>Família</th><th>CNPJ</th><th>UF</th><th>Vendedor</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
     (lista.length>500?('<div class="ap-hint" style="margin-top:6px">Mostrando 500 de '+lista.length+'. Refine a busca.</div>'):'');
+}
+// Expande a linha do cliente e carrega (lazy) os PRODUTOS vinculados a ele (produto_preco_cliente),
+// que e o "vinculo" feito em Fichas -> Clientes/Precos. Fonte coerente com o codigo de clientes_fiscal
+// (as ordens usam o codigo do ERP com zeros a esquerda, ex. 000078, por isso nao casam direto).
+function cliPreco(v){ if(v==null||v==='')return '—'; var n=Number(v); if(isNaN(n))return '—'; return 'R$ '+n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4}); }
+async function cliToggle(i,cod){
+  var det=document.getElementById('clidet-'+i), arw=document.getElementById('cliarw-'+i);
+  if(!det)return;
+  if(det.style.display!=='none'){ det.style.display='none'; if(arw)arw.textContent='▸'; return; }
+  det.style.display=''; if(arw)arw.textContent='▾';
+  var body=det.querySelector('.cli-det-body');
+  if(!body||body.getAttribute('data-loaded'))return;
+  body.innerHTML='<div class="ap-hint">Carregando itens…</div>';
+  try{
+    var r=await supabaseClient.from('produto_preco_cliente').select('produto_codigo,preco,preco_um,com_nota,comissao_pct').eq('cliente_codigo',cod).order('produto_codigo');
+    if(r.error)throw r.error;
+    var its=r.data||[];
+    body.setAttribute('data-loaded','1');
+    if(!its.length){ body.innerHTML='<div class="ap-hint">Nenhum produto vinculado a este cliente. Vincule em Fichas → Clientes/Preços.</div>'; return; }
+    var descMap={};
+    try{ var rp=await supabaseClient.from('produtos').select('codigo_pa,descricao').in('codigo_pa',its.map(function(x){return x.produto_codigo;})); (rp.data||[]).forEach(function(p){descMap[p.codigo_pa]=p.descricao||'';}); }catch(e){}
+    var linhas=its.map(function(o){
+      return '<tr><td style="font-weight:600">'+apEsc(o.produto_codigo||'')+'</td><td>'+apEsc(descMap[o.produto_codigo]||'')+'</td><td style="text-align:center;white-space:nowrap">'+cliPreco(o.preco)+' / '+apEsc(o.preco_um||'MI')+'</td><td style="text-align:center">'+(o.com_nota?'Com nota':'Sem nota')+'</td><td style="text-align:center">'+(o.comissao_pct!=null?(fichaDim(o.comissao_pct)+'%'):'—')+'</td></tr>';
+    }).join('');
+    body.innerHTML='<div style="font-size:11px;color:var(--text3);margin-bottom:4px">'+its.length+' produto(s) vinculado(s)</div>'+
+      '<table><thead><tr><th>Produto</th><th>Descrição</th><th style="text-align:center">Preço</th><th style="text-align:center">Nota</th><th style="text-align:center">Comissão</th></tr></thead><tbody>'+linhas+'</tbody></table>';
+  }catch(e){ body.innerHTML='<div class="ap-hint">Erro ao carregar os itens: '+apEsc(e.message||e)+'</div>'; }
 }
 function importarClientes(input){
   if(!input.files||!input.files[0])return;
@@ -7031,12 +7156,12 @@ async function renderFichas(){
   var el=document.getElementById('fichas-conteudo'); if(!el)return;
   el.innerHTML='<div style="color:var(--text3);padding:14px">Carregando…</div>';
   try{
-    var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao,cores,materia_prima_id,substrato').order('codigo_pa')).data||[];
+    var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao,cores,materia_prima_id,substrato,larg_etiqueta,alt_etiqueta,gap_etiqueta').order('codigo_pa')).data||[];
     var etapas=(await supabaseClient.from('produto_etapas').select('produto_codigo,grupo,ordem').order('ordem')).data||[];
     var ords=(await supabaseClient.from('ordens').select('produto_codigo')).data||[];
     var rot={}; etapas.forEach(function(e){(rot[e.produto_codigo]=rot[e.produto_codigo]||[]).push(e.grupo);});
     var mpMap={}; (MATERIAS_PRIMAS||[]).forEach(function(m){ mpMap[m.id]=m.nome+(m.fornecedor?(' · '+m.fornecedor):''); });
-    FICHAS_LISTA=prods.map(function(p){return {codigo:p.codigo_pa,descricao:p.descricao||'',cores:p.cores||0,roteiro:rot[p.codigo_pa]||[],materia:(p.materia_prima_id!=null?(mpMap[p.materia_prima_id]||'(MP inativa)'):(p.substrato||''))};});
+    FICHAS_LISTA=prods.map(function(p){return {codigo:p.codigo_pa,descricao:p.descricao||'',cores:p.cores||0,roteiro:rot[p.codigo_pa]||[],materia:(p.materia_prima_id!=null?(mpMap[p.materia_prima_id]||'(MP inativa)'):(p.substrato||'')),larg:p.larg_etiqueta||0,alt:p.alt_etiqueta||0,gap:p.gap_etiqueta||0};});
     var tem={}; prods.forEach(function(p){tem[p.codigo_pa]=true;});
     var seen={}; FICHAS_SEMFICHA=[];
     // PR (revenda) e SE (serviço) nao sao fichas de produto: ficam de fora.
@@ -7045,6 +7170,8 @@ async function renderFichas(){
   }catch(e){ el.innerHTML='<div style="color:var(--text3);padding:14px">Erro ao carregar as fichas. O schema 13_ foi aplicado?<br>'+apEsc(e.message||e)+'</div>'; }
 }
 function toggleSemFicha(){ window._semFichaAberto=!window._semFichaAberto; renderFichasLista(); }
+// formata uma dimensao em mm (sem zeros/pontos desnecessarios): 90, 112,5
+function fichaDim(n){ n=Number(n)||0; return (Math.round(n*100)/100).toString().replace('.',','); }
 function renderFichasLista(){
   var el=document.getElementById('fichas-conteudo'); if(!el)return;
   var q=(document.getElementById('fichas-busca').value||'').toLowerCase().trim();
@@ -7060,11 +7187,12 @@ function renderFichasLista(){
   var totalCad=FICHAS_LISTA.length;
   html+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;color:var(--text3)"><i class="ti ti-package" style="color:var(--accent);font-size:18px"></i><span><b style="color:var(--text);font-size:15px">'+totalCad+'</b> produto'+(totalCad!==1?'s':'')+' cadastrado'+(totalCad!==1?'s':'')+(q?(' · '+lista.length+' no filtro'):'')+'</span></div>';
   if(!lista.length){ html+='<div style="color:var(--text3);padding:14px">Nenhuma ficha cadastrada ainda.</div>'; el.innerHTML=html; return; }
-  html+='<div class="table-wrap"><table><thead><tr><th>Código</th><th>Descrição</th><th>Matéria-prima</th><th>Cores</th><th>Roteiro</th><th></th></tr></thead><tbody>'+
+  html+='<div class="table-wrap"><table><thead><tr><th>Código</th><th>Descrição</th><th>Matéria-prima</th><th>Formato (L×A)</th><th>Cores</th><th>Roteiro</th><th></th></tr></thead><tbody>'+
     lista.map(function(f){
       var rotTxt=f.roteiro.map(function(g){return '<span class="ap-chip">'+apEsc(dispNome(g)||g)+'</span>';}).join(' ')||'<span style="color:var(--text3)">sem roteiro</span>';
       var matTxt=f.materia?apEsc(f.materia):'<span style="color:var(--text3)">—</span>';
-      return '<tr><td style="font-weight:700">'+apEsc(f.codigo)+'</td><td>'+apEsc(f.descricao)+'</td><td>'+matTxt+'</td><td>'+f.cores+'</td><td>'+rotTxt+'</td>'+
+      var fmtTxt=(f.larg>0&&f.alt>0)?(fichaDim(f.larg)+' × '+fichaDim(f.alt)+' mm'):'<span style="color:var(--text3)">—</span>';
+      return '<tr><td style="font-weight:700">'+apEsc(f.codigo)+'</td><td>'+apEsc(f.descricao)+'</td><td>'+matTxt+'</td><td style="white-space:nowrap">'+fmtTxt+'</td><td>'+f.cores+'</td><td>'+rotTxt+'</td>'+
         '<td style="white-space:nowrap"><button class="btn-sec" onclick="abrirFicha('+jsAttr(f.codigo)+')">Editar</button> <button class="btn-sec" title="Criar nova ficha a partir desta" onclick="espelharFicha('+jsAttr(f.codigo)+')">Espelhar</button>'+
         (window._podeEditar?(' <button class="btn-sec" title="Clientes, preços e comissão deste produto" onclick="abrirPrecosCliente('+jsAttr(f.codigo)+')">Clientes/Preços</button>'):'')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
@@ -7125,10 +7253,14 @@ async function exportarFichas(){
     var prods=(await supabaseClient.from('produtos').select('*').order('codigo_pa')).data||[];
     var convs=(await supabaseClient.from('produto_conversoes').select('*')).data||[];
     var etapas=(await supabaseClient.from('produto_etapas').select('*').order('ordem')).data||[];
+    var acabs=[]; try{ acabs=(await supabaseClient.from('produto_acabamentos').select('*')).data||[]; }catch(e){ acabs=[]; }
     mostrarProgresso('Montando planilha…',60);
-    var cmap={}, emap={};
+    var cmap={}, emap={}, amap={};
     convs.forEach(function(c){(cmap[c.produto_codigo]=cmap[c.produto_codigo]||[]).push(c);});
     etapas.forEach(function(e){(emap[e.produto_codigo]=emap[e.produto_codigo]||[]).push(e);});
+    acabs.forEach(function(a){(amap[a.produto_codigo]=amap[a.produto_codigo]||[]).push(a);});
+    // mapa id->MP (nome/fornecedor/tipo) para o detalhamento legivel
+    var mpFull={}; (MATERIAS_PRIMAS||[]).forEach(function(m){ mpFull[m.id]={nome:m.nome||('MP '+m.id),fornecedor:m.fornecedor||'',tipo:m.tipo||''}; });
     var data=[['Código','Descrição','Substrato','Larg. substrato','Larg. etiqueta','Alt. etiqueta','Gap','Cores','Conversões','Roteiro']];
     prods.forEach(function(p){
       var cv=(cmap[p.codigo_pa]||[]).map(function(c){return (c.um||'')+':'+(c.fator||0);}).join(';');
@@ -7141,6 +7273,30 @@ async function exportarFichas(){
     });
     var ws=XLSX.utils.aoa_to_sheet(data), wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,'Fichas');
+    // 2a aba: detalhamento legivel (nao reimportavel; so para leitura/conferencia)
+    var impLabel={sem:'Sem impressão',digital:'Digital',flexo:'Flexo'};
+    var det=[['Código','Descrição','Material','Fornecedor','Larg. substrato (mm)','Formato L×A (mm)','Gap (mm)','Passo (mm)','Cores','Impressão','Acabamentos','Roteiro','Conversões']];
+    prods.forEach(function(p){
+      var mp=(p.materia_prima_id!=null?mpFull[p.materia_prima_id]:null);
+      var matNome=mp?mp.nome:(p.substrato||'');
+      var matForn=mp?mp.fornecedor:'';
+      var larg=Number(p.larg_etiqueta)||0, alt=Number(p.alt_etiqueta)||0, gap=Number(p.gap_etiqueta)||0;
+      var fmt=(larg>0&&alt>0)?(fichaDim(larg)+' × '+fichaDim(alt)):'';
+      var passo=(alt+gap)>0?fichaDim(alt+gap):'';
+      var acabTxt=(amap[p.codigo_pa]||[]).sort(function(a,b){return (a.ordem||0)-(b.ordem||0);}).map(function(a){
+        var m=mpFull[a.materia_prima_id]; if(!m)return 'MP '+a.materia_prima_id;
+        return m.nome+(m.tipo?(' ('+m.tipo+')'):'')+(m.fornecedor?(' · '+m.fornecedor):'');
+      }).join('; ');
+      var rotTxt=(emap[p.codigo_pa]||[]).sort(function(a,b){return (a.ordem||0)-(b.ordem||0);}).map(function(e){
+        var fl=[]; if(e.acab_verniz)fl.push('verniz'); if(e.acab_laminacao)fl.push('laminação');
+        var rep=(e.repeticoes||1)>1?(' ×'+e.repeticoes+' rep'):'';
+        return (dispNome(e.grupo)||e.grupo)+' ×'+(e.carreiras||1)+' carr'+rep+(fl.length?(' ('+fl.join('+')+')'):'');
+      }).join(' → ');
+      var cvTxt=(cmap[p.codigo_pa]||[]).map(function(c){return (c.um||'')+'='+(c.fator||0);}).join('; ');
+      det.push([p.codigo_pa,p.descricao||'',matNome,matForn,larg||'',fmt,gap||'',passo,p.cores||'',(impLabel[p.impressao]||p.impressao||''),acabTxt,rotTxt,cvTxt]);
+    });
+    var wsd=XLSX.utils.aoa_to_sheet(det);
+    XLSX.utils.book_append_sheet(wb,wsd,'Detalhado');
     var hoje=new Date().toISOString().slice(0,10);
     XLSX.writeFile(wb,'backup_fichas_'+hoje+'.xlsx');
     fecharProgresso();
