@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-01.
+Última atualização: 2026-12-02.
 
 ## 1. Visão geral
 
@@ -384,7 +384,8 @@ apontamento (ver `aplicar_apontamento`).
 **`38*`/`39_`** (proteção financeira A1/A2/A3 — ver §20/§20.1) →
 **`40_ordem_operacoes_lock.sql`** (optimistic locking: coluna `ordem_operacoes.lock_version` + trigger `trg_oo_bump_lock_version` que a incrementa a cada UPDATE; **EM PRODUÇÃO** — ver §22) →
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
-**`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`.
+**`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
+**`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1296,9 +1297,9 @@ o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar c
 
 ## 26. Reabrir etapa exige novo setup (2026-12-02)
 
-**Status: CONSTRUÍDO, NÃO aplicado.** Migration `43_reabertura_setup.sql` + ajuste de texto no
-`app.html` (branch `feat/acoes-prioridade`). Aguarda validação em homologação e aplicação em produção
-(ambas pelo fluxo manual/autorização específica). Mudança de **regra de negócio**, aditiva no comportamento.
+**Status: EM PRODUÇÃO (2026-12-02).** Migration `43_reabertura_setup.sql` aplicada no banco + `app.html`
+publicado. Validada antes em homologação (aplicando o mesmo `43_`; reabrir passou a mostrar "Iniciar
+setup"). Mudança de **regra de negócio**, aditiva no comportamento.
 
 **Regra:** reabrir uma etapa = reentrar em produção, logo o operador deve **refazer o setup**. Antes o
 evento `reabertura` levava a etapa para `setup_ok` (caía direto em produção, sem novo acerto); agora
@@ -1314,3 +1315,34 @@ velocidade/tempo). Já era assim para o modo `validacao`; agora vale para **todo
   dirigidos pelo `status`, então com a etapa em `aguardando` aparece o **Iniciar setup** automaticamente —
   sem outra mudança de código. (`reabrirItem`, que é o reabrir do **finalizado manual** via override, não
   muda: não passa pelo apontamento.)
+
+## 27. Ajustes de painel/fichas/clientes/usuários + fix do PDF (2026-12-02)
+
+**Status: EM PRODUÇÃO (2026-12-02).** Só frontend (`app.html`, commit `8528218` na branch
+`feat/acoes-prioridade`); sem schema. Validado item a item pelo usuário. Testes Camada B 46/46.
+
+- **Painel — impressão respeita a ordenação (`blocoGrupoImpressaoHtml`):** a impressão passou a ordenar
+  por `ordComparePainel` (o mesmo seletor "Ordenar" do painel: prioridade/entrega/matéria-prima/cliente/
+  produto/saldo) em vez de `ordCompare` (que era sempre prioridade). Em "Prioridade" o resultado é igual ao
+  de antes.
+- **Fichas — coluna Formato + backup detalhado:** a lista (`renderFichas`/`renderFichasLista`) ganhou a
+  coluna **Formato (L×A)** (carrega `larg_etiqueta`/`alt_etiqueta`; helper `fichaDim`). O **Backup**
+  (`exportarFichas`) mantém a 1ª aba **reimportável intacta** e adiciona uma 2ª aba **"Detalhado"**
+  (não reimportável, só leitura) com, por ficha: material·fornecedor, larg. substrato, formato L×A, gap,
+  passo, cores, impressão, acabamentos (de `produto_acabamentos`), roteiro legível e conversões.
+- **Clientes — expandir para ver os itens vinculados (`cliToggle`):** seta ▸/▾ à direita de cada linha;
+  ao expandir, consulta **lazy** `produto_preco_cliente` por `cliente_codigo` (= o vínculo feito em
+  Fichas → Clientes/Preços) e lista produto, descrição, preço/UM, nota e comissão. **Decisão:** a fonte é
+  `produto_preco_cliente`, NÃO `ordens` — as OS carregam o código do ERP com **zeros à esquerda**
+  (ex. `000078`), que não casa com o código "cru" de `clientes_fiscal` (`78`); já o preço/ficha usa o
+  mesmo código cru. (Histórico de OS por cliente exigiria normalizar os zeros — ficou de fora.)
+- **Usuários — editar (`editarUsuario`/`salvarUsuarioEdit`):** botão **Editar** por linha → modal
+  (`#modal-user-edit`) altera **nome, papel, máquinas permitidas, vendedor** gravando **direto em
+  `profiles`** (RLS `profiles: gestor gerencia` = `sou_gestor()`, sem Edge Function/deploy). Guarda contra
+  o gestor rebaixar o próprio papel. **Troca de login/e-mail NÃO entra aqui** (dependeria da Edge Function
+  `gerenciar-usuarios`/auth). A lista fica em `window._usersLista` (de `listar_usuarios`).
+- **KPIs — fix do travamento do PDF (`pdfAbrir`/`pdfDoc`):** os relatórios **Relatório PDF** e **PDF
+  operador** deixaram de abrir **janela/aba separada** (`window.open`), que ficava "presa" à aba principal
+  e **travava o painel** até ser fechada. Agora imprimem por **iframe invisível na própria página** e o
+  removem depois — mesmo padrão já usado no `imprimirFiltro`. Removido o `window.print()` inline do `pdfDoc`
+  (a impressão é disparada pelo `onload` do iframe), evitando impressão dupla.
