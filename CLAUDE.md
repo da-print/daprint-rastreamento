@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-02.
+Última atualização: 2026-12-06.
 
 ## 1. Visão geral
 
@@ -1359,3 +1359,47 @@ velocidade/tempo). Já era assim para o modo `validacao`; agora vale para **todo
   `produtos.substrato` (nome da MP gravado no save) quando o nome não está disponível: `mpMap[id] || substrato ||
   '(MP inativa)'`. `verFichaItem` já caía nesse fallback. Sem mudança de RLS — o nome já é exposto ao operador no
   painel; valor/m², ICMS, IPI e fornecedor seguem restritos (só aparecem no `verFichaItem` com `_podeEditar`).
+
+## 28. Painel — M/L da ficha com apontamento OFF (2026-12-06)
+
+**Status: EM PRODUÇÃO (2026-12-06).** Só frontend (`app.html`, commit `d470bb7` na branch
+`feat/acoes-prioridade`); sem schema/migration (lê colunas que já existem nas ops materializadas).
+Validado item a item pelo usuário. Testes Camada B 46/46.
+
+**Problema:** no **modo manual** (grupo com `apontamento_ativo=false`) a coluna **M/L** do painel mostrava
+o `r.ml` **da planilha de upload** (coluna "M/L a produzir" do ERP), não a estimativa calculada da ficha.
+Para batida/UN a planilha vem vazia → M/L zerado.
+
+**Mudança (3 partes, só exibição; produção/apontamento/KPIs intocados):**
+- **M/L total lê a ficha no manual.** Quando o item não é dirigido por apontamento mas tem op materializada,
+  o M/L total = `desp_setup_est + qtd_rodar_est` da etapa (com a unidade da etapa: m/l ou un). "M/L rest." e
+  "Tempo rest." seguem **"—"** no manual (decisão do usuário: sem apontamento não há quanto já foi feito).
+  Item **sem ficha** (sem op) mantém o `r.ml` da planilha como fallback.
+- **Lê a etapa do GRUPO onde o item está, não a 1ª do roteiro.** A "etapa atual" do roteiro (`opAtual`) é a
+  1ª não-finalizada por `etapa_idx`; no manual **nada finaliza** as etapas, então ela fica presa na 1ª (ex.:
+  PRE-IMPRESSAO `validacao`, estimativa 0) mesmo depois de o gestor **arrastar** o item para outra fila por
+  override (ex.: impressão já feita → item solto na BATIDA). Agora o M/L usa `mlOpManual(r)`: prefere a
+  estimativa da etapa cujo `grupo` == grupo exibido (`r.grupo`, via mapa `estPorGrupo` por OS), cai na
+  `opAtual` se o grupo exibido não tem etapa no roteiro, e por fim no `r.ml`. (Caso real que motivou:
+  `PA000000000061`, OS 11828-9, batida/UN — mostrava 0 por ler a PRE-IMPRESSAO.)
+- **Total do cabeçalho do grupo/sub soma o M/L EXIBIDO.** Os totais da barra de carga passaram de
+  `metrosReais` (planilha) para o helper **`mlExibido(r)`**, que replica a regra do `mlCell` (apontamento →
+  setup+produção; manual → ficha da etapa do grupo; sem ficha → planilha). Antes o total divergia da soma
+  das linhas.
+
+**Pontos de código:** `mlOpManual`/`mlExibido` (perto de `metrosReais`), `estPorGrupo` no `APONT_ESTADO`
+(em `recarregarDoBanco`) + exposto em `r.estPorGrupo` (no `processarTudo`), fallback no `linhaHtml` (`oa`/
+`mlFicha`/`mlCell`/`mlUnit`) e os dois `reduce` de total em `renderPainel`. **`mlExibido` e o `mlCell` do
+`linhaHtml` precisam ficar em sincronia** (a regra de exibição mora nos dois lugares).
+
+**Config da OS no manual:** o botão **Configurações desta OS** (Ações) já funcionava para itens OFF e o
+`salvarConfigOS` já recalcula as ops + recarrega; com o M/L agora lendo a ficha, mudar **carreiras** ou
+**roteiro** reflete no M/L total após salvar. **Largura da MP** recalcula m²/custo, **não** o M/L linear
+(`metros = (etiquetas÷carreiras)×passo÷1000`; largura só entra no m²).
+
+**Fora do escopo (decisão do usuário):** o subtotal de M/L da aba **Entregas por data** continua somando o
+`r.ml` da planilha — só o painel de produção foi alinhado. "M/L rest."/"Tempo rest." no manual ficam "—"
+(não há apontamento manual para informar o quanto já rodou).
+
+**Limitação de teste:** a mudança é de renderização do painel (não coberta pela Camada B nem pelos E2E de
+leitura atuais) — conferência **visual**.
