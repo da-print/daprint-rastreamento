@@ -1772,6 +1772,14 @@ async function recarregarDoBanco(silencioso, light){
       lerTabelaCompleta('pcp','*',['numero_ordem']),
       lerTabelaCompleta('faturamento','*',['pedido','item','nf_key'])
     ]);
+    // PREFETCH (perf): dispara em PARALELO as leituras independentes pesadas
+    // (produtos + ordens + ordem_operacoes). Mesmas queries e resultados de antes
+    // — consumidas abaixo nos MESMOS pontos; só deixa os round-trips em voo ao
+    // mesmo tempo (reduz a cadeia sequencial de ~250ms x N para ~1 ida). O
+    // .then(r=>r) força o builder lazy do supabase-js a disparar imediatamente.
+    var _pProdutos = supabaseClient.from('produtos').select('codigo_pa,materia_prima_id,substrato').then(function(r){return r;});
+    var _pOrdens = lerTabelaCompleta('ordens','id,pedido,item',['pedido','item']);
+    var _pOps = lerTabelaCompleta('ordem_operacoes','*',['ordem_id','etapa_idx']);
     // tabelas pequenas/que mudam nas acoes: sempre relidas
     var base=await Promise.all([
       lerTabelaCompleta('overrides','*',['pedido','item','entrega_key']),
@@ -1810,7 +1818,7 @@ async function recarregarDoBanco(silencioso, light){
     // Mapa leve produto -> nome da materia-prima (p/ ordenar a fila do painel por MP).
     // Degrada em silencio: se nao der, a ordenacao por MP so fica vazia.
     try{ var mpById={}; (MATERIAS_PRIMAS||[]).forEach(function(m){mpById[String(m.id)]=m.nome;});
-      var rpp=await supabaseClient.from('produtos').select('codigo_pa,materia_prima_id,substrato');
+      var rpp=await _pProdutos;
       MP_NOME_POR_PA={};
       if(rpp&&!rpp.error){ (rpp.data||[]).forEach(function(p){
         MP_NOME_POR_PA[p.codigo_pa]=(p.materia_prima_id!=null&&mpById[String(p.materia_prima_id)])||p.substrato||''; }); }
@@ -1829,8 +1837,8 @@ async function recarregarDoBanco(silencioso, light){
     // (try/catch: se a camada de apontamento ainda nao existir, nao quebra o load.)
     APONT_ESTADO={};
     try{
-      var aOrd=await lerTabelaCompleta('ordens','id,pedido,item',['pedido','item']);
-      var aOps=await lerTabelaCompleta('ordem_operacoes','*',['ordem_id','etapa_idx']);
+      var aOrd=await _pOrdens;
+      var aOps=await _pOps;
       if(!aOrd.error&&!aOps.error){
         var opsPorOrdem={};
         (aOps.data||[]).forEach(function(o){(opsPorOrdem[o.ordem_id]=opsPorOrdem[o.ordem_id]||[]).push(o);});
