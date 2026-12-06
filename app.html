@@ -6867,7 +6867,7 @@ var MR={items:[],loaded:false,skipped:0};
 // Lê SÓ atributos físicos via views de apoio (v_mp_fisico / v_produto_acab_fisico, ver 44_),
 // liberadas a todos os papéis — NUNCA valor/ICMS/IPI/fornecedor. Não usa custoProduto (que
 // depende de MATERIAS_PRIMAS, restrita a gestor/editor); a quantidade vem de custoEsts (MP-free).
-var DEM={grupos:null,loaded:false,aberto:{},gruposAberto:{},filtroTipo:'',filtroMp:'',filtroLargura:'',filtroBusca:'',sort:{}};
+var DEM={grupos:null,loaded:false,aberto:{},gruposAberto:{},filtroTipo:'',filtroMp:'',filtroLargura:'',filtroBusca:'',filtroEntrega:'',sort:{}};
 // Itens já PRODUZIDOS (aguardando faturamento / finalizados): fora da demanda de MP.
 // Sinal = o mesmo do painel: todas as etapas finalizadas por apontamento, ou finalizado manual (override).
 function demItensFinalizados(){
@@ -6895,11 +6895,13 @@ function demAgrega(pedidos,prodMap,etpMap,convMap,acabLinks,mpById,qtyFn){
   var agg={};
   (pedidos||[]).forEach(function(r){
     var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];
-    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,produto:r.produto||pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,cliente:r.cliente_nome_origem||''}; }
+    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,produto:r.produto||pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,cliente:r.cliente_nome_origem||'',entrega:null}; }
     a.saldo+=Number(r.saldo)||0;
+    // parcelas podem ter datas distintas → fica a MENOR entrega (a que manda na necessidade). ISO 'YYYY-MM-DD' compara como texto.
+    if(r.entrega && (!a.entrega || String(r.entrega)<a.entrega)) a.entrega=String(r.entrega);
   });
   var SUB={},LAM={},RIB={};
-  function novoItem(a,extra){ var o={cliente:a.cliente,produto:a.produto,pa:a.pa,descricao:a.descricao,pedido:a.pedido,item:a.item,qtdPedido:a.saldo,um:a.um,ml:0,m2:0}; for(var k in extra)o[k]=extra[k]; return o; }
+  function novoItem(a,extra){ var o={cliente:a.cliente,produto:a.produto,pa:a.pa,descricao:a.descricao,pedido:a.pedido,item:a.item,qtdPedido:a.saldo,um:a.um,entrega:a.entrega,ml:0,m2:0}; for(var k in extra)o[k]=extra[k]; return o; }
   function add(bucket,gk,hdr,item){ var g=bucket[gk]; if(!g){ g=bucket[gk]=hdr; g.itens=[]; g.totalML=0; g.totalM2=0; } g.itens.push(item); g.totalML+=item.ml||0; g.totalM2+=item.m2||0; }
   Object.keys(agg).forEach(function(k){
     var a=agg[k], prod=prodMap[a.pa]; if(!prod||!(Number(a.saldo)>0))return;
@@ -6993,17 +6995,32 @@ function demSetTipo(v){ DEM.filtroTipo=v||'';
 function demSetMp(v){ DEM.filtroMp=v||''; demPintar(); }
 function demSetLargura(v){ DEM.filtroLargura=(v===''||v==null)?'':v; demPintar(); }
 function demSetBusca(v){ DEM.filtroBusca=v||''; demPintarBlocos(); } // só os blocos, p/ não perder o foco do input
-// Filtro (reusado pela tela e pelo PDF): Tipo + Matéria-prima (nome exato) + Largura + Busca (substring do nome).
+function demSetEntrega(v){ DEM.filtroEntrega=v||''; demPintar(); }
+// Filtro (reusado pela tela e pelo PDF): Tipo + Matéria-prima (nome exato) + Largura + Busca (substring do nome)
+// + Entrega até (POR ITEM: mantém só os pedidos com entrega ≤ data; item sem data fica de fora enquanto ativo).
 function demFiltrar(){
   var g=DEM.grupos||{substrato:[],laminacao:[],ribbon:[]}, mp=(DEM.filtroMp||'').toLowerCase();
   var lg=(DEM.filtroLargura===''||DEM.filtroLargura==null)?null:Math.round(Number(DEM.filtroLargura)||0);
   var bus=(DEM.filtroBusca||'').trim().toLowerCase();
-  function f(list){ return (list||[]).filter(function(x){
-    if(mp && String(x.nome||'').toLowerCase()!==mp)return false;
-    if(lg!=null && Math.round(Number(x.largura)||0)!==lg)return false;
-    if(bus && String(x.nome||'').toLowerCase().indexOf(bus)<0)return false;
-    return true;
-  }); }
+  var ent=(DEM.filtroEntrega||''); // 'YYYY-MM-DD' ou ''
+  // Recorta os itens de um grupo por entrega ≤ data e recalcula os totais (clona p/ NÃO mutar DEM.grupos).
+  function porEntrega(x){
+    if(!ent)return x;
+    var itens=(x.itens||[]).filter(function(it){ return it.entrega && String(it.entrega)<=ent; });
+    if(!itens.length)return null;
+    var c={}; for(var k in x)c[k]=x[k];
+    c.itens=itens;
+    c.totalML=itens.reduce(function(a,it){return a+(Number(it.ml)||0);},0);
+    c.totalM2=itens.reduce(function(a,it){return a+(Number(it.m2)||0);},0);
+    if(x.totalRolos!==undefined)c.totalRolos=itens.reduce(function(a,it){return a+(Number(it.rolos)||0);},0);
+    return c;
+  }
+  function f(list){ var out=[]; (list||[]).forEach(function(x){
+    if(mp && String(x.nome||'').toLowerCase()!==mp)return;
+    if(lg!=null && Math.round(Number(x.largura)||0)!==lg)return;
+    if(bus && String(x.nome||'').toLowerCase().indexOf(bus)<0)return;
+    var c=porEntrega(x); if(c)out.push(c);
+  }); return out; }
   return {substrato:f(g.substrato),laminacao:f(g.laminacao),ribbon:f(g.ribbon)};
 }
 function demMpOptions(){
@@ -7025,6 +7042,7 @@ function demBarHtml(){
     '<label>Tipo <select onchange="demSetTipo(this.value)">'+tOpt('','Todos')+tOpt('substrato','Substrato')+tOpt('laminacao','Laminação')+tOpt('ribbon','Ribbon')+'</select></label>'+
     '<label>Matéria-prima <select onchange="demSetMp(this.value)">'+demMpOptions()+'</select></label>'+
     '<label>Largura <select onchange="demSetLargura(this.value)">'+demLarguraOptions()+'</select></label>'+
+    '<label>Entrega até <input type="date" value="'+apEsc(DEM.filtroEntrega||'')+'" onchange="demSetEntrega(this.value)"></label>'+
     '<label>Buscar <input type="text" value="'+apEsc(DEM.filtroBusca||'')+'" placeholder="ex.: inkjet" oninput="demSetBusca(this.value)"></label>'+
     '<button class="btn-sec" onclick="demRelatorioPDF(false)">Relatório PDF</button>'+
     '<button class="btn-sec" onclick="demRelatorioPDF(true)">Detalhado (PDF)</button>'+
@@ -7046,10 +7064,10 @@ function demTabelaHtml(grupos,modo,t){
       var c=(modo==='ribbon')
         ? '<td class="num">'+demInt(it.rolos)+'</td>'
         : '<td class="num">'+demFmt(it.ml)+'</td><td class="num">'+demFmt(it.m2)+'</td>';
-      return '<tr><td>'+apEsc(it.cliente||'—')+'</td><td>'+apEsc(demProdLabel(it))+'</td><td class="num">'+demQ(it.qtdPedido)+' '+apEsc(it.um||'')+'</td>'+c+'</tr>';
+      return '<tr><td>'+apEsc(it.cliente||'—')+'</td><td>'+apEsc(demProdLabel(it))+'</td><td class="num">'+demQ(it.qtdPedido)+' '+apEsc(it.um||'')+'</td><td>'+apEsc(demEnt(it))+'</td>'+c+'</tr>';
     }).join('');
     var thDet=(modo==='ribbon')?'<th class="num">Rolos</th>':'<th class="num">M/L (m)</th><th class="num">M²</th>';
-    var sr='<tr id="dem-sub-'+key+'" style="display:'+(DEM.aberto[key]?'':'none')+'"><td colspan="'+ncols+'" class="dem-subwrap"><table class="dem-sub"><thead><tr><th>Cliente</th><th>Produto</th><th class="num">Qtd pedido</th>'+thDet+'</tr></thead><tbody>'+det+'</tbody></table></td></tr>';
+    var sr='<tr id="dem-sub-'+key+'" style="display:'+(DEM.aberto[key]?'':'none')+'"><td colspan="'+ncols+'" class="dem-subwrap"><table class="dem-sub"><thead><tr><th>Cliente</th><th>Produto</th><th class="num">Qtd pedido</th><th>Entrega</th>'+thDet+'</tr></thead><tbody>'+det+'</tbody></table></td></tr>';
     return cab+sr;
   }).join('');
   var cols=(modo==='ribbon')
@@ -7078,11 +7096,13 @@ function demPintar(){ var el=document.getElementById('demandas-conteudo'); if(!e
 function demPintarBlocos(){ var el=document.getElementById('dem-blocos'); if(el)el.innerHTML=demBlocosHtml(demFiltrar()); }
 // Rótulo do produto no detalhe: PA + descrição SEM o código repetido (produto_desc = "CÓDIGO - descrição").
 function demProdLabel(it){ var d=String(it.descricao||'').split(' - ').slice(1).join(' - '); return (it.pa||'')+(d?' · '+d:''); }
+// Data de entrega do item (menor entre as parcelas), já em dd/mm/aaaa; '—' quando não há.
+function demEnt(it){ return it.entrega?fmtISOData(it.entrega):'—'; }
 // det=false: relatório simples (totais por MP). det=true: detalhado (pedidos por MP, como na tela).
 function demRelatorioPDF(det){
   if(!DEM.loaded){ alert('Abra a aba e aguarde carregar os dados.'); return; }
   var g=demFiltrar();
-  var filtro='<div class="rpt-filtros"><span><b>Tipo:</b> '+apEsc(DEM.filtroTipo?demTipoLabel(DEM.filtroTipo):'Todos')+'</span><span><b>Matéria-prima:</b> '+apEsc(DEM.filtroMp||'Todas')+'</span><span><b>Largura:</b> '+apEsc(DEM.filtroLargura!==''?demQ(DEM.filtroLargura)+' mm':'Todas')+'</span>'+((DEM.filtroBusca||'').trim()?'<span><b>Busca:</b> '+apEsc(DEM.filtroBusca.trim())+'</span>':'')+'</div>';
+  var filtro='<div class="rpt-filtros"><span><b>Tipo:</b> '+apEsc(DEM.filtroTipo?demTipoLabel(DEM.filtroTipo):'Todos')+'</span><span><b>Matéria-prima:</b> '+apEsc(DEM.filtroMp||'Todas')+'</span><span><b>Largura:</b> '+apEsc(DEM.filtroLargura!==''?demQ(DEM.filtroLargura)+' mm':'Todas')+'</span>'+(DEM.filtroEntrega?'<span><b>Entrega até:</b> '+apEsc(fmtISOData(DEM.filtroEntrega))+'</span>':'')+((DEM.filtroBusca||'').trim()?'<span><b>Busca:</b> '+apEsc(DEM.filtroBusca.trim())+'</span>':'')+'</div>';
   function mpHdr(x){ return '<div style="font-weight:700;margin:11px 0 4px">'+apEsc(x.nome||'(sem nome)')+(Number(x.largura)>0?' · '+demQ(x.largura)+' mm':'')+'</div>'; }
   function secMl(tit,list){ if(!list.length)return '';
     if(!det){
@@ -7091,9 +7111,9 @@ function demRelatorioPDF(det){
       return '<h2>'+apEsc(tit)+'</h2>'+pdfTabela([{t:'Matéria-prima',l:true},{t:'Largura'},{t:'Pedidos'},{t:'M/L total (m)'},{t:'M² total'}],rows);
     }
     var blocos=list.map(function(x){
-      var rows=x.itens.map(function(it){return [it.cliente||'—',demProdLabel(it),demQ(it.qtdPedido)+' '+(it.um||''),demFmt(it.ml),demFmt(it.m2)];});
-      rows.push(['TOTAL','','',demFmt(x.totalML),demFmt(x.totalM2)]);
-      return mpHdr(x)+pdfTabela([{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Qtd pedido'},{t:'M/L (m)'},{t:'M²'}],rows);
+      var rows=x.itens.map(function(it){return [it.cliente||'—',demProdLabel(it),demQ(it.qtdPedido)+' '+(it.um||''),demEnt(it),demFmt(it.ml),demFmt(it.m2)];});
+      rows.push(['TOTAL','','','',demFmt(x.totalML),demFmt(x.totalM2)]);
+      return mpHdr(x)+pdfTabela([{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Qtd pedido'},{t:'Entrega'},{t:'M/L (m)'},{t:'M²'}],rows);
     }).join('');
     return '<h2>'+apEsc(tit)+'</h2>'+blocos;
   }
@@ -7104,9 +7124,9 @@ function demRelatorioPDF(det){
       return '<h2>Ribbon</h2>'+pdfTabela([{t:'Matéria-prima',l:true},{t:'Largura'},{t:'Pedidos'},{t:'Rolos'}],rows);
     }
     var blocos=list.map(function(x){
-      var rows=x.itens.map(function(it){return [it.cliente||'—',demProdLabel(it),demQ(it.qtdPedido)+' '+(it.um||''),demInt(it.rolos)];});
-      rows.push(['TOTAL','','',demInt(x.totalRolos)]);
-      return mpHdr(x)+pdfTabela([{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Qtd pedido'},{t:'Rolos'}],rows);
+      var rows=x.itens.map(function(it){return [it.cliente||'—',demProdLabel(it),demQ(it.qtdPedido)+' '+(it.um||''),demEnt(it),demInt(it.rolos)];});
+      rows.push(['TOTAL','','','',demInt(x.totalRolos)]);
+      return mpHdr(x)+pdfTabela([{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Qtd pedido'},{t:'Entrega'},{t:'Rolos'}],rows);
     }).join('');
     return '<h2>Ribbon</h2>'+blocos;
   }

@@ -74,6 +74,28 @@ test('demAgrega — soma saldo de linhas da MESMA OS (pedido+item)', () => {
   assert.equal(g.substrato[0].itens[0].qtdPedido, 5);
 });
 
+test('demAgrega — entrega do item = MENOR data entre as parcelas (ignora nulos)', () => {
+  const a = loadApp();
+  const prodMap = { PA1: { codigo_pa: 'PA1', larg_substrato: 214, materia_prima_id: 1 } };
+  const peds = [
+    { pedido: 100, item: 1, produto: 'PA1 - A', saldo: 2, um: 'MI', cliente_nome_origem: 'Cli A', entrega: '2026-12-20' },
+    { pedido: 100, item: 1, produto: 'PA1 - A', saldo: 3, um: 'MI', cliente_nome_origem: 'Cli A', entrega: '2026-12-05' },
+    { pedido: 100, item: 1, produto: 'PA1 - A', saldo: 1, um: 'MI', cliente_nome_origem: 'Cli A', entrega: null }
+  ];
+  const g = a.demAgrega(peds, prodMap, {}, {}, {}, MP, qtyStub);
+  assert.equal(g.substrato[0].itens[0].entrega, '2026-12-05'); // menor data, nulo não atrapalha
+});
+
+test('demAgrega — item sem nenhuma entrega fica com entrega null', () => {
+  const a = loadApp();
+  const prodMap = { PA1: { codigo_pa: 'PA1', larg_substrato: 214, materia_prima_id: 1 } };
+  const peds = [
+    { pedido: 100, item: 1, produto: 'PA1 - A', saldo: 2, um: 'MI', cliente_nome_origem: 'Cli A' }
+  ];
+  const g = a.demAgrega(peds, prodMap, {}, {}, {}, MP, qtyStub);
+  assert.equal(g.substrato[0].itens[0].entrega, null);
+});
+
 test('demAgrega — laminação: só MP tipo laminacao; verniz é ignorado', () => {
   const a = loadApp();
   const prodMap = { PA1: { codigo_pa: 'PA1', larg_substrato: 214, materia_prima_id: 1 } };
