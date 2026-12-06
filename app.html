@@ -1317,6 +1317,34 @@ function parseNum(v){
   return parseFloat(s);
 }
 function metrosReais(r){var m=parseNum(r.ml);return isNaN(m)?0:m;}
+// Estimativa (ficha) a usar p/ o M/L no modo manual: prefere a etapa do GRUPO onde o item
+// esta exibido (alvo do override — ex.: impressao ja feita, item solto na BATIDA), em vez da
+// 1a nao-finalizada do roteiro (opAtual), que ficaria presa na pre-impressao (estimativa 0).
+// Cai na opAtual se o grupo exibido nao tem etapa no roteiro; nulo se nao ha estimativa.
+function mlOpManual(r){
+  var e=(r.estPorGrupo&&r.grupo&&r.estPorGrupo[r.grupo])?r.estPorGrupo[r.grupo]:null;
+  if(e&&(e.qtdRodar!=null||e.qtdEst!=null))return e;
+  var oa=r.opAtual;
+  if(oa&&(oa.qtdRodar!=null||oa.qtdEst!=null))return oa;
+  return null;
+}
+// M/L numerico EXIBIDO na linha do painel. MANTER EM SINCRONIA com o mlCell de linhaHtml:
+// apontamento ativo -> acerto (setup) + producao a rodar; grupo manual (OFF) com ficha ->
+// estimativa da ficha (etapa do grupo exibido); item sem ficha -> M/L da planilha (r.ml).
+// Usado para somar o total do cabecalho do grupo/sub (que senao divergiria das linhas).
+function mlExibido(r){
+  var ent=r.apEntry||null;
+  if(ent){
+    var sd=Number(ent.setupDesp)||0;
+    var pr=(ent.qtdRodar!=null)?Number(ent.qtdRodar):((ent.qtdEst!=null)?Number(ent.qtdEst):0);
+    return sd+pr;
+  }
+  var oa=mlOpManual(r);
+  if(oa){
+    return (Number(oa.setupDesp)||0)+((oa.qtdRodar!=null)?Number(oa.qtdRodar):(Number(oa.qtdEst)||0));
+  }
+  return metrosReais(r);
+}
 function formatarTempo(h){
   if(h===null||isNaN(h)||h<=0)return null;
   var hh=Math.floor(h),mm=Math.round((h-hh)*60);
@@ -1812,10 +1840,18 @@ async function recarregarDoBanco(silencioso, light){
               if(nLancOp(ops[j].id)===0)break;
             }
           }
-          APONT_ESTADO[od.pedido+'|'+od.item]={temOps:true,todasFinalizadas:startIdx<0,filas:filas,
+          // Estimativa por GRUPO (p/ o M/L no modo manual ler a etapa do grupo onde o item
+          // foi solto por override, nao a 1a nao-finalizada do roteiro). Prefere a op nao-
+          // finalizada do grupo (ops ja ordenado por etapa_idx).
+          var estPorGrupo={};
+          ops.forEach(function(o){
+            var ex=estPorGrupo[o.grupo], isFin=(o.status==='finalizada');
+            if(!ex || (ex.fin && !isFin)) estPorGrupo[o.grupo]={qtdRodar:o.qtd_rodar_est,qtdEst:o.qtd_est,setupDesp:o.desp_setup_est,unidadeEst:o.unidade_est,fin:isFin};
+          });
+          APONT_ESTADO[od.pedido+'|'+od.item]={temOps:true,todasFinalizadas:startIdx<0,filas:filas,estPorGrupo:estPorGrupo,
             manual:(startIdx>=0&&!curOn),grupoManual:(startIdx>=0?ops[startIdx].grupo:null),
             gruposFinalizados:ops.filter(function(o){return o.status==='finalizada';}).map(function(o){return o.grupo;}),
-            opAtual:(startIdx>=0?{opId:ops[startIdx].id,carreiras:ops[startIdx].carreiras,unidadeEst:ops[startIdx].unidade_est,status:ops[startIdx].status,grupo:ops[startIdx].grupo}:null)};
+            opAtual:(startIdx>=0?{opId:ops[startIdx].id,carreiras:ops[startIdx].carreiras,unidadeEst:ops[startIdx].unidade_est,status:ops[startIdx].status,grupo:ops[startIdx].grupo,qtdRodar:ops[startIdx].qtd_rodar_est,qtdEst:ops[startIdx].qtd_est,setupDesp:ops[startIdx].desp_setup_est}:null)};
         });
       }
     }catch(e){ APONT_ESTADO={}; }
@@ -2334,6 +2370,7 @@ function processarTudo(){
       temApontFin:!!(ae&&ae.gruposFinalizados&&ae.gruposFinalizados.length),
       apFinalizado:!!(ae&&ae.temOps&&ae.todasFinalizadas),
       opAtual:(apEntryMain?{opId:apEntryMain.opId,carreiras:apEntryMain.carreiras,unidadeEst:apEntryMain.unidadeEst,status:apEntryMain.status}:((ae&&ae.opAtual)||null)),
+      estPorGrupo:(ae&&ae.estPorGrupo)||null,
       pedidoCliente:calc.pedidoCliente||it.pedidoClienteAberto||null
     }));
     // Linhas EXTRAS: as proximas etapas ja disponiveis em PARCIAL (cadeia)
@@ -3871,7 +3908,12 @@ function linhaHtml(r,draggable){
   var tempoCell=tempo?'<span class="tempo-tag">'+tempo+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
   // M/L e Tempo estimado dirigidos pelo apontamento (etapa atual), quando houver
   // M/L total + restante e TEMPO RESTANTE (desconta setup feito e produção proporcional ao lançado)
-  var mlUnit=(temApont&&ent.unidadeEst==='un')?'un':'m/l';
+  // Fallback do M/L p/ grupo em modo manual (apontamento OFF): usa a estimativa da FICHA da
+  // etapa do GRUPO onde o item esta (mlOpManual) — SO o M/L total. Item sem ficha (sem op)
+  // mantem o M/L da planilha (r.ml). "M/L rest."/"Tempo rest." seguem "—" no modo manual.
+  var oa=(!temApont)?mlOpManual(r):null;
+  var mlFicha=oa?((Number(oa.setupDesp)||0)+((oa.qtdRodar!=null)?Number(oa.qtdRodar):(Number(oa.qtdEst)||0))):null;
+  var mlUnit=(temApont&&ent.unidadeEst==='un')?'un':((oa&&oa.unidadeEst==='un')?'un':'m/l');
   // M/L TOTAL = acerto (setup) + produção a rodar (com desperdício). M/L rest. desconta
   // o acerto já feito (quando o setup foi finalizado) e a produção já lançada.
   var setupDesp=temApont?(ent.setupDesp||0):0;
@@ -3881,7 +3923,7 @@ function linhaHtml(r,draggable){
   var mlTotal=temApont?(setupDesp+prodRodar):null;
   var prodRest=Math.max(0,prodRodar-produzido);
   var mlRest=(mlTotal!=null)?((setupOk?0:setupDesp)+prodRest):null;
-  var mlCell=(mlTotal!=null)?(fmtQtd(mlTotal)+' '+mlUnit):(r.ml?fmtQtd(r.ml)+' m/l':'');
+  var mlCell=(mlTotal!=null)?(fmtQtd(mlTotal)+' '+mlUnit):((mlFicha!=null)?(fmtQtd(mlFicha)+' '+mlUnit):(r.ml?fmtQtd(r.ml)+' m/l':''));
   var mlRestCell=(mlRest!=null)?'<span class="tempo-tag">'+fmtQtd(mlRest)+' '+mlUnit+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
   var tempoCell2=tempoCell;
   if(temApont&&(ent.setupEst!=null||ent.prodEst!=null)){
@@ -3953,7 +3995,7 @@ function renderPainel(){
     var gInfo=gInfoDe(g);
     var recolhido=gruposRecolhidos[g]?' recolhido':'';
     var horasTotal=itens.reduce(function(a,r){return a+(tempoHoras(r)||0);},0);
-    var mlTotalGrupo=itens.reduce(function(a,r){return a+metrosReais(r);},0);
+    var mlTotalGrupo=itens.reduce(function(a,r){return a+mlExibido(r);},0);
 
     html+='<div class="grupo-card'+recolhido+'">'+
       '<div class="grupo-header" onclick="toggleGrupo(\''+g+'\')">'+
@@ -3975,7 +4017,7 @@ function renderPainel(){
       chavesSub.forEach(function(s){
         var lista=porSub[s].slice().sort(ordComparePainel);
         var hs=lista.reduce(function(a,r){return a+(tempoHoras(r)||0);},0);
-        var mls=lista.reduce(function(a,r){return a+metrosReais(r);},0);
+        var mls=lista.reduce(function(a,r){return a+mlExibido(r);},0);
         html+='<div class="sub-bloco"><div class="sub-header">'+s+' <span style="color:var(--text3);font-weight:400">('+lista.length+' itens)</span></div>'+
           barraCargaHtml(hs,mls)+
           '<div class="table-wrap">'+tabelaHtml(lista,true)+'</div></div>';
