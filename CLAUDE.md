@@ -1413,6 +1413,11 @@ usuário. Segurança validada em **homologação e produção**: `44_validacao.s
 (anon sem SELECT, authenticated SELECT-only, gate `ve_tudo` presente) + prova comportamental em homolog (operador
 lê 0 linhas, gestor lê as reais). Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
 
+**Refinamentos EM PRODUÇÃO (2026-12-06):** commits `79ecdbc`+`76f59e7` (branch `feat/acoes-prioridade`,
+publicados e `app.html` levado à produção pelo usuário). Só frontend + testes; **sem** schema/migration. Camada B
+**55/55**. Adicionaram: filtro de **Largura**, filtro de **busca** por palavra-chave, filtro **"Entrega até"**,
+coluna **Entrega** no detalhamento, PA **sem duplicidade** e **exclusão de itens já produzidos** (ver §29.1).
+
 ### O que é
 Nova aba na sidebar (`ver_demandas`): consolida a necessidade de **substrato**, **laminação** e **ribbon** a
 partir dos **pedidos em aberto** (`RAW.pedidos`, a mesma base do painel), cruzando com a ficha do produto.
@@ -1458,8 +1463,9 @@ só a `authenticated`** — o schema `public` concede acesso-padrão ao `anon` e
   `demAgrega`: quando a OS foi materializada, M/L vem das **ops** (1ª etapa em metro) e a largura de
   `ordens.mp_largura_mm` — então um item ajustado nas Ações (ex.: 322 mm/3 carreiras → 214 mm/2 carreiras)
   aparece com 214 mm e o M/L recalculado. Degrada p/ a ficha quando a OS não tem ops ou o papel não lê `ordens`.
-- **Filtros:** Tipo (substrato/laminação/ribbon) + Matéria-prima (lista **respeita o Tipo**; limpa a MP se sumir).
-  `demPintar` repinta barra+blocos (a lista de MP reflete o Tipo na hora).
+- **Filtros:** Tipo (substrato/laminação/ribbon) + Matéria-prima (lista **respeita o Tipo**; limpa a MP se sumir)
+  + **Largura** + **Busca** (palavra-chave no nome) + **"Entrega até"** (ver §29.1). `demPintar` repinta barra+blocos
+  (listas de MP/Largura refletem o Tipo na hora); a **Busca** repinta só os blocos (`demPintarBlocos`) p/ não perder o foco.
 - **Ordenação por coluna:** cabeçalho clicável (▲ asc / ▼ desc; `⇅` inativa), por nome (A-Z/Z-A), largura,
   pedidos, M/L, M² ou rolos; por bloco (`DEM.sort[tipo]`). Default = maior necessidade primeiro. O **PDF segue** a
   ordenação.
@@ -1467,15 +1473,45 @@ só a `authenticated`** — o schema `public` concede acesso-padrão ao `anon` e
 - **Relatório PDF (reusa a infra §25, `pdfAbrir`/`pdfTabela`):** dois botões — **simples** (totais por MP + linha
   TOTAL) e **detalhado** (pedidos por MP, como na tela). Respeita filtro + ordenação. Toda célula escapada (`apEsc`).
 
+### 29.1 Refinamentos (2026-12-06) — EM PRODUÇÃO
+Leva de ajustes pedida pelo usuário, **só frontend + testes** (sem schema). Commits `79ecdbc` (filtros/PA/exclusão)
+e `76f59e7` (entrega). Validados visualmente e publicados.
+
+- **Filtro de Largura** (`demSetLargura`/`demLarguraOptions`, estado `DEM.filtroLargura` em mm): seletor que lista
+  só as larguras existentes, **respeita o Tipo**. Em `demFiltrar`, compara `Math.round(largura)`.
+- **Filtro de busca por palavra-chave** (`demSetBusca`, `DEM.filtroBusca`): substring no **nome da MP** (ex.: "inkjet"),
+  ao vivo (`oninput`). Repinta **só os blocos** via `demPintarBlocos` (não recria a barra) p/ **não perder o foco do
+  input**; os outros filtros (selects/date) usam `onchange`→`demPintar` (barra inteira).
+- **PA sem duplicidade no detalhamento** (`demProdLabel(it)`): a coluna Produto repetia o código porque `produto_desc`
+  vem "CÓDIGO - descrição". Agora mostra `pa` + descrição **sem o código** (padrão `split(' - ').slice(1)` do
+  painel/KPIs). Vale na tela e nos 2 PDFs detalhados.
+- **Exclui itens já produzidos** (`demItensFinalizados` + filtro em `demCarregar`): tira da demanda os `pedido|item`
+  em **aguardando faturamento / finalizados** — mesmo sinal do painel: `APONT_ESTADO[k].todasFinalizadas` (apontamento)
+  **ou** `OVERRIDES[...].finalizado_em` (finalizado manual). Filtra `RAW.pedidos` **antes** de `demAgrega` (que fica
+  intacto → testes preservados). Produto finalizado não é mais MP a converter.
+- **Coluna Entrega no detalhamento** (`demEnt(it)` + `fmtISOData`): data em dd/mm/aaaa, '—' sem data. `demAgrega` passa
+  a carregar `entrega` por item = **menor data entre as parcelas** do pedido+item (ISO compara como texto; nulos
+  ignorados). Tela + PDF detalhado (subs/lam e ribbon).
+- **Filtro "Entrega até"** (`demSetEntrega`, `DEM.filtroEntrega`, `<input type=date>`): recorta **POR ITEM** — mantém só
+  os pedidos com `entrega ≤ data` e **recalcula os totais** de cada MP (M/L, M², rolos). Clona o grupo em `demFiltrar`
+  (`porEntrega`) p/ **não mutar `DEM.grupos`**. Item **sem data** fica de fora enquanto o filtro está ativo (sem prazo).
+  Serve ao caso "o que preciso comprar p/ entregar até dia X" (itens urgentes). Decisão: filtra por item, **não** fatia
+  o saldo — p/ OS materializada o M/L vem do planejado da OS (não escala com saldo parcial), então item-level é previsível.
+- Todos os filtros entram no **resumo dos PDFs** (Largura/Entrega até/Busca). Mudar o **Tipo** limpa MP/Largura que não
+  existam no novo tipo (`demSetTipo`).
+
 ### Testes
-`tests/js/demandas_mp.test.mjs` (Camada B, 8 testes): `demQtd` espelha a matemática de substrato do custo;
+`tests/js/demandas_mp.test.mjs` (Camada B, **10 testes**): `demQtd` espelha a matemática de substrato do custo;
 `demAgrega` — agrupamento por MP+largura, soma por OS, filtro de laminação (ignora verniz), ribbon inteiro por
-pedido somando no total, reflexo do override de OS (subMpId/largura), produto sem ficha ignorado. `load.mjs`
-ganhou `produtoCodeBase`/`demQtd`/`demAgrega` em `FN_NAMES`. Suíte **53/53 PASS**; sintaxe do `app.html` ok.
+pedido somando no total, reflexo do override de OS (subMpId/largura), produto sem ficha ignorado, **menor entrega
+entre parcelas (ignora nulos)** e **item sem entrega = null**. `load.mjs` tem `produtoCodeBase`/`demQtd`/`demAgrega`
+em `FN_NAMES`. Suíte **55/55 PASS**; bloco principal do `app.html` faz parse sem erro.
 
 ### Limitações / pendências
 - Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual** (feita pelo usuário).
-- `44_` e `app.html` **já em produção** (2026-12-06) — nada pendente nesta aba.
+  Os filtros de UI (`demFiltrar`/`demBarHtml`) leem o global `DEM` e não são testados; o dado por trás (menor entrega,
+  agregação) é testado em `demAgrega`.
+- `44_` e `app.html` (base + refinamentos §29.1) **já em produção** (2026-12-06) — nada pendente nesta aba.
 
 ## 30. Performance — paralelização das leituras do `recarregarDoBanco` (2026-12-06)
 
