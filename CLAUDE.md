@@ -1476,3 +1476,56 @@ ganhou `produtoCodeBase`/`demQtd`/`demAgrega` em `FN_NAMES`. Suíte **53/53 PASS
 ### Limitações / pendências
 - Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual** (feita pelo usuário).
 - `44_` e `app.html` **já em produção** (2026-12-06) — nada pendente nesta aba.
+
+## 30. Performance — paralelização das leituras do `recarregarDoBanco` (2026-12-06)
+
+**Status: EM PRODUÇÃO (2026-12-06).** Só frontend (`app.html`, commit **`a50aa4b`** na branch
+`feat/acoes-prioridade`); sem schema/migration/RLS/função. Publicado por **upload manual** (deploy é do
+usuário). Validado em homologação (smoke logado) e verificado em produção **por leitura**. **Não altera
+cálculo, regra de negócio nem permissão** — só muda a ordem do I/O no cliente.
+
+### O que mudou (gargalo comprovado)
+Auditoria de estabilidade/desempenho apontou que o gargalo real **não** é o banco nem o tamanho do
+`app.html`, e sim a **cadeia sequencial de `await`** do `recarregarDoBanco()` (cada tabela esperava a
+anterior). Como **todo evento de Realtime dispara um reload** (caminho `light`), isso deixava o painel
+multi-segundos recarregando sob apontamentos frequentes.
+
+**Correção (prefetch):** logo após o `Promise.all` das tabelas grandes, dispara **em paralelo** as três
+leituras independentes pesadas e as consome mais abaixo nos MESMOS pontos:
+```
+var _pProdutos = supabaseClient.from('produtos').select('codigo_pa,materia_prima_id,substrato').then(function(r){return r;});
+var _pOrdens   = lerTabelaCompleta('ordens','id,pedido,item',['pedido','item']);
+var _pOps      = lerTabelaCompleta('ordem_operacoes','*',['ordem_id','etapa_idx']);
+```
+Depois `var rpp=await _pProdutos;` (mapa MP→PA) e `var aOrd=await _pOrdens; var aOps=await _pOps;` (camada
+de apontamento). **Mesmas queries, mesmos resultados, mesmos pontos de consumo** — só deixa os round-trips
+em voo ao mesmo tempo. O `.then(r=>r)` força o builder lazy do supabase-js a disparar na hora. Diff total:
+**+8 linhas (bloco) + 3 linhas de consumo trocadas**, nada mais. Combina com o coalescedor da §22 (que já
+evita empilhar reloads sob rajada): a §22 reduz o **número** de reloads; a §30 reduz o **custo de cada** reload.
+
+### Medições (reais × estimativa)
+- **Reais** (smoke logado como gestor, homologação, no navegador, antes/depois):
+  reload **light** (caminho do Realtime) p50 **2141 → 1294 ms (−40%)**; reload **completo** 2426 → 1539 ms
+  (−37%); carga inicial (login→painel) 2079 → 1824 ms. 0 requisições duplicadas, 0 erro de console, 17/17
+  abas ok, 2 reloads concorrentes sem corromper estado (sem condição de corrida).
+- **Estimativa:** o escalonamento por **volume de dados** não é medido (homolog tem poucas linhas) — o ganho
+  tende a ser **maior** em produção. **Não medidos em escala de produção:** custo de DOM do `renderPainel` e
+  o `select('*')` de `ordem_operacoes` (estreitar colunas é ganho futuro de médio esforço).
+
+### Validação
+- **Camada B** 53/53. **Smoke E2E de leitura** novo (gestor, homolog): `tests/e2e/specs/99_smoke_perf.spec.ts`
+  (login real, tempos antes/depois da função real no navegador, detecção de requisições duplicadas, navegação
+  por todas as abas, corrida de 2 reloads concorrentes). **Harness de carga** só-leitura: `tests/load/loadtest.mjs`
+  (N clientes concorrentes contra homolog, guard anti-produção, sem segredos; 10→50 VUs, 0 erros, vazão linear —
+  confirma que PostgREST/DB não é o gargalo nessa faixa). Ambos **só leem** (nenhuma escrita).
+- **Deploy verificado por leitura (produção):** o `app.html` vivo difere do backup pré-deploy em **exatamente**
+  o prefetch; `diff -w` contra o `a50aa4b` validado = 0; `config.js` **inalterado** (banco `bsfikg…` intacto);
+  página de produção carrega sem erro de console. Teste **funcional logado em produção** não exercido (exigiria
+  a senha real do usuário) — coberto pelo smoke logado em homolog com o mesmo código.
+
+### Artefatos
+- `app.html.backup-producao-79236cc` = bytes **exatos** da produção pré-deploy (rollback; republicar esse
+  arquivo desfaz). Produção pré-deploy era idêntica ao `origin/main` (`79236cc`) e ao branch `3bdb35f`.
+- **Recomendação registrada:** modularizar o `app.html` **não** é prioridade de estabilidade/desempenho (o
+  gargalo era a cadeia de rede, resolvida localmente); é questão de manutenibilidade — adiar e, se feito, de
+  forma incremental (extrair primeiro os módulos de cálculo puros, que os testes já isolam), sem reescrita.
