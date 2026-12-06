@@ -386,7 +386,7 @@ apontamento (ver `aplicar_apontamento`).
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
 **`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
-**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id], liberadas a `authenticated` — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão, de propósito; idempotente — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
+**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1426,11 +1426,18 @@ ou rolos). Os **grupos** (substrato/laminação/ribbon) também recolhem/expande
 ### Banco (`44_`, idempotente) — por que uma view
 `materias_primas` e `produto_acabamentos` são restritas a `posso_editar()` (gestor/editor — proteção
 financeira §20 A1), mas o **visualizador** precisa ver a demanda. As views `v_mp_fisico` e
-`v_produto_acab_fisico` expõem **só atributos físicos** (sem valor/ICMS/IPI/preço/fornecedor/gramatura) e são
-liberadas a `authenticated`. **`security_invoker` fica no PADRÃO (false)** de propósito (roda com o privilégio
-do dono): a **projeção** é a barreira — só colunas físicas entram, logo não há vazamento financeiro. É o OPOSTO
-da `v_ordem_materia` (que usa `security_invoker=true`). `window._demReady` = as views existem (probe no load);
-sem o `44_`, a aba mostra aviso para aplicar o SQL e não quebra nada.
+`v_produto_acab_fisico` expõem **só atributos físicos** (sem valor/ICMS/IPI/preço/fornecedor/gramatura).
+**`security_invoker` fica no PADRÃO (false)** de propósito (roda com o privilégio do dono): a **projeção** é a
+1ª barreira (só colunas físicas entram) e é o OPOSTO da `v_ordem_materia` (que usa `security_invoker=true`).
+**Endurecimento de segurança (revisão automática, 2026-12-06):** como `security_invoker=false` IGNORA o RLS da
+tabela-base (e uma view de 1 tabela é auto-updatable, viraria caminho de ESCRITA com o privilégio do dono), a
+autorização é reposta **dentro da view**: (1) **`WHERE public.ve_tudo()`** (= `meu_papel() in
+gestor/editor/visualizador`, exatamente o escopo de `ver_demandas`) → operador/representante e o **anon** (sem
+`auth.uid()`) recebem **zero linhas**; (2) **`revoke all ... from anon, authenticated, public` + `grant select`
+só a `authenticated`** — o schema `public` concede acesso-padrão ao `anon` em objetos novos do `postgres` (ACL
+`anon=arwdDxtm`), então o revoke é **obrigatório** (sem ele a anon key leria/escreveria o catálogo de MP). O
+`44_validacao.sql` checa V6 (anon sem SELECT), V7 (authenticated só SELECT) e V8 (gate `ve_tudo` na definição).
+`window._demReady` = as views existem (probe no load); sem o `44_`, a aba mostra aviso e não quebra nada.
 
 ### Frontend (`app.html`) — funções `dem*` (perto de `renderMargemReal`)
 - **Cálculo MP-free:** `demQtd(prod,etapas,conv,saldo,um)` usa `custoEsts` (NÃO `custoProduto`, que depende de
