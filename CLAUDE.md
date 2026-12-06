@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-11-23.
+Última atualização: 2026-12-06.
 
 ## 1. Visão geral
 
@@ -21,15 +21,71 @@ Repositório/remoto: `github.com/da-print/daprint-rastreamento`. Deploy: Vercel.
 
 ## 2. Regras de trabalho (IMPORTANTE)
 
-- **Deploy é 100% manual do usuário.** Nunca fazer `git push` nem acionar deploy.
-  Entregar os arquivos; o usuário publica no GitHub/Vercel (publicar substitui a produção,
-  então ele não publica em horário de trabalho).
+- **Deploy de produção é 100% manual do usuário.** Nunca publicar na `main` nem acionar deploy
+  de produção (publicar substitui a produção, então ele não publica em horário de trabalho).
+  O **único** push permitido sem novo pedido é o do **protocolo de sincronização (§2.1)**, na
+  branch `feat/acoes-prioridade`.
 - **Usuário costuma estar conectado remotamente** e sem acesso à pasta. Para entregar
   arquivos para teste/publicação, usar `SendUserFile` (manda o arquivo na conversa).
 - Aplicar migrations/alterar RLS/funções no banco de produção exige **autorização explícita
   por ação**. O schema é entregue como arquivo `.sql` para o usuário aplicar.
 - Segurança: escapar todo valor vindo do banco em HTML (`esc()`/`apEsc()`); nunca expor
   dados pessoais além do necessário.
+
+## 2.1 Protocolo permanente de sincronização entre computadores (2026-11-30)
+
+O PCP é desenvolvido em mais de um computador. O protocolo vale **igualmente em qualquer um**:
+não depende do nome do PC nem do caminho da pasta (comandos sempre na raiz do repositório).
+**Nada roda em segundo plano** (sem hook, tarefa agendada ou monitor): a sincronização só
+acontece quando o Claude está trabalhando no repositório.
+
+### Ao iniciar a sessão (antes de editar qualquer arquivo)
+1. `git branch --show-current`
+2. `git status --short --branch`
+3. `git fetch --prune origin`
+4. Comparar: `git rev-list --left-right --count HEAD...@{u}` (à frente / atrás).
+5. Decidir:
+   - **Árvore limpa** (`git status --porcelain` vazio; ignorados não contam), **só atrás** da
+     remota (avanço direto): `git pull --ff-only` e informar o que chegou.
+   - **Árvore limpa e já atualizada:** seguir.
+   - **Alterações locais, divergência, commits locais não publicados, outra branch, sem upstream
+     ou falha no fetch/pull:** **não mexer**. Preservar tudo e informar o bloqueio (o que há e
+     quais as opções). Sem `reset`, `checkout --`, `restore`, `clean`, `stash` automático, merge,
+     rebase ou troca de branch por conta própria.
+
+### Ao concluir uma tarefa aprovada pelo usuário
+1. Rodar os testes pertinentes. No mínimo `node --test "tests/js/*.test.mjs"`; os E2E de
+   leitura quando a mudança os afetar e o PC tiver `homolog/` e `.env` (se não rodarem, dizer).
+   **Teste que grava dados exige autorização específica.** Com teste falhando, não publicar.
+2. Revisar `git status` e o diff completo.
+3. **Repositório é PÚBLICO:** revisar o que será publicado (conteúdo e commits ainda não
+   enviados) — sem senhas, tokens, chaves secretas/`service_role`, dados reais de clientes,
+   planilhas, dumps, e-mails pessoais ou detalhe novo de falha de segurança ainda aberta.
+4. `git add <arquivo> <arquivo>` **só dos arquivos da tarefa**. Nunca `git add .`, `git add -A`
+   nem `git commit -a`. Conferir com `git diff --cached --stat`.
+5. Commit e `git fetch` de novo. Push **somente** assim:
+   `git push origin feat/acoes-prioridade`. Nunca `--force`. Se for rejeitado, parar e informar.
+6. Confirmar com `git ls-remote origin` que a branch remota está no commit local e que a
+   `main` não mudou.
+
+### Exige autorização explícita, a cada vez
+Merge ou rebase com a `main`; qualquer push na `main`; deploy; qualquer alteração na produção
+(banco, RLS, funções, Vercel); testes que gravam dados.
+
+> **Efeito do push:** a integração GitHub↔Vercel cria um **deploy de Preview** a cada push na
+> branch. Não substitui a produção, mas o Preview usa o `config.js` versionado, que aponta para o
+> **banco de PRODUÇÃO**: não usar o Preview para testar gravações.
+
+### Nunca versionar
+Credenciais, `.env` (e variantes; só o `.env.example` sem segredos), `homolog/`, `.mcp.json`,
+`.claude/`, arquivos `*.local.*`, resultados de teste e backups. Estão no `.gitignore`; não usar
+`git add -f` para contorná-lo.
+
+### O que NÃO viaja pelo Git (preparar em cada PC)
+`homolog/` (com a chave publicável da homologação no `config.js`), `tests/e2e/.env`,
+`node_modules` (`npm ci` em `tests/e2e`), configuração dos conectores MCP (somente leitura),
+`*.local.*` (inclui `tests/e2e/PENDENCIAS_E2E.local.md`) e a memória do Claude. Pendência que
+precise valer nos dois PCs deve ser registrada **neste documento**.
 
 ## 3. Arquitetura — duas camadas convivendo
 
@@ -324,7 +380,13 @@ apontamento (ver `aplicar_apontamento`).
 **`34_clientes_fiscal_extra.sql`** (`clientes_fiscal` + `nome_reduzido`, `familia`, `cnpj`; idempotente — ver §18) →
 **`35_margem_preco_um.sql`** (`produto_preco_cliente.preco_um` [default 'MI'] — UM do preço; idempotente — ver §18) →
 **`36_acab_cliche_layout.sql`** (`produto_acabamentos` + `cliche_carreiras`/`cliche_repeticoes`/`cliche_espaco`/`cliche_esqueleto` — layout de clichê próprio do acabamento; nullable, fallback p/ a geometria do produto; idempotente — ver §18) →
-**`37_pedidos_preco_margem.sql`** (MARGEM REAL: tabela **`pedidos_precos`** [pedido+item PK: `preco_un`, `comissao_pct`, `emissao`, `uf`] com RLS `posso_editar()` + RPC aditiva `atualizar_pedidos_extra` que a preenche no upload; **NÃO** mexe na RPC crítica `upload_pedidos_abertos`; idempotente — ver §19).
+**`37_pedidos_preco_margem.sql`** (MARGEM REAL: tabela **`pedidos_precos`** [pedido+item PK: `preco_un`, `comissao_pct`, `emissao`, `uf`] com RLS `posso_editar()` + RPC aditiva `atualizar_pedidos_extra` que a preenche no upload; **NÃO** mexe na RPC crítica `upload_pedidos_abertos`; idempotente — ver §19) →
+**`38*`/`39_`** (proteção financeira A1/A2/A3 — ver §20/§20.1) →
+**`40_ordem_operacoes_lock.sql`** (optimistic locking: coluna `ordem_operacoes.lock_version` + trigger `trg_oo_bump_lock_version` que a incrementa a cada UPDATE; **EM PRODUÇÃO** — ver §22) →
+**`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
+**`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
+**`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
+**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id], liberadas a `authenticated` — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão, de propósito; idempotente — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -666,8 +728,9 @@ carreiras × repetições **no setup** (antes só na ficha). Igual à VOREY (ide
 
 ### Lançamento manual recalcula + rótulos + prévia — `29_recalcular_imagens.sql`
 - **`29_`** (endurecida em 2 revisões de segurança): separa o recálculo numa função **interna**
-  `_recompute_imagens` (**sem grant** a authenticated/anon/public; revalida permissão por defesa em
-  profundidade) e expõe a chamável `recalcular_op_imagens` (`FOR UPDATE`, valida permissão +
+  `_recompute_imagens` (**que deveria ficar sem grant** a authenticated/anon/public — ver §20: em
+  produção o `revoke` do `29_` NÃO havia sido aplicado e a interna estava executável por anon/authenticated;
+  revogado em 2026-11-29) e expõe a chamável `recalcular_op_imagens` (`FOR UPDATE`, valida permissão +
   `status='aguardando'` **antes** de qualquer efeito, depois chama a interna). Serve p/ o
   **lançamento manual** de VOREY/batida (`apManualRegistrar`) também recalcular a etapa (máquina +
   carreiras × repetições) antes de gravar o bloco, igual ao Iniciar setup. A `iniciar_setup_pagina`
@@ -880,3 +943,527 @@ Sensível (gestor/editor). Reusa o motor de custo (§17), os impostos (§18) e a
 
 **PENDENTE:** aplicar o `37_` e publicar; margem real por **faturamento parcial** (hoje a receita usa o saldo do pedido,
 e o apontamento reflete o que já rodou — pode haver descasamento de base quando a OS produziu ≠ do saldo).
+
+## 20. Estabilização técnica — fase E (auditoria + correções de segurança) (2026-11-29)
+
+Fase de endurecimento **sem alterar regras de negócio/cálculos**. Auditoria E1 (leitura de código) +
+verificação E3-A (leitura real do banco via MCP `supabase-pcp`, sessão `supabase_read_only_user`). Achados
+abertos (A1, A2, A5, A6, A7, A12, A14) aguardam decisão; só o **A3** foi corrigido até aqui.
+
+### A3 — `_recompute_imagens` executável sem autorização — **CORRIGIDO (2026-11-29)**
+- **Vulnerabilidade:** a função interna `public._recompute_imagens(uuid,text,integer,integer)` (SECURITY
+  DEFINER, owner `postgres`) estava com **EXECUTE concedido a `anon` e `authenticated`** — o `revoke` previsto
+  no `29_recalcular_imagens.sql:85` **nunca havia sido aplicado em produção**. O corpo em produção **não checa
+  papel nem status** (ao contrário do comentário do `29_`): vai direto ao `UPDATE ordem_operacoes` (maquina,
+  carreiras, repeticoes, qtd_est, qtd_rodar_est, desp_prod_est, desp_setup_est, vel_est, prod_est_min). Logo,
+  qualquer usuário autenticado (inclusive operador) — ou a anon key — podia **sobrescrever a estimativa de
+  qualquer OS** (até em produção/finalizada e de máquina alheia) chamando a RPC direto, furando os wrappers
+  `recalcular_op_imagens`/`iniciar_setup_pagina` (que validam `posso_editar() OR grupo_na_minha_maquina` **e**
+  `status='aguardando'`).
+- **Correção aplicada (pelo usuário, no SQL Editor):**
+  `revoke all on function public._recompute_imagens(uuid,text,integer,integer) from public, anon, authenticated;`
+  (exatamente o `29_:85`). **Não** se alterou a migration histórica `29_` nem o código operacional.
+- **Verificação de permissões (MCP leitura, 2026-11-29):** ACL passou a `postgres=X | service_role=X`;
+  `has_function_privilege` = `anon:false`, `authenticated:false`, `public:false`, `service_role:true`.
+  Nada mais mudou (72 políticas, 39 funções DEFINER, 35 tabelas com RLS — iguais à linha de base).
+- **Dependências (confirmadas por leitura):** só os wrappers `recalcular_op_imagens` e `iniciar_setup_pagina`
+  chamam a interna (ambos SECURITY DEFINER owner `postgres`, executam como `postgres`, logo **não** dependem do
+  grant revogado); nenhum trigger a referencia; o `app.html` chama **apenas os wrappers** (`:4974`, `:5096`),
+  nunca a interna. Por isso a revogação **não quebra** nenhum fluxo autorizado.
+- **Validação funcional:** **Iniciar setup** (VOREY/BATIDA) testado pelo usuário e **OK**.
+- **PENDENTE de teste específico:** **recálculo manual de carreiras/repetições** (`recalcular_op_imagens`,
+  botão "Carreiras") ainda não validado após a correção.
+- **Hardening futuro (fora do A3):** a "defesa em profundidade" dentro de `_recompute_imagens` (revalidar
+  papel/status) que o `29_` menciona **não existe** na versão em produção; reintroduzi-la exigiria
+  `CREATE OR REPLACE` (alteração maior) — avaliar junto do A6.
+
+### A1 — custo/fornecedor de MP: `materias_primas` restrita + sidecar `ordens_mp_custo`
+**Parte 1 (tabela base) — EM PRODUÇÃO (2026-11-29):** política `mp_select` de `materias_primas` passou de
+`using(true)` para **`using(posso_editar())`** (gestor/editor). Operador/visualizador/representante/anon não
+leem mais custo/fornecedor/ICMS/IPI da tabela via API. Validado em leitura (política única de SELECT + def de
+`posso_editar()`). Não tocou cálculos (todos de gestor/editor); nome da MP no painel do operador degrada para o
+fallback `produtos.substrato`.
+
+**Parte 2 — snapshot financeiro em `ordens` (A1 estrutural): FASE A1 CONCLUÍDA e APROVADA (2026-11-29).**
+Motivo: os 4 campos financeiros de snapshot viviam em `ordens` (`mp_valor_m2`, `mp_icms_pct`, `mp_ipi_pct`,
+`mp_fornecedor`), que o operador lê (OS da máquina dele) — logo restringir só `materias_primas`/a view não
+fecha; é preciso tirar as colunas de `ordens`. Decidida a **Alternativa 1** (sidecar protegida), em fases.
+- **Estrutura criada (`38_ordens_mp_custo.sql`):** tabela `ordens_mp_custo` **1:1** com `ordens`
+  (`ordem_id uuid PK/FK → ordens(id) ON DELETE CASCADE`) + `mp_valor_m2/mp_icms_pct/mp_ipi_pct numeric`,
+  `mp_fornecedor text`, `atualizado_em timestamptz`. Campos **técnicos** (`mp_id/mp_nome/mp_largura_mm`)
+  **permanecem em `ordens`**.
+- **Segurança:** RLS habilitada; políticas `omc_select` (SELECT) e `omc_write` (ALL) **ambas `posso_editar()`**.
+  Confirmado em leitura: só 2 políticas; operador/representante/anon = 0 linhas e sem escrita.
+- **Migração de dados (`38_ordens_mp_custo_copia.sql`, BLOCO A):** **319** snapshots copiados **sem recálculo**
+  (`on conflict do nothing`, nunca sobrescreve). Verificação de integridade (leitura): origem **319** =
+  destino **319**, **faltantes 0**, **órfãos 0**, **divergências 0** nos 4 campos (`is distinct from`),
+  não‑nulos batendo (fornecedor 316=316 — 3 OS sem fornecedor na origem, fiel).
+- **Scripts auxiliares:** `38_..._validacao.sql` (SELECTs), `38_..._rollback.sql` (BLOCO 1 pré‑`39_` / BLOCO 2
+  pós‑drop; todos os `DROP` comentados, só após repovoar+validar — rollback nunca apaga a única cópia).
+
+**Pendentes (NÃO feitos nesta etapa):** go‑live A2 — `38c_rpc_set_ordem_mp.sql` (RPC transacional, gate
+**`sou_gestor()`** ativo; `posso_editar()` preparado mas não autorizado) + `38b_v_ordem_materia_sidecar.sql`
+(view → sidecar) + ajuste do frontend (`salvarConfigOS`/`materializarProduto` passam a gravar via a RPC);
+depois reconciliação (BLOCO B) + revalidação. **DROP** das 4 colunas de `ordens` só no `39_`, com autorização
+específica (5 critérios objetivos).
+
+**Limitação atual da proteção financeira (IMPORTANTE):** enquanto o go‑live/`39_` não ocorrerem, **a exposição
+financeira de `ordens` NÃO está resolvida** — os 4 campos continuam em `ordens` e legíveis pelo operador nas OS
+da máquina dele (direto na tabela e via `v_ordem_materia`, que ainda lê `ordens`). A sidecar hoje é só uma cópia
+fiel que **nada consome ainda**; a produção segue idêntica. A proteção só se completa após a view passar a ler a
+sidecar, a RPC virar o único caminho de escrita e as colunas serem removidas de `ordens`.
+
+### A1/A2 — GO-LIVE da integração financeira concluído (2026-11-29)
+
+**Status: EM PRODUÇÃO.** A "Limitação atual" logo acima fica **superada** no que toca à view e ao caminho de
+escrita: a view já lê a sidecar e o frontend grava via RPC. Permanece pendente **apenas** a remoção das 4 colunas
+antigas de `ordens` (ver pendências ao final). Resumo objetivo do go-live:
+
+- **Versão publicada:** frontend `app.html` **commit `2ab88e5`** na `main` (deploy Vercel **Ready**). O commit
+  homologado **`c69e46d`** (branch `feat/a2-backport-minimo`, backport mínimo A2 sobre `origin/main`) foi
+  **incorporado à produção por equivalência de conteúdo**: `git diff -w` entre `2ab88e5` e `c69e46d` = **VAZIO**
+  (idênticos modulo fim-de-linha). A `c69e46d` não foi mergeada/pushada; a `main` recebeu o `app.html` por upload.
+- **Integração financeira A2 implantada:** escrita de MP da OS deixou de gravar `ordens.mp_*` direto e passou a
+  usar a **RPC transacional `set_ordem_mp`** (técnicos em `ordens` + financeiro na sidecar `ordens_mp_custo`,
+  atômico). No frontend servido: **2** chamadas `set_ordem_mp`, **0** `update(snap)`/escrita direta a `ordens.mp_*`.
+- **RPC `set_ordem_mp` ativa** com gate **`sou_gestor()`** (SECURITY DEFINER); EXECUTE revogado de `anon`/`public`,
+  concedido a `authenticated` (gate interno decide). **Não** foi ativado `posso_editar()` (sem ampliação do editor).
+- **View `v_ordem_materia`** reaplicada pelo `38b_`: lê a sidecar (`ordens_mp_custo`) com **`security_invoker=true`**
+  (não-gestor → LEFT JOIN na sidecar sem linha → financeiro nulo).
+- **Dados:** **319** snapshots na sidecar, **0** divergências/órfãos/faltantes vs `ordens`. **KPI** `v_ordem_materia`:
+  **637 linhas**, hash de conteúdo `f0c7f5c7819bb798a8a476e6a1311989` (idêntico antes/depois do go-live — a saída não
+  mudou porque `ordens.mp_*` == sidecar em todas as linhas).
+- **Frontend publicado e validado na URL de produção** (`daprint-rastreamento.vercel.app`): `config.js` aponta para
+  produção (`bsfikgsrmrxdfzpptzia`), **nenhum** artefato de homologação servido (`/homolog/config.js` = 404).
+- **Rollback disponível:** frontend = `app.html` de produção anterior (`origin/main` `1c06b2e`, arquivo
+  `app.html.rollback-producao-1c06b2e`); view = `38r_rollback_view_A2.sql` (reaponta `v_ordem_materia` a `ordens.mp_*`).
+  O `38c_` (RPC) permaneceu vivo durante o rollback temporário da view (foi inócuo). Sidecar nunca foi dropada.
+
+**Pendências futuras (não feitas, exigem etapa específica):**
+- **T6 — não-gestor autenticado:** o bloqueio de escrita financeira por perfil sem permissão **não foi exercido
+  end-to-end** (a RPC depende de `auth.uid()` e o conector MCP não autentica; sem senhas de teste, o browser também
+  não loga). Bloqueio **provado estaticamente** (gate `sou_gestor()` + RLS `posso_editar()` da sidecar + EXECUTE sem
+  `anon` + `security_invoker` da view). Falta só a confirmação por sessão autenticada de operador.
+- **4 colunas financeiras antigas em `ordens`** (`mp_valor_m2`, `mp_icms_pct`, `mp_ipi_pct`, `mp_fornecedor`):
+  **REMOVIDAS em produção pela fase A3 (2026-11-30) — ver §20.1.** (Pendência resolvida.)
+
+### A3 — go-live da proteção financeira (2026-11-30) — §20.1
+
+**Status: EM PRODUÇÃO e validado.** Fecha em definitivo a exposição financeira de `ordens`: a escrita
+financeira passou a ser exclusiva do gestor e as 4 colunas antigas foram removidas. Produção/frontend
+intocados (sem republicar o `app.html`), bancos alterados só por DDL autorizado, sem deploy/merge.
+
+- **`38d_omc_write_gestor.sql`** (aplicado em prod): policy `omc_write` da sidecar `ordens_mp_custo` passa
+  de `posso_editar()` para **`sou_gestor()`** (USING + WITH CHECK) — fecha a escrita DIRETA da sidecar pelo
+  editor via API (a RPC `set_ordem_mp` já era gestor-only). **`omc_select` mantido em `posso_editar()`** por
+  decisão: o editor PRECISA LER o custo (telas de Custo/Margem/KPI liberadas a gestor+editor). Rollback:
+  `38d_omc_write_gestor_rollback.sql` (volta a `posso_editar()`).
+- **`39_ordens_drop_mp_financeiro.sql`** (aplicado em prod): (1) `create or replace` de `set_ordem_mp`
+  removendo as 4 atribuições a `ordens.mp_*` (o `update ordens` passa a tocar só `mp_id/mp_nome/mp_largura_mm`;
+  assinatura, gate `sou_gestor()` e gravação na sidecar inalterados); (2) **drop** das 4 colunas de `ordens`.
+  Idempotente, com **trava** que ABORTA sem dropar se houver OS com financeiro fora da sidecar. Rollback:
+  `39_ordens_drop_mp_financeiro_rollback.sql` (recria colunas + repovoa da sidecar + valida + restaura a RPC
+  com espelho; **sidecar nunca é dropada**).
+- **Validação em HOMOLOGAÇÃO** (`jtbomdvnkilbsniatejs`), aprovada pelo usuário:
+  `Z_executor_A3_omc.sql` (8/8 — gestor escreve; editor/operador/representante bloqueados na escrita direta;
+  editor ainda lê; policies corretas), `39_validacao.sql` (5/5) e regressão `Z_executor_CDEG.sql` (17/17).
+- **Validação em PRODUÇÃO (read-only, MCP `supabase-pcp`):** 4 colunas financeiras ausentes; técnicas
+  preservadas; `sidecar=325`, 0 órfãs; `v_ordem_materia` lê a sidecar (não `ordens.mp_*`) e o gestor segue
+  vendo valor; corpo vivo da RPC não referencia as colunas dropadas (runtime-safe); `omc_write=sou_gestor()`,
+  `omc_select=posso_editar()`; `execute` de `set_ordem_mp` = authenticated sim / anon não. Nenhuma OS real
+  tocada (só leitura + inspeção de catálogo).
+- **Frontend sem alteração:** `app.html` em produção lê financeiro só via `v_ordem_materia` (sidecar) e grava
+  só via `set_ordem_mp` (assinatura inalterada); os `ordens.select('*')` nunca leem as 4 colunas.
+- **Testes versionados:** `tests/sql/Z_executor_A3_omc.sql` (8 testes de permissão) e `39_validacao.sql`.
+- **Pendência remanescente:** **T6 end-to-end** (bloqueio de escrita por não-gestor autenticado) segue provado
+  estaticamente + comportamental em homolog; em produção não é exercível por sessão autenticada via MCP.
+
+## 21. Infraestrutura de testes automatizados (2026-11-30)
+
+Suíte reutilizável em **`tests/`** para proteger o PCP a cada atualização, com menos teste manual.
+**Não** toca produção/regras/cálculos; roda só na **branch de homologação** (`jtbomdvnkilbsniatejs`).
+
+### Camada A — SQL/RLS (EM USO, APROVADA)
+- **`tests/sql/`**: `A_estrutura_seguranca.sql` (A1–A7) e `B_integridade_views.sql` (B1–B6) são
+  **somente-leitura** (rodam pelo conector read-only ou no SQL Editor); `Z_executor_CDEG.sql` é o
+  **executor único** dos 17 testes C/D/E/G (RLS por papel, RPC `set_ordem_mp`, bloqueio não-gestor/T6,
+  transições de status por apontamento).
+- **Resultado (2026-11-30): 30/30 PASS, 0 FAIL, 0 NÃO_EXEC** (13 read-only A/B + 17 C/D/E/G).
+- **Como o executor funciona:** RLS real via `set local role authenticated` + JWT simulado dos 4 usuários
+  fictícios (`*.homolog@teste.local`); **self-check CTX** (impede PASS por admin/bypass); cada teste em
+  **subtransação revertida** (fixtures/`set role`/escritas de `set_ordem_mp`/apontamentos são desfeitos —
+  **nada persiste**); **guard anti-produção** (exige o seed `TESTE-PA-*`); resultado numa **tabela**
+  (`_res_cdeg`, 17 linhas + RESUMO APROVADO/REPROVADO) — sem depender de Messages nem de `RAISE` final.
+- **Decisões de teste registradas:** (1) o `ts` dos apontamentos do grupo G é **crescente** (numa única
+  transação `now()` é fixo, e `parada_fim` volta a `em_producao` só se `prod_inicio.ts < parada_fim.ts`;
+  em produção são transações separadas e o trigger está correto — foi artefato do teste, não do PCP).
+  (2) O **representante não enxerga nenhuma OS** na camada de matéria/financeiro — `ordens` tem RLS
+  `ve_tudo() OR id in (minhas_ordens_ids())`, `ve_tudo()` não inclui representante e ele não tem máquinas;
+  logo C4 comprova **0 linhas em `v_ordem_materia`** (zero exposição), com controle positivo cruzado em C6
+  (gestor vê 1,00 na mesma OS). Não se amplia a permissão do representante para "ver uma OS".
+- **Pré-req:** seed fictício `900001–900004` + 4 usuários (ver `A2_seed_homologacao.md`, no scratchpad).
+
+### Camada B — unitários de cálculo (EM USO, 29/29 PASS)
+- **`tests/js/`** (Node nativo, sem dependências): extrai as funções **reais** do `app.html` (sem
+  refatorá-lo) e as testa com oráculos independentes — conversões, estimativa/carreiras, setup/produção,
+  cascata, custo (substrato/hora/clichê/verniz/cold/hot/laminação/ribbon/tinta flexo e digital),
+  impostos/margem (inclusive negativos) e extremos/nulos/arredondamento. Comando: `node --test "tests/js/*.test.mjs"`.
+
+### Camada C — E2E Playwright (LEITURA APROVADA 9/9, 2026-11-30)
+- **`tests/e2e/`**: aceita só frontend local e o projeto Supabase de homologação; barra na rede qualquer
+  gravação (libera login/logout e 4 RPCs `STABLE` de consulta) e o teste falha se algo for barrado;
+  `trace` desligado; credenciais **só por `.env` local** (ignorado pelo Git; `node_modules` idem).
+- **Resultado: 9/9 PASS** — `00_guard`, `01_login` (4 perfis), `02_ordens` (2), `03_config_os` (abre e
+  cancela) e a parte de leitura do `05` (operador não **vê** valor financeiro no painel nem na ficha).
+- **Limites:** o `05` comprova a **tela**, não o acesso direto à API (as pendências de segurança da §20
+  continuam valendo); o `02` do operador só confirma que a página abre; o `01` não testa permissões.
+- **Não autorizados (gravam dados), ainda `test.fixme`:** `04_mp_crud`, `05` (editor) e `06_apontamento`.
+  Não remover o `fixme` nem executar sem autorização específica.
+- **Comando (só leitura):**
+  `cd tests/e2e && npx playwright test 00_guard 01_login 02_ordens 03_config_os "05_bloqueio_financeiro.spec.ts:16"`
+  (em PC sem o Chromium do Playwright, usar uma config local `*.local.config.ts` com `channel: 'msedge'`).
+
+### CI (GitHub Actions)
+- **`.github/workflows/testes-camada-b.yml`** — ATIVO (PR + push nas branches de dev); Node 20, sem
+  dependências/segredos, falha se algum teste falhar, permissão só-leitura.
+- **`testes-camada-a.yml`** e **`testes-camada-c.yml`** — scaffolds **manuais** (`workflow_dispatch`),
+  **sem segredos e sem escrita** (A: checagem estática; C: `playwright test --list`); os passos reais de
+  execução ficam comentados, a habilitar no futuro com secrets (`HOMOLOG_DB_URL`; `E2E_*`).
+
+## 22. Otimização Realtime + concorrência (fase A4) (2026-11-30) — EM PRODUÇÃO
+
+Auditoria de desempenho/concorrência do `app.html` + proteção contra edição simultânea de OS.
+**Decisão de arquitetura:** índices já cobrem os caminhos quentes (não foi criado nenhum);
+gargalo real = reload do Realtime sem single-flight. Abas pesadas (KPIs/Custo/Margem/Fichas) já
+são lazy. A1/A2/A3, cálculos, permissões e layout preservados. Validado em homolog (A4 31/31 —
+inclui CDEG 17/17, A3 8/8, A4-lock) e publicado em produção (banco `40_`/`41_` + `app.html` na `main`).
+
+### Coalescedor Realtime (frontend, `app.html`)
+- `makeCoalesced(run)` + `reloadLeveCoalesced` (single-flight): os 2 canais Realtime
+  (`agendarAtualizacaoAutomatica` 700ms e `rtAgendarReload` 1500ms) passam por ele. Sob rajada de
+  eventos (muitos operadores apontando), os reloads **não empilham** — 1 em andamento + no máximo 1
+  "trailing" que captura o resto; estado final sempre relido do banco. Não governa os reloads de
+  ação do próprio usuário (startup/manual/upload), que seguem diretos. Teste: `tests/js/concorrencia.test.mjs`.
+
+### Optimistic locking de `ordem_operacoes` (`40_`)
+- Coluna `lock_version` (int, default 0) + trigger `trg_oo_bump_lock_version` (BEFORE UPDATE) que a
+  incrementa a cada UPDATE (inclusive os do apontamento — só um contador, custo desprezível).
+- Frontend grava com **CAS** `... .eq('lock_version', <lido>)`: `atribuirMaquina` e `salvarCarreiras`
+  (baseline lido ao abrir o popup). Conflito (0 linhas) → `alertaConflitoOS` (avisa + recarrega), sem
+  sobrescrita silenciosa. Helper puro `opLockConflito(baseline, atual)` (testado).
+
+### `salvarConfigOS` atômico via RPC `salvar_config_os` (`41_`)
+- Fecha a janela de concorrência do "Salvar roteiro desta OS" (antes: check + delete/insert/updates em
+  chamadas separadas). A RPC faz **check-e-grava numa transação** com `for update` (ordens + ops) +
+  guarda de versão (conjunto+`lock_version` vs baseline `OSR.ops`); em conflito levanta `CONFLITO_VERSAO`.
+  O **cálculo continua no cliente** (`osrComputarRows`/`estimarEtapa`, fonte única); a RPC só persiste.
+- **SECURITY DEFINER**, gate `posso_editar()` = policy de escrita de `ordem_operacoes` (sem ampliar).
+  **Segurança (corrigido 2026-11-30):** o `update ordens set roteiro_custom` fica sob `if public.sou_gestor()`
+  — `ordens` tem RLS de escrita gestor-only; sem o gate, o editor (DEFINER ignora RLS) marcaria
+  `roteiro_custom`, o que a RLS nega. Agora editor atualiza só as operações; só o gestor marca
+  `roteiro_custom` (espelha a RLS). Teste `A4-7` comprova.
+- Frontend com **fallback**: se a RPC estiver ausente, `salvarConfigOS` cai no caminho cliente
+  (pré-checagem de versão + CAS por op). Testes: `tests/sql/Z_executor_A4_lock.sql` (7/7).
+
+### Sequência de implantação usada (DB-first) e rollback
+- Banco primeiro (`40_`→`41_`) — não quebra o frontend antigo (updates antigos não citam `lock_version`;
+  trigger só incrementa; RPC ociosa). Depois publicar o `app.html` novo (o CAS exige `lock_version`,
+  logo o frontend novo **não** pode ir antes do `40_`). Rollback na ordem inversa: frontend anterior →
+  `41_` rollback → `40_` rollback (nunca dropar `lock_version` com o frontend novo no ar).
+
+**PENDENTE:** validação logada (login/navegação) em produção com conta real; remover o backup local
+`app.html.backup-producao-<sha>` após a janela de estabilização.
+
+**Encerramento A4 (2026-11-30):** fase A4 dada por **concluída e em produção** (banco `40_`/`41_` + `app.html`
+na `main`; testes homolog A4 31/31). Restam só os dois itens de higiene acima (validação logada em prod +
+remoção do backup local) — nenhuma mudança de código/banco pendente na A4.
+
+## 23. Redesign visual da aba KPIs (dashboard premium) (2026-11-30)
+
+**Status: EM PRODUÇÃO (2026-12-01).** `app.html` publicado na `main` + validado logado em produção.
+Antes: validado em harness local (desktop/tablet/mobile + estados vazios), E2E de leitura na homologação
+(gestor/operador) e suíte (Camada B). Nenhuma consulta, RPC, migration ou cálculo novo — **só apresentação**.
+
+**Regra central:** o redesign é **100% visual**. Toda a camada de dados/fórmulas da §4/§16 (`v_operacao_kpi`,
+`v_parada_detalhe`, `v_ordem_materia`, `kBasesLiquidas`/`kBase`/`kOsMetros`/`kRodar`, cascata, desperdício
+real × vs previsto, m²/ICMS/IPI) permanece **intacta** — só mudou o HTML/CSS de saída e foram adicionados
+*builders* puros que consomem os MESMOS agregados já calculados em `renderKpiTabelas`.
+
+- **Header + filtros:** título "KPIs de Produção" + subtítulo com o período; ações **Atualizar** (`renderKPIs()`)
+  e **Exportar** (`kpiExportar()` → XLSX já carregado, monta o workbook a partir de `window._kpiExport`, sem
+  consulta nova; respeita permissão: colunas financeiras da MP só com `_podeEditar`). Barra de filtros com
+  rótulos + **Aplicar filtros** e **Limpar** (`kpiLimparFiltros`); os `onchange` de antes continuam.
+- **6 cards premium** (`kpiCard`): Tempo rodando, Paradas, Produzido, Desperdício real, Desvio produção,
+  Desvio setup — ícone, valor, unidade, rodapé e **badge comparativo**. O comparativo "vs período anterior"
+  (`kpiCompBadge`/`kpiPeriodoAnterior`/`kpiAgrega`) é calculado **em memória** da mesma janela deslocada
+  (sem query); período `tudo`/sem base → badge neutro "sem base anterior". Desvio prod./setup comparam **vs
+  estimado** (fórmula antiga `kPct`).
+- **3 gráficos** (SVG/divs, sem libs): `kpiChartProducao` (barras real×previsto por dia, série de
+  `kpiSerieDias`), `kpiChartParadas` (donut por motivo, de `v_parada_detalhe`), `kpiChartAproveitamento`
+  (**aproveitamento de tempo = rodando ÷ (rodando+paradas)** + sparkline de tendência; **rótulo honesto —
+  NÃO é OEE**; OEE/Disponibilidade seguem na fase 2 por exigirem turnos → estado vazio explica isso).
+- **Desempenho por máquina** (`kpiRankingMaquinas`): ranking com barra horizontal (∝ tempo), dot de status,
+  eficiência = aderência `prod_est ÷ prod_real` e **detalhe expansível** (`kpiToggleRk`) com as colunas
+  antigas por máquina.
+- **Matéria-prima:** resumo financeiro em cards + tabela; **custo/ICMS/IPI só com `window._podeEditar`**
+  (sem permissão mostra só m²) — reforça a proteção financeira da §20 (a view já anula para não-editor).
+- **OS com maior desvio:** top-10 por |desvio %| (estimado=previsto a rodar, real=rodado, clique →
+  `kpiAbrirOS` preservado); "**Ver todas as OS**" revela a tabela detalhada completa (`kOsTabela`).
+- **Estados vazios elegantes** (`kpiEmpty`) em cada painel; a visão pessoal do **operador**
+  (`renderKpiOperador`) ganhou os mesmos cards premium. Responsivo: grid de 6→3→2→1 colunas por breakpoint.
+- **Ícones de ajuda** (`kHelp`/`kpiTip`, ícone "i" em círculo): em cada um dos 6 cards e em cada painel,
+  com tooltip explicando o indicador (abre no hover/foco e no clique/toque; fecha ao clicar fora). Só texto
+  descritivo; nenhuma mudança de cálculo.
+
+**Validação (2026-11-30):** E2E de leitura na **homologação** (Camada C) com login real **gestor + operador**
+(`tests/e2e/specs/07_kpis.spec.ts` — 6 cards, filtros, exportar, 3 gráficos, ranking, matéria-prima com rótulo
+de custo p/ gestor; operador na visão pessoal **sem** financeiro). Suíte de leitura **11/12** (1 skip de escrita).
+38/38 unitários. Sem regressão (02_ordens/03_config_os OK), sem gravação.
+
+**PUBLICADO (2026-12-01):** `app.html` em produção e validado logado.
+
+**Próximo (fase 2 — CONSTRUÍDA, ver §24):** OEE / Disponibilidade. O "Aproveitamento de Tempo"
+atual = `rodando ÷ (rodando+paradas)` do apontamento — **não é OEE**. A fase 2 (migration `42_` + painel OEE)
+foi construída na branch; falta **aplicar o `42_` e cadastrar as horas/dia**.
+
+## 24. OEE / Disponibilidade — fase 2 (2026-12-01)
+
+**Status: EM PRODUÇÃO (2026-12-01).** `42_maquina_disponibilidade.sql` **aplicada no banco de produção** +
+`app.html` publicado + horas/dia cadastradas pelo usuário, validado logado. Validado antes em harness +
+unitários (`tests/js/oee.test.mjs`, 8/8). Aditivo; **não** altera produção/apontamento/cálculos existentes.
+
+**Decisões (travadas com o usuário):** granularidade = **sub-máquina**; turno **fixo** (horas/dia constante);
+**setup conta como operação** na Disponibilidade; dias úteis = **seg–sex** (regra fixa no cálculo, sem coluna).
+
+**Backend (`42_`, idempotente):** coluna `maquinas_sub.horas_disp_dia numeric` (0–24; NULL = não cadastrado →
+fica fora do OEE) + check `maquinas_sub_horas_disp_dia_chk`. **Sem RLS nova** — segue a RLS atual de `maquinas_sub`
+(SELECT authenticated; escrita gestor/editor). Rollback: `42_..._rollback.sql` (dropa coluna+constraint).
+
+**Frontend (`app.html`):**
+- `window._dispReady` = coluna existe (`'horas_disp_dia' in MAQUINAS_SUB_DB[0]`), setado ao carregar `maquinas_sub`.
+- **Cadastro:** input **"Horas/dia"** por sub-máquina na aba **Máquinas** (ao lado de Velocidade/R$h), gate `_dispReady`
+  → `atualizarDispSub(id,val)` grava `maquinas_sub.horas_disp_dia` (valida 0–24).
+- **Painel "OEE / Disponibilidade"** no KPIs (full-width, após os 3 gráficos; `kpiPainelOEE`): OEE geral + fatores
+  Disponibilidade/Performance/Qualidade + tabela por sub-máquina. Degrada com estado vazio se `42_` não aplicado
+  ou sem horas cadastradas no período.
+- **Fórmulas (puras, testadas):** `kpiOEE(rows,dispMap,janela)` + `kContaDiasUteis(de,ate)` (seg–sex) + `kpiJanela(per,rows)`
+  (período limitado usa seus limites; "tudo" usa min..max dos apontamentos):
+  - **Disponibilidade** = `(Σ setup_real_min + Σ prod_real_min) ÷ (horas/dia × dias úteis seg–sex × 60)`.
+  - **Performance** = `Σ qtd_real ÷ Σ (prod_real_min/60 × vel_est)` (produção real ÷ teórica à vel. nominal).
+  - **Aproveitamento de material** (antes rotulado "Qualidade" — renomeado 2026-12-01; **mesma fórmula**, só rótulo)
+    = `(Σ rodado − Σ refugo) ÷ Σ rodado`, refugo operacional = `rodado − kBase` (mesmo número do card "Desperdício real").
+    Decisão do usuário: **não é defeito/rejeito medido** (não há apontamento de refugo); é aproveitamento de material.
+  - **OEE** = `min(Disp,1) × min(Perf,1) × min(Qual,1)` (cada fator ≤100%, OEE nunca passa de 100%; o % cru de cada
+    fator é exibido, podendo passar de 100%).
+
+**Limitações v1:** sem feriados/manutenção programada (conta todo seg–sex do período) — etapa 2b; OEE só em períodos
+com dias úteis; sub que mistura unidades (m/un) é caso raro (cada op é consistente internamente).
+
+**Pop-ups de explicação (2026-12-01):** **TODOS** os ícones "i" da aba KPIs são **clicáveis** (`kHelpModal`/
+`kpiExplica`/`fecharKpiExplica`, modal `#modal-kpi-explica`) e abrem um modal com **O que é / Como é calculado
+(fórmula) / Exemplo** (dicionário `KPI_EXPLICA`, 18 chaves: os 6 cards `c_*`, os painéis `p_*`, e o OEE
+`oee`/`disp`/`perf`/`qual`). `kpiCard` usa `helpKey` e `kp()` recebe a chave; `kHelp`/`kpiTip` (hover) ficaram
+só como fallback. Só frontend/texto, nenhuma mudança de cálculo.
+
+**Correção (2026-12-01):** o detalhe expansível de "Desempenho por Máquina" (`krk-det`) cortava as últimas
+colunas sem rolagem — `.ktbl-card{overflow:hidden}` vencia o `.kpi-scroll`. Corrigido com `style="overflow:auto"`
+no wrapper + `table{width:max-content;min-width:100%}` → rolagem horizontal.
+
+**CONCLUÍDO (2026-12-01):** `42_` aplicado em produção, horas/dia cadastradas, `app.html` publicado e validado logado.
+
+## 25. Relatórios em PDF na aba KPIs (2026-12-01)
+
+**Status: EM PRODUÇÃO (2026-12-01).** Publicado no `app.html` e validado logado (geral + operador).
+**Método:** impressão do navegador — gera uma página formatada em nova janela (`window.open` + `window.print()`),
+o usuário salva como PDF. **Sem biblioteca nova** (o Excel do botão Exportar continua como está). Só leitura.
+**Segurança:** `pdfTabela`/`pdfCard` escapam toda célula com `apEsc` (fix XSS da revisão automática, 2026-12-01).
+
+- **Infra** (`pdfDoc`/`pdfAbrir`/`pdfCard`/`pdfTabela`/`pdfFiltrosHtml`): documento A4 com **logo** (lido do
+  `<img>` do cabeçalho via `pdfLogo()`), cabeçalho vermelho, cards, tabelas zebradas e rodapé com data. CSS com
+  `print-color-adjust:exact` e `break-inside:avoid`.
+- **Relatório geral** (`pdfRelatorioGeral`, botão "Relatório PDF"): usa `window._kpiReport` (snapshot estruturado
+  gravado no fim de `renderKpiTabelas`, **mesmos agregados**, sem consulta nova) — respeita período/filtros; traz
+  cards do período, por máquina, **OEE** (se houver), paradas, matéria-prima (financeiro só com `_podeEditar`) e
+  OS com maior desvio.
+- **Relatório do operador** (`pdfRelatorioOperador`, botão "PDF operador"): dispara **pelo filtro de operador**
+  (exige um operador selecionado, senão avisa). Resumo (horas produtivas, setup, paradas, metros, nº OS, velocidade
+  média), **Comparativo real × estimado** (setup/produção em tempo, metros real × previsto, **velocidade real ×
+  nominal** da máquina, com desvio e %), paradas por motivo, ordens produzidas (colunas **real/estimado** + vel.
+  real/nominal) e as **observações** que ele registrou no período — **única consulta nova**: `apontamentos` com
+  `tipo='observacao'` + `operador_id` (leitura; gestor/editor, que é quem vê o filtro de operador). Para avaliação
+  de desempenho (ver o delta do operador vs o estimado).
+- `window._kpiReport` guardado junto do `window._kpiExport` em `renderKpiTabelas`.
+
+**VALIDADO em produção (2026-12-01):** PDFs (geral + operador com comparativo real × estimado e observações).
+
+## 26. Reabrir etapa exige novo setup (2026-12-02)
+
+**Status: EM PRODUÇÃO (2026-12-02).** Migration `43_reabertura_setup.sql` aplicada no banco + `app.html`
+publicado. Validada antes em homologação (aplicando o mesmo `43_`; reabrir passou a mostrar "Iniciar
+setup"). Mudança de **regra de negócio**, aditiva no comportamento.
+
+**Regra:** reabrir uma etapa = reentrar em produção, logo o operador deve **refazer o setup**. Antes o
+evento `reabertura` levava a etapa para `setup_ok` (caía direto em produção, sem novo acerto); agora
+leva para **`aguardando`** (o fluxo volta ao **Iniciar setup**, escolhendo máquina e re-snapshotando
+velocidade/tempo). Já era assim para o modo `validacao`; agora vale para **todos os modos**.
+
+- **`43_reabertura_setup.sql`** (idempotente, `create or replace`): recria `aplicar_apontamento()` e
+  `status_operacao_log(uuid)` **idênticas às de produção**, mudando SÓ a linha do `reabertura` para
+  `'aguardando'`. Preserva o `parada_fim` ciente da fase (§15/`30_`) e o re-snapshot de velocidade no
+  `setup_inicio` (§4). Rollback: `43_reabertura_setup_rollback.sql` (volta ao `setup_ok`/validação).
+- **Frontend:** só os textos de confirmação de `reabrirApontamento` e `reabrirEtapaAnterior` passam a
+  dizer que a etapa volta para AGUARDANDO (refazer o setup). Os botões de ação do modal/painel já são
+  dirigidos pelo `status`, então com a etapa em `aguardando` aparece o **Iniciar setup** automaticamente —
+  sem outra mudança de código. (`reabrirItem`, que é o reabrir do **finalizado manual** via override, não
+  muda: não passa pelo apontamento.)
+
+## 27. Ajustes de painel/fichas/clientes/usuários + fix do PDF (2026-12-02)
+
+**Status: EM PRODUÇÃO (2026-12-02).** Só frontend (`app.html`, commit `8528218` na branch
+`feat/acoes-prioridade`); sem schema. Validado item a item pelo usuário. Testes Camada B 46/46.
+
+- **Painel — impressão respeita a ordenação (`blocoGrupoImpressaoHtml`):** a impressão passou a ordenar
+  por `ordComparePainel` (o mesmo seletor "Ordenar" do painel: prioridade/entrega/matéria-prima/cliente/
+  produto/saldo) em vez de `ordCompare` (que era sempre prioridade). Em "Prioridade" o resultado é igual ao
+  de antes.
+- **Fichas — coluna Formato + backup detalhado:** a lista (`renderFichas`/`renderFichasLista`) ganhou a
+  coluna **Formato (L×A)** (carrega `larg_etiqueta`/`alt_etiqueta`; helper `fichaDim`). O **Backup**
+  (`exportarFichas`) mantém a 1ª aba **reimportável intacta** e adiciona uma 2ª aba **"Detalhado"**
+  (não reimportável, só leitura) com, por ficha: material·fornecedor, larg. substrato, formato L×A, gap,
+  passo, cores, impressão, acabamentos (de `produto_acabamentos`), roteiro legível e conversões.
+- **Clientes — expandir para ver os itens vinculados (`cliToggle`):** seta ▸/▾ à direita de cada linha;
+  ao expandir, consulta **lazy** `produto_preco_cliente` por `cliente_codigo` (= o vínculo feito em
+  Fichas → Clientes/Preços) e lista produto, descrição, preço/UM, nota e comissão. **Decisão:** a fonte é
+  `produto_preco_cliente`, NÃO `ordens` — as OS carregam o código do ERP com **zeros à esquerda**
+  (ex. `000078`), que não casa com o código "cru" de `clientes_fiscal` (`78`); já o preço/ficha usa o
+  mesmo código cru. (Histórico de OS por cliente exigiria normalizar os zeros — ficou de fora.)
+- **Usuários — editar (`editarUsuario`/`salvarUsuarioEdit`):** botão **Editar** por linha → modal
+  (`#modal-user-edit`) altera **nome, papel, máquinas permitidas, vendedor** gravando **direto em
+  `profiles`** (RLS `profiles: gestor gerencia` = `sou_gestor()`, sem Edge Function/deploy). Guarda contra
+  o gestor rebaixar o próprio papel. **Troca de login/e-mail NÃO entra aqui** (dependeria da Edge Function
+  `gerenciar-usuarios`/auth). A lista fica em `window._usersLista` (de `listar_usuarios`).
+- **KPIs — fix do travamento do PDF (`pdfAbrir`/`pdfDoc`):** os relatórios **Relatório PDF** e **PDF
+  operador** deixaram de abrir **janela/aba separada** (`window.open`), que ficava "presa" à aba principal
+  e **travava o painel** até ser fechada. Agora imprimem por **iframe invisível na própria página** e o
+  removem depois — mesmo padrão já usado no `imprimirFiltro`. Removido o `window.print()` inline do `pdfDoc`
+  (a impressão é disparada pelo `onload` do iframe), evitando impressão dupla.
+
+**Refinamento (2026-12-02, operador na aba Fichas):**
+- **Operador não edita ficha (só vê):** `ver_fichas` segue visível ao operador (não está em `PERM_GESTOR_TABS`),
+  mas a aba virou **somente-leitura** para quem não tem `acao_editar` (`window._podeEditar`): as ferramentas de
+  edição do cabeçalho (Modelo/Importar/Novo) ficam num `#fichas-edit-tools` ocultado em `aplicarPermissoesUI`;
+  na lista, **Editar/Espelhar/Clientes-Preços** são trocados por um botão **Ver** (abre `verFichaItem` só-leitura);
+  o card "Produtos em OS sem ficha" (cadastrar) só aparece para editor/gestor; e `abrirFicha`/`espelharFicha`
+  ganharam guarda `if(!_podeEditar) return` (defesa, além da RLS de `produtos`).
+- **MP aparecia "(MP inativa)" para o operador:** `MATERIAS_PRIMAS` vem vazio p/ o operador (RLS de
+  `materias_primas` = `posso_editar()`, §20 A1). A **lista de fichas** agora usa o mesmo fallback do painel —
+  `produtos.substrato` (nome da MP gravado no save) quando o nome não está disponível: `mpMap[id] || substrato ||
+  '(MP inativa)'`. `verFichaItem` já caía nesse fallback. Sem mudança de RLS — o nome já é exposto ao operador no
+  painel; valor/m², ICMS, IPI e fornecedor seguem restritos (só aparecem no `verFichaItem` com `_podeEditar`).
+
+## 28. Painel — M/L da ficha com apontamento OFF (2026-12-06)
+
+**Status: EM PRODUÇÃO (2026-12-06).** Só frontend (`app.html`, commit `d470bb7` na branch
+`feat/acoes-prioridade`); sem schema/migration (lê colunas que já existem nas ops materializadas).
+Validado item a item pelo usuário. Testes Camada B 46/46.
+
+**Problema:** no **modo manual** (grupo com `apontamento_ativo=false`) a coluna **M/L** do painel mostrava
+o `r.ml` **da planilha de upload** (coluna "M/L a produzir" do ERP), não a estimativa calculada da ficha.
+Para batida/UN a planilha vem vazia → M/L zerado.
+
+**Mudança (3 partes, só exibição; produção/apontamento/KPIs intocados):**
+- **M/L total lê a ficha no manual.** Quando o item não é dirigido por apontamento mas tem op materializada,
+  o M/L total = `desp_setup_est + qtd_rodar_est` da etapa (com a unidade da etapa: m/l ou un). "M/L rest." e
+  "Tempo rest." seguem **"—"** no manual (decisão do usuário: sem apontamento não há quanto já foi feito).
+  Item **sem ficha** (sem op) mantém o `r.ml` da planilha como fallback.
+- **Lê a etapa do GRUPO onde o item está, não a 1ª do roteiro.** A "etapa atual" do roteiro (`opAtual`) é a
+  1ª não-finalizada por `etapa_idx`; no manual **nada finaliza** as etapas, então ela fica presa na 1ª (ex.:
+  PRE-IMPRESSAO `validacao`, estimativa 0) mesmo depois de o gestor **arrastar** o item para outra fila por
+  override (ex.: impressão já feita → item solto na BATIDA). Agora o M/L usa `mlOpManual(r)`: prefere a
+  estimativa da etapa cujo `grupo` == grupo exibido (`r.grupo`, via mapa `estPorGrupo` por OS), cai na
+  `opAtual` se o grupo exibido não tem etapa no roteiro, e por fim no `r.ml`. (Caso real que motivou:
+  `PA000000000061`, OS 11828-9, batida/UN — mostrava 0 por ler a PRE-IMPRESSAO.)
+- **Total do cabeçalho do grupo/sub soma o M/L EXIBIDO.** Os totais da barra de carga passaram de
+  `metrosReais` (planilha) para o helper **`mlExibido(r)`**, que replica a regra do `mlCell` (apontamento →
+  setup+produção; manual → ficha da etapa do grupo; sem ficha → planilha). Antes o total divergia da soma
+  das linhas.
+
+**Pontos de código:** `mlOpManual`/`mlExibido` (perto de `metrosReais`), `estPorGrupo` no `APONT_ESTADO`
+(em `recarregarDoBanco`) + exposto em `r.estPorGrupo` (no `processarTudo`), fallback no `linhaHtml` (`oa`/
+`mlFicha`/`mlCell`/`mlUnit`) e os dois `reduce` de total em `renderPainel`. **`mlExibido` e o `mlCell` do
+`linhaHtml` precisam ficar em sincronia** (a regra de exibição mora nos dois lugares).
+
+**Config da OS no manual:** o botão **Configurações desta OS** (Ações) já funcionava para itens OFF e o
+`salvarConfigOS` já recalcula as ops + recarrega; com o M/L agora lendo a ficha, mudar **carreiras** ou
+**roteiro** reflete no M/L total após salvar. **Largura da MP** recalcula m²/custo, **não** o M/L linear
+(`metros = (etiquetas÷carreiras)×passo÷1000`; largura só entra no m²).
+
+**Fora do escopo (decisão do usuário):** o subtotal de M/L da aba **Entregas por data** continua somando o
+`r.ml` da planilha — só o painel de produção foi alinhado. "M/L rest."/"Tempo rest." no manual ficam "—"
+(não há apontamento manual para informar o quanto já rodou).
+
+**Limitação de teste:** a mudança é de renderização do painel (não coberta pela Camada B nem pelos E2E de
+leitura atuais) — conferência **visual**.
+
+## 29. Aba "Demandas de MP" — necessidade de matéria-prima a partir dos pedidos em aberto (2026-12-06)
+
+**Status:** branch `feat/acoes-prioridade`. Migration **`44_demandas_mp_views.sql`** e `app.html` **NÃO publicados**
+(aguardam o usuário aplicar o `44_` — homolog→produção — e fazer o deploy). Validado item a item pelo usuário.
+Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
+
+### O que é
+Nova aba na sidebar (`ver_demandas`): consolida a necessidade de **substrato**, **laminação** e **ribbon** a
+partir dos **pedidos em aberto** (`RAW.pedidos`, a mesma base do painel), cruzando com a ficha do produto.
+Para substrato/laminação mostra **M/L e M²**; para ribbon mostra **rolos**. Agrupa por MP (nome + largura).
+Cada linha (MP) **expande** p/ os pedidos que compõem o total (cliente, produto, qtd do pedido, e M/L/M² —
+ou rolos). Os **grupos** (substrato/laminação/ribbon) também recolhem/expandem (cabeçalho clicável com resumo).
+
+### Permissão
+`permDefault` tem caso especial: **`ver_demandas` = gestor (sempre) + editor + visualizador**; NÃO operador
+(`visualizador_maquina`) nem representante. Entra em `PERM_ABAS` (editável na aba Permissões), **não** em
+`PERM_GESTOR_TABS`. Render guarda com `perm('ver_demandas')`.
+
+### Banco (`44_`, idempotente) — por que uma view
+`materias_primas` e `produto_acabamentos` são restritas a `posso_editar()` (gestor/editor — proteção
+financeira §20 A1), mas o **visualizador** precisa ver a demanda. As views `v_mp_fisico` e
+`v_produto_acab_fisico` expõem **só atributos físicos** (sem valor/ICMS/IPI/preço/fornecedor/gramatura) e são
+liberadas a `authenticated`. **`security_invoker` fica no PADRÃO (false)** de propósito (roda com o privilégio
+do dono): a **projeção** é a barreira — só colunas físicas entram, logo não há vazamento financeiro. É o OPOSTO
+da `v_ordem_materia` (que usa `security_invoker=true`). `window._demReady` = as views existem (probe no load);
+sem o `44_`, a aba mostra aviso para aplicar o SQL e não quebra nada.
+
+### Frontend (`app.html`) — funções `dem*` (perto de `renderMargemReal`)
+- **Cálculo MP-free:** `demQtd(prod,etapas,conv,saldo,um)` usa `custoEsts` (NÃO `custoProduto`, que depende de
+  `MATERIAS_PRIMAS`, vazio p/ o visualizador): M/L = 1ª etapa em metro (`qtdRodar + setup desp`), M² = M/L ×
+  larg. substrato/1000, etiquetas = saldo × `fatorConvFicha`, passo = alt+gap.
+- **Agregação PURA e testada:** `demAgrega(pedidos,prodMap,etpMap,convMap,acabLinks,mpById,qtyFn)` — agrupa por
+  pedido+item (soma saldo), monta substrato (por `materia_prima_id`+largura), laminação (de `v_produto_acab_fisico`
+  filtrando MP `tipo='laminacao'`) e ribbon (`produtos.ribbon_id`). `qtyFn` injetável (default `demQtd`) retorna
+  `{etiquetas,passo,larg,ml,m2,subMpId?}`; `subMpId`/`larg` permitem a OS trocar substrato/largura.
+- **Laminação = IGUAL ao substrato** (decisão do usuário, "manter A", 2026-12-06): M/L e M² usam a **largura do
+  substrato** (teia), não a largura própria do filme; a `largura_mm` do filme é só fallback.
+- **Ribbon = rolos INTEIROS por pedido** (decisão 2026-12-06): `rolos_pedido = ceil(M/L do pedido ÷ comprimento
+  do rolo)`; **total do grupo = SOMA dos rolos por pedido** (compra real; não `ceil` do M/L total). Sem coluna M/L.
+- **Reflete "Configurações da OS":** `demCarregar` carrega `ordens` (`mp_id`, `mp_largura_mm` — técnicos, §20 A3)
+  + `ordem_operacoes` (`qtd_rodar_est`,`desp_setup_est`,`unidade_est`,`etapa_idx`) e passa um `resolver` ao
+  `demAgrega`: quando a OS foi materializada, M/L vem das **ops** (1ª etapa em metro) e a largura de
+  `ordens.mp_largura_mm` — então um item ajustado nas Ações (ex.: 322 mm/3 carreiras → 214 mm/2 carreiras)
+  aparece com 214 mm e o M/L recalculado. Degrada p/ a ficha quando a OS não tem ops ou o papel não lê `ordens`.
+- **Filtros:** Tipo (substrato/laminação/ribbon) + Matéria-prima (lista **respeita o Tipo**; limpa a MP se sumir).
+  `demPintar` repinta barra+blocos (a lista de MP reflete o Tipo na hora).
+- **Ordenação por coluna:** cabeçalho clicável (▲ asc / ▼ desc; `⇅` inativa), por nome (A-Z/Z-A), largura,
+  pedidos, M/L, M² ou rolos; por bloco (`DEM.sort[tipo]`). Default = maior necessidade primeiro. O **PDF segue** a
+  ordenação.
+- **Formatação pt-BR:** `demFmt` (122.863,91 — 2 casas), `demInt` (rolos), `demQ` (qtd sem `,00`).
+- **Relatório PDF (reusa a infra §25, `pdfAbrir`/`pdfTabela`):** dois botões — **simples** (totais por MP + linha
+  TOTAL) e **detalhado** (pedidos por MP, como na tela). Respeita filtro + ordenação. Toda célula escapada (`apEsc`).
+
+### Testes
+`tests/js/demandas_mp.test.mjs` (Camada B, 8 testes): `demQtd` espelha a matemática de substrato do custo;
+`demAgrega` — agrupamento por MP+largura, soma por OS, filtro de laminação (ignora verniz), ribbon inteiro por
+pedido somando no total, reflexo do override de OS (subMpId/largura), produto sem ficha ignorado. `load.mjs`
+ganhou `produtoCodeBase`/`demQtd`/`demAgrega` em `FN_NAMES`. Suíte **53/53 PASS**; sintaxe do `app.html` ok.
+
+### Limitações / pendências
+- Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual**.
+- Falta **aplicar o `44_`** (homolog→produção) e **publicar o `app.html`** (deploy manual do usuário).
