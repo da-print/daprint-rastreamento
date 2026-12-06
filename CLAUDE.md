@@ -385,7 +385,8 @@ apontamento (ver `aplicar_apontamento`).
 **`40_ordem_operacoes_lock.sql`** (optimistic locking: coluna `ordem_operacoes.lock_version` + trigger `trg_oo_bump_lock_version` que a incrementa a cada UPDATE; **EM PRODUÇÃO** — ver §22) →
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
-**`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`.
+**`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
+**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id], liberadas a `authenticated` — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão, de propósito; idempotente — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1403,3 +1404,66 @@ Para batida/UN a planilha vem vazia → M/L zerado.
 
 **Limitação de teste:** a mudança é de renderização do painel (não coberta pela Camada B nem pelos E2E de
 leitura atuais) — conferência **visual**.
+
+## 29. Aba "Demandas de MP" — necessidade de matéria-prima a partir dos pedidos em aberto (2026-12-06)
+
+**Status:** branch `feat/acoes-prioridade`. Migration **`44_demandas_mp_views.sql`** e `app.html` **NÃO publicados**
+(aguardam o usuário aplicar o `44_` — homolog→produção — e fazer o deploy). Validado item a item pelo usuário.
+Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
+
+### O que é
+Nova aba na sidebar (`ver_demandas`): consolida a necessidade de **substrato**, **laminação** e **ribbon** a
+partir dos **pedidos em aberto** (`RAW.pedidos`, a mesma base do painel), cruzando com a ficha do produto.
+Para substrato/laminação mostra **M/L e M²**; para ribbon mostra **rolos**. Agrupa por MP (nome + largura).
+Cada linha (MP) **expande** p/ os pedidos que compõem o total (cliente, produto, qtd do pedido, e M/L/M² —
+ou rolos). Os **grupos** (substrato/laminação/ribbon) também recolhem/expandem (cabeçalho clicável com resumo).
+
+### Permissão
+`permDefault` tem caso especial: **`ver_demandas` = gestor (sempre) + editor + visualizador**; NÃO operador
+(`visualizador_maquina`) nem representante. Entra em `PERM_ABAS` (editável na aba Permissões), **não** em
+`PERM_GESTOR_TABS`. Render guarda com `perm('ver_demandas')`.
+
+### Banco (`44_`, idempotente) — por que uma view
+`materias_primas` e `produto_acabamentos` são restritas a `posso_editar()` (gestor/editor — proteção
+financeira §20 A1), mas o **visualizador** precisa ver a demanda. As views `v_mp_fisico` e
+`v_produto_acab_fisico` expõem **só atributos físicos** (sem valor/ICMS/IPI/preço/fornecedor/gramatura) e são
+liberadas a `authenticated`. **`security_invoker` fica no PADRÃO (false)** de propósito (roda com o privilégio
+do dono): a **projeção** é a barreira — só colunas físicas entram, logo não há vazamento financeiro. É o OPOSTO
+da `v_ordem_materia` (que usa `security_invoker=true`). `window._demReady` = as views existem (probe no load);
+sem o `44_`, a aba mostra aviso para aplicar o SQL e não quebra nada.
+
+### Frontend (`app.html`) — funções `dem*` (perto de `renderMargemReal`)
+- **Cálculo MP-free:** `demQtd(prod,etapas,conv,saldo,um)` usa `custoEsts` (NÃO `custoProduto`, que depende de
+  `MATERIAS_PRIMAS`, vazio p/ o visualizador): M/L = 1ª etapa em metro (`qtdRodar + setup desp`), M² = M/L ×
+  larg. substrato/1000, etiquetas = saldo × `fatorConvFicha`, passo = alt+gap.
+- **Agregação PURA e testada:** `demAgrega(pedidos,prodMap,etpMap,convMap,acabLinks,mpById,qtyFn)` — agrupa por
+  pedido+item (soma saldo), monta substrato (por `materia_prima_id`+largura), laminação (de `v_produto_acab_fisico`
+  filtrando MP `tipo='laminacao'`) e ribbon (`produtos.ribbon_id`). `qtyFn` injetável (default `demQtd`) retorna
+  `{etiquetas,passo,larg,ml,m2,subMpId?}`; `subMpId`/`larg` permitem a OS trocar substrato/largura.
+- **Laminação = IGUAL ao substrato** (decisão do usuário, "manter A", 2026-12-06): M/L e M² usam a **largura do
+  substrato** (teia), não a largura própria do filme; a `largura_mm` do filme é só fallback.
+- **Ribbon = rolos INTEIROS por pedido** (decisão 2026-12-06): `rolos_pedido = ceil(M/L do pedido ÷ comprimento
+  do rolo)`; **total do grupo = SOMA dos rolos por pedido** (compra real; não `ceil` do M/L total). Sem coluna M/L.
+- **Reflete "Configurações da OS":** `demCarregar` carrega `ordens` (`mp_id`, `mp_largura_mm` — técnicos, §20 A3)
+  + `ordem_operacoes` (`qtd_rodar_est`,`desp_setup_est`,`unidade_est`,`etapa_idx`) e passa um `resolver` ao
+  `demAgrega`: quando a OS foi materializada, M/L vem das **ops** (1ª etapa em metro) e a largura de
+  `ordens.mp_largura_mm` — então um item ajustado nas Ações (ex.: 322 mm/3 carreiras → 214 mm/2 carreiras)
+  aparece com 214 mm e o M/L recalculado. Degrada p/ a ficha quando a OS não tem ops ou o papel não lê `ordens`.
+- **Filtros:** Tipo (substrato/laminação/ribbon) + Matéria-prima (lista **respeita o Tipo**; limpa a MP se sumir).
+  `demPintar` repinta barra+blocos (a lista de MP reflete o Tipo na hora).
+- **Ordenação por coluna:** cabeçalho clicável (▲ asc / ▼ desc; `⇅` inativa), por nome (A-Z/Z-A), largura,
+  pedidos, M/L, M² ou rolos; por bloco (`DEM.sort[tipo]`). Default = maior necessidade primeiro. O **PDF segue** a
+  ordenação.
+- **Formatação pt-BR:** `demFmt` (122.863,91 — 2 casas), `demInt` (rolos), `demQ` (qtd sem `,00`).
+- **Relatório PDF (reusa a infra §25, `pdfAbrir`/`pdfTabela`):** dois botões — **simples** (totais por MP + linha
+  TOTAL) e **detalhado** (pedidos por MP, como na tela). Respeita filtro + ordenação. Toda célula escapada (`apEsc`).
+
+### Testes
+`tests/js/demandas_mp.test.mjs` (Camada B, 8 testes): `demQtd` espelha a matemática de substrato do custo;
+`demAgrega` — agrupamento por MP+largura, soma por OS, filtro de laminação (ignora verniz), ribbon inteiro por
+pedido somando no total, reflexo do override de OS (subMpId/largura), produto sem ficha ignorado. `load.mjs`
+ganhou `produtoCodeBase`/`demQtd`/`demAgrega` em `FN_NAMES`. Suíte **53/53 PASS**; sintaxe do `app.html` ok.
+
+### Limitações / pendências
+- Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual**.
+- Falta **aplicar o `44_`** (homolog→produção) e **publicar o `app.html`** (deploy manual do usuário).

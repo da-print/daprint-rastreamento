@@ -13,7 +13,8 @@ export const FN_NAMES = [
   'custoGmap', 'custoEsts',
   'custoClichePreco', 'custoHoraGrupo', 'custoSubDaEtapa',
   'custoTintaFlexo', 'custoTintaDigital', 'custoAcabsNorm', 'custoProduto',
-  'margemCalcNum'
+  'margemCalcNum',
+  'produtoCodeBase', 'demQtd', 'demAgrega'
 ];
 
 // Cria um contexto novo (isolado) com os globais que as funções leem. Cada teste
