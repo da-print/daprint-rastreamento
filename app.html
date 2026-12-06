@@ -602,6 +602,7 @@ body.sb-collapsed .sb-badge{ display:none !important }
     <a class="sb-i" data-aba="impostos" href="#" onclick="navAba('impostos');return false" title="Impostos"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg><span>Impostos</span></a>
     <a class="sb-i" data-aba="clientes" href="#" onclick="navAba('clientes');return false" title="Clientes"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17.5" cy="9" r="2"/><path d="M16 20a5 5 0 0 1 5.5-6"/></svg><span>Clientes</span></a>
     <a class="sb-i" data-aba="margem" href="#" onclick="navAba('margem');return false" title="Margem"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="6.5" cy="7" r="2.5"/><circle cx="17.5" cy="17" r="2.5"/><polyline points="13 4 20 4 20 11"/></svg><span>Margem</span></a>
+    <a class="sb-i" data-aba="demandas" href="#" onclick="navAba('demandas');return false" title="Demandas de MP"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>Demandas de MP</span></a>
     <a class="sb-i" data-aba="vendedores" href="#" onclick="navAba('vendedores');return false" title="Vendedores"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="3" y1="12" x2="21" y2="12"/></svg><span>Vendedores</span></a>
     <a class="sb-i" data-aba="usuarios" href="#" onclick="navAba('usuarios');return false" title="Usuários"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M21 20a6 6 0 0 0-4.5-5.8"/></svg><span>Usuários</span></a>
     <a class="sb-i" data-aba="historico" href="#" onclick="navAba('historico');return false" title="Histórico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><polyline points="12 7 12 12 15 14"/></svg><span>Histórico</span></a>
@@ -1016,6 +1017,38 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 <div id="margem-view" style="display:none">
   <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Margem</h2><div style="font-size:12px;color:var(--text3)">Receita faturada (R$ Un. × saldo) × custo = margem, por item, mês, cliente e vendedor.</div></div>
   <div id="margem-conteudo"></div>
+</div>
+
+<div id="demandas-view" style="display:none">
+  <style>
+    #demandas-view .dem-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-bottom:16px}
+    #demandas-view .dem-bar label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--text3);font-weight:600}
+    #demandas-view .dem-bar select{padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px}
+    #demandas-view .dem-bar button{align-self:flex-end}
+    #demandas-view .dem-bloco{margin-bottom:18px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+    #demandas-view .dem-bhead{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;background:var(--bg3);user-select:none}
+    #demandas-view .dem-bhead:hover{background:var(--bg2)}
+    #demandas-view .dem-bar-ar{color:var(--text3);width:12px}
+    #demandas-view .dem-bresumo{margin-left:auto;font-size:12px;color:var(--text3)}
+    #demandas-view h3{font-size:14px;margin:0}
+    #demandas-view .dem-subt{font-size:12px;color:var(--text3);margin-bottom:8px}
+    #demandas-view table{width:100%;border-collapse:collapse;font-size:13px}
+    #demandas-view th,#demandas-view td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+    #demandas-view th.num,#demandas-view td.num{text-align:right}
+    #demandas-view th{color:var(--text3);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;background:var(--bg3)}
+    #demandas-view tr.dem-g{cursor:pointer}
+    #demandas-view tr.dem-g:hover td{background:var(--bg3)}
+    #demandas-view .dem-ar{display:inline-block;width:12px;color:var(--text3)}
+    #demandas-view .dem-subwrap{padding:0 0 0 22px;background:var(--bg2)}
+    #demandas-view table.dem-sub{margin:4px 0 8px}
+    #demandas-view table.dem-sub th,#demandas-view table.dem-sub td{border-bottom:1px dashed var(--border);font-size:12px;padding:6px 10px}
+    #demandas-view th.dem-sortable{cursor:pointer;user-select:none}
+    #demandas-view th.dem-sortable:hover{color:var(--accent)}
+    #demandas-view .dem-sar{font-size:9px}
+    #demandas-view table.dem-sub th.dem-sortable{cursor:default}
+  </style>
+  <div style="margin-bottom:10px"><h2 style="font-size:16px;margin:0">Demandas de MP</h2><div style="font-size:12px;color:var(--text3)">Necessidade de matéria-prima (substrato, laminação, ribbon) a partir dos pedidos em aberto. Clique na linha para ver os pedidos que compõem cada total.</div></div>
+  <div id="demandas-conteudo"></div>
 </div>
 
 <div id="kpis-view" style="display:none">
@@ -1648,6 +1681,7 @@ function desligarRealtime(){
 var _PERMS={}; // papel -> {chave:bool}
 var PERM_GESTOR_TABS=['categorias','vendedores','maquinas','materias','custo','impostos','clientes','margem','usuarios','historico','listas','permissoes'];
 function permDefault(papel,chave){
+  if(chave==='ver_demandas') return (papel==='editor'||papel==='visualizador'); // demandas de MP: gestor(sempre)/editor/visualizador; NÃO operador/representante
   if(chave.indexOf('ver_')===0){ var aba=chave.slice(4); return PERM_GESTOR_TABS.indexOf(aba)<0; } // só gestor nas abas de cadastro; demais visíveis
   if(chave==='acao_editar')return papel==='editor';
   if(chave==='acao_upload')return false;
@@ -1663,7 +1697,7 @@ async function carregarPermissoes(){
   catch(e){}
 }
 var PERM_PAPEIS=[['editor','Editor'],['visualizador','Visualizador'],['visualizador_maquina','Operador'],['representante','Representante']];
-var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_clientes','Clientes'],['ver_margem','Margem'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
+var PERM_ABAS=[['ver_painel','Painel de produção'],['ver_entregas','Entregas por data'],['ver_pendencias','Pendências'],['ver_kpis','KPIs'],['ver_fichas','Fichas técnicas'],['ver_materias','Matérias-primas'],['ver_custo','Custo'],['ver_impostos','Impostos'],['ver_clientes','Clientes'],['ver_margem','Margem'],['ver_demandas','Demandas de MP'],['ver_maquinas','Máquinas'],['ver_vendedores','Vendedores'],['ver_usuarios','Usuários'],['ver_historico','Histórico'],['ver_listas','Listas']];
 var PERM_ACOES=[['acao_editar','Editar programação / finalizar'],['acao_upload','Subir planilhas (upload)'],['acao_apontar','Apontar produção']];
 async function permSet(papel,chave,val){
   try{ var r=await supabaseClient.from('papel_permissoes').upsert({papel:papel,chave:chave,permitido:!!val},{onConflict:'papel,chave'}); if(r.error)throw r.error;
@@ -2543,6 +2577,9 @@ function mudarAba(aba){
   var mgv=document.getElementById('margem-view');
   if(mgv)mgv.style.display=aba==='margem'?'block':'none';
   if(aba==='margem'&&typeof renderMargemReal==='function')renderMargemReal();
+  var dmv=document.getElementById('demandas-view');
+  if(dmv)dmv.style.display=aba==='demandas'?'block':'none';
+  if(aba==='demandas'&&typeof renderDemandasMP==='function')renderDemandasMP();
   if(aba==='usuarios'){uAtualizarCampos();carregarListaUsuarios();}
   var ha=document.getElementById('header-acoes');
   if(ha)ha.style.display=(aba==='painel')?'flex':'none';
@@ -6818,6 +6855,237 @@ function margemBlocoHtml(r,v,qtd,um){
 // taxas da aba Impostos) + comissão DO PEDIDO; assume COM nota. Margem REAL (custo do
 // apontamento) vem na próxima etapa. Agrega por mês (emissão), cliente ou vendedor.
 var MR={items:[],loaded:false,skipped:0};
+// ===================== DEMANDAS DE MP (substrato/laminação/ribbon a partir dos pedidos em aberto) =====================
+// Lê SÓ atributos físicos via views de apoio (v_mp_fisico / v_produto_acab_fisico, ver 44_),
+// liberadas a todos os papéis — NUNCA valor/ICMS/IPI/fornecedor. Não usa custoProduto (que
+// depende de MATERIAS_PRIMAS, restrita a gestor/editor); a quantidade vem de custoEsts (MP-free).
+var DEM={grupos:null,loaded:false,aberto:{},gruposAberto:{},filtroTipo:'',filtroMp:'',sort:{}};
+var MPFIS=null, PACFIS=null;
+// Quantidade física por OS: M/L rodado (1ª etapa em metro, c/ cascata+setup) e M² (× larg. substrato da ficha).
+function demQtd(prod,etapas,conv,saldo,um){
+  var alt=Number(prod.alt_etiqueta)||0, gap=Number(prod.gap_etiqueta)||0, passo=alt+gap;
+  var larS=Number(prod.larg_substrato)||0;
+  var tot=(Number(saldo)||0)*fatorConvFicha(conv,um);
+  var ests=custoEsts(prod,etapas,conv,saldo,um), prm=null;
+  for(var i=0;i<ests.length;i++){ if(ests[i].est.unit==='m'){prm=ests[i];break;} }
+  var metrosRodar=prm?((Number(prm.qtdRodar)||0)+(Number(prm.est.desp)||0)):0;
+  return {etiquetas:tot,passo:passo,larg:larS,ml:metrosRodar,m2:metrosRodar*(larS/1000)};
+}
+// Agrega os pedidos em aberto em grupos de MP. PURA (qtyFn injetável p/ teste).
+// qtyFn(prod,etapas,conv,saldo,um,a) -> {etiquetas,passo,larg,ml,m2,subMpId?}. subMpId permite
+// que a OS troque o substrato/largura (config da OS); ausente => usa a ficha (materia_prima_id).
+function demAgrega(pedidos,prodMap,etpMap,convMap,acabLinks,mpById,qtyFn){
+  qtyFn=qtyFn||demQtd;
+  var agg={};
+  (pedidos||[]).forEach(function(r){
+    var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];
+    if(!a){ a=agg[key]={pedido:r.pedido,item:r.item,pa:pa,produto:r.produto||pa,descricao:r.produto_desc||'',um:r.um||'UN',saldo:0,cliente:r.cliente_nome_origem||''}; }
+    a.saldo+=Number(r.saldo)||0;
+  });
+  var SUB={},LAM={},RIB={};
+  function novoItem(a,extra){ var o={cliente:a.cliente,produto:a.produto,pa:a.pa,descricao:a.descricao,pedido:a.pedido,item:a.item,qtdPedido:a.saldo,um:a.um,ml:0,m2:0}; for(var k in extra)o[k]=extra[k]; return o; }
+  function add(bucket,gk,hdr,item){ var g=bucket[gk]; if(!g){ g=bucket[gk]=hdr; g.itens=[]; g.totalML=0; g.totalM2=0; } g.itens.push(item); g.totalML+=item.ml||0; g.totalM2+=item.m2||0; }
+  Object.keys(agg).forEach(function(k){
+    var a=agg[k], prod=prodMap[a.pa]; if(!prod||!(Number(a.saldo)>0))return;
+    var etapas=etpMap[a.pa]||[], conv=convMap[a.pa]||[], q=qtyFn(prod,etapas,conv,a.saldo,a.um,a);
+    var subMpId=(q.subMpId!==undefined&&q.subMpId!==null)?q.subMpId:prod.materia_prima_id; // OS pode trocar o substrato
+    var lw=Number(q.larg)||Number(prod.larg_substrato)||0; // largura resolvida (override da OS, se houver)
+    // SUBSTRATO
+    if(subMpId!=null&&q.ml>0){ var mpS=mpById[String(subMpId)]; if(mpS){ var w=lw||Number(mpS.largura_mm)||0; add(SUB,mpS.id+'|'+w,{mpId:mpS.id,nome:mpS.nome,largura:w,tipo:'substrato'},novoItem(a,{ml:q.ml,m2:q.m2})); } }
+    // LAMINAÇÃO (produto_acabamentos -> MP tipo laminacao) — M/L e M² IGUAIS ao substrato (mesma teia)
+    (acabLinks[a.pa]||[]).forEach(function(mpid){ var mpL=mpById[String(mpid)]; if(!mpL||mpL.tipo!=='laminacao'||!(q.ml>0))return; var w2=lw||Number(mpL.largura_mm)||0; add(LAM,mpL.id+'|'+w2,{mpId:mpL.id,nome:mpL.nome,largura:w2,tipo:'laminacao'},novoItem(a,{ml:q.ml,m2:q.m2})); });
+    // RIBBON (produtos.ribbon_id) — M/L da fita; rolos arredondados PARA CIMA por pedido
+    if(prod.ribbon_id!=null){ var mpR=mpById[String(prod.ribbon_id)]; if(mpR){ var cr=Math.max(1,Number(prod.carreiras_ribbon)||1), mRb=(q.etiquetas/cr)*q.passo/1000; if(mRb>0){ var g=RIB[mpR.id]; if(!g){ g=RIB[mpR.id]={mpId:mpR.id,nome:mpR.nome,largura:Number(mpR.largura_mm)||0,comprimento_m:Number(mpR.comprimento_m)||0,tipo:'ribbon',itens:[],totalML:0,totalM2:0}; } g.itens.push(novoItem(a,{ml:mRb})); g.totalML+=mRb; } } }
+  });
+  // Ribbon: rolos INTEIROS por pedido (ceil) e total = soma dos rolos por pedido (compra real).
+  function fin(bucket,rib){ return Object.keys(bucket).map(function(k){return bucket[k];}).map(function(g){
+      g.itens.sort(function(x,y){return (y.ml||0)-(x.ml||0);});
+      if(rib){ var comp=Number(g.comprimento_m)||0; g.totalRolos=0; g.itens.forEach(function(it){ it.rolos=(comp>0)?Math.ceil((Number(it.ml)||0)/comp):0; g.totalRolos+=it.rolos; }); g.itens.sort(function(x,y){return (y.rolos||0)-(x.rolos||0);}); }
+      return g;
+    }).sort(function(x,y){ return rib?((y.totalRolos||0)-(x.totalRolos||0)):((y.totalML||0)-(x.totalML||0)); }); }
+  return {substrato:fin(SUB,false),laminacao:fin(LAM,false),ribbon:fin(RIB,true)};
+}
+async function demCarregar(){
+  if(MPFIS==null){ try{ var rm=await supabaseClient.from('v_mp_fisico').select('*'); if(rm.error){ MPFIS=[]; window._demReady=false; } else { MPFIS=rm.data||[]; window._demReady=true; } }catch(e){ MPFIS=[]; window._demReady=false; } }
+  if(PACFIS==null){ try{ var rp=await supabaseClient.from('v_produto_acab_fisico').select('*'); PACFIS=rp.error?[]:(rp.data||[]); }catch(e){ PACFIS=[]; } }
+  if(window._demReady===false){ DEM.grupos={substrato:[],laminacao:[],ribbon:[]}; DEM.loaded=true; return; }
+  var mpById={}; (MPFIS||[]).forEach(function(m){mpById[String(m.id)]=m;});
+  var acabLinks={}; (PACFIS||[]).forEach(function(x){ if(x.materia_prima_id!=null)(acabLinks[x.produto_codigo]=acabLinks[x.produto_codigo]||[]).push(x.materia_prima_id); });
+  var prods=(await lerTabelaCompleta('produtos','*',['codigo_pa'])).data||[];
+  var etps=(await lerTabelaCompleta('produto_etapas','*',['produto_codigo','ordem'])).data||[];
+  var convs=(await lerTabelaCompleta('produto_conversoes','*',['produto_codigo'])).data||[];
+  var prodMap={},etpMap={},convMap={};
+  prods.forEach(function(p){prodMap[p.codigo_pa]=p;});
+  etps.forEach(function(e){(etpMap[e.produto_codigo]=etpMap[e.produto_codigo]||[]).push(e);});
+  convs.forEach(function(c){(convMap[c.produto_codigo]=convMap[c.produto_codigo]||[]).push(c);});
+  Object.keys(etpMap).forEach(function(k){etpMap[k].sort(function(a,b){return (a.ordem||0)-(b.ordem||0);});});
+  // OS materializadas (reflete "Configurações da OS": carreiras/roteiro/largura do substrato).
+  // Degrada p/ a ficha quando o papel não lê ordens/ordem_operacoes ou a OS não foi materializada.
+  var osByPI={};
+  try{
+    var ordens=(await lerTabelaCompleta('ordens','id,pedido,item,mp_id,mp_largura_mm',['pedido','item'])).data||[];
+    var ops=(await lerTabelaCompleta('ordem_operacoes','ordem_id,qtd_rodar_est,desp_setup_est,unidade_est,etapa_idx',['ordem_id'])).data||[];
+    var opsByOrd={}; ops.forEach(function(op){(opsByOrd[op.ordem_id]=opsByOrd[op.ordem_id]||[]).push(op);});
+    ordens.forEach(function(o){ osByPI[o.pedido+'|'+o.item]={mpId:o.mp_id,mpLarg:o.mp_largura_mm,ops:opsByOrd[o.id]||[]}; });
+  }catch(e){}
+  // Resolvedor por OS: usa as OPS (1ª etapa em metro) quando houver; senão a ficha (demQtd).
+  function resolver(prod,etapas,conv,saldo,um,a){
+    var alt=Number(prod.alt_etiqueta)||0, gap=Number(prod.gap_etiqueta)||0, passo=alt+gap;
+    var etiquetas=(Number(saldo)||0)*fatorConvFicha(conv,um);
+    var info=osByPI[a.pedido+'|'+a.item];
+    if(info&&info.ops&&info.ops.length){
+      var ops=info.ops.slice().sort(function(x,y){return (x.etapa_idx||0)-(y.etapa_idx||0);}), prm=null;
+      for(var i=0;i<ops.length;i++){ if((ops[i].unidade_est||'')==='m'){prm=ops[i];break;} }
+      var ml=prm?((Number(prm.qtd_rodar_est)||0)+(Number(prm.desp_setup_est)||0)):0;
+      var larg=Number(info.mpLarg)||Number(prod.larg_substrato)||0;
+      return {etiquetas:etiquetas,passo:passo,larg:larg,ml:ml,m2:ml*(larg/1000),subMpId:(info.mpId!=null?info.mpId:prod.materia_prima_id)};
+    }
+    var q=demQtd(prod,etapas,conv,saldo,um);
+    return {etiquetas:q.etiquetas,passo:q.passo,larg:q.larg,ml:q.ml,m2:q.m2,subMpId:prod.materia_prima_id};
+  }
+  DEM.grupos=demAgrega(RAW.pedidos||[],prodMap,etpMap,convMap,acabLinks,mpById,resolver); DEM.loaded=true;
+}
+// Formatação pt-BR: 122.863,91 (sempre 2 casas); demInt p/ inteiros (rolos); demQ p/ qtd (sem ,00).
+function demFmt(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function demInt(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0}); }
+function demQ(v){ return demFmt(v).replace(/,00$/,''); }
+function demTipoLabel(t){ return t==='substrato'?'Substrato':t==='laminacao'?'Laminação':t==='ribbon'?'Ribbon':t; }
+// Expandir/recolher UMA MP (linha de detalhe).
+function demToggle(key){ DEM.aberto[key]=!DEM.aberto[key]; var sub=document.getElementById('dem-sub-'+key), ar=document.getElementById('dem-ar-'+key); if(sub)sub.style.display=DEM.aberto[key]?'':'none'; if(ar)ar.textContent=DEM.aberto[key]?'▾':'▸'; }
+// Ordenação por coluna (clique no cabeçalho). Default: maior necessidade primeiro.
+function demSortDefault(modo){ return {col:(modo==='ribbon'?'rolos':'ml'),dir:'desc'}; }
+function demSortCol(t,col){ var s=DEM.sort[t]; if(s&&s.col===col){ s.dir=(s.dir==='asc'?'desc':'asc'); } else { DEM.sort[t]={col:col,dir:(col==='nome'?'asc':'desc')}; } demPintar(); }
+function demSortArrow(t,col,modo){ var s=DEM.sort[t]||demSortDefault(modo); if(s.col!==col)return ' <span class="dem-sar" style="opacity:.28">⇅</span>'; return ' <span class="dem-sar">'+(s.dir==='asc'?'▲':'▼')+'</span>'; }
+function demVal(g,col){ return col==='largura'?(Number(g.largura)||0):col==='pedidos'?g.itens.length:col==='m2'?(g.totalM2||0):col==='rolos'?(g.totalRolos||0):(g.totalML||0); }
+function demSortGrupos(grupos,modo,t){
+  var s=DEM.sort[t]||demSortDefault(modo), dir=(s.dir==='asc'?1:-1), arr=(grupos||[]).slice();
+  arr.sort(function(a,b){ var r=(s.col==='nome')?String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'):(demVal(a,s.col)-demVal(b,s.col)); return r*dir; });
+  return arr;
+}
+// Expandir/recolher um GRUPO inteiro (substrato/laminação/ribbon). Default aberto.
+function demBlocoAberto(t){ return DEM.gruposAberto[t]!==false; }
+function demBlocoToggle(t){ DEM.gruposAberto[t]=(DEM.gruposAberto[t]===false); demPintar(); }
+function demSetTipo(v){ DEM.filtroTipo=v||'';
+  // se a MP escolhida não existe no novo tipo, limpa o filtro de MP
+  var g=DEM.grupos||{}, tipos=DEM.filtroTipo?[DEM.filtroTipo]:['substrato','laminacao','ribbon'], ok=false;
+  tipos.forEach(function(tt){(g[tt]||[]).forEach(function(x){if(x.nome===DEM.filtroMp)ok=true;});});
+  if(!ok)DEM.filtroMp='';
+  demPintar();
+}
+function demSetMp(v){ DEM.filtroMp=v||''; demPintar(); }
+// Filtro (reusado pela tela e pelo PDF): Tipo + Matéria-prima (por nome exato).
+function demFiltrar(){
+  var g=DEM.grupos||{substrato:[],laminacao:[],ribbon:[]}, mp=(DEM.filtroMp||'').toLowerCase();
+  function f(list){ return (list||[]).filter(function(x){ return !mp || (String(x.nome||'').toLowerCase()===mp); }); }
+  return {substrato:f(g.substrato),laminacao:f(g.laminacao),ribbon:f(g.ribbon)};
+}
+function demMpOptions(){
+  var set={}, g=DEM.grupos||{}, t=DEM.filtroTipo, tipos=t?[t]:['substrato','laminacao','ribbon'];
+  tipos.forEach(function(t){ (g[t]||[]).forEach(function(x){ if(x.nome)set[x.nome]=1; }); });
+  var nomes=Object.keys(set).sort(function(a,b){return a.localeCompare(b,'pt-BR');});
+  return '<option value="">Todas</option>'+nomes.map(function(n){return '<option value="'+apEsc(n)+'"'+(DEM.filtroMp===n?' selected':'')+'>'+apEsc(n)+'</option>';}).join('');
+}
+function demBarHtml(){
+  function tOpt(v,l){ return '<option value="'+v+'"'+(DEM.filtroTipo===v?' selected':'')+'>'+apEsc(l)+'</option>'; }
+  return '<div class="dem-bar">'+
+    '<label>Tipo <select onchange="demSetTipo(this.value)">'+tOpt('','Todos')+tOpt('substrato','Substrato')+tOpt('laminacao','Laminação')+tOpt('ribbon','Ribbon')+'</select></label>'+
+    '<label>Matéria-prima <select onchange="demSetMp(this.value)">'+demMpOptions()+'</select></label>'+
+    '<button class="btn-sec" onclick="demRelatorioPDF(false)">Relatório PDF</button>'+
+    '<button class="btn-sec" onclick="demRelatorioPDF(true)">Detalhado (PDF)</button>'+
+  '</div>';
+}
+// Tabela de MPs de um grupo (com expandir por MP). modo: 'ml2' | 'ribbon'.
+function demTabelaHtml(grupos,modo,t){
+  if(!grupos||!grupos.length)return '<div class="ap-hint" style="margin:4px 0 2px">Nenhuma demanda para o filtro.</div>';
+  var ncols=(modo==='ribbon')?4:5;
+  grupos=demSortGrupos(grupos,modo,t);
+  var rows=grupos.map(function(g){
+    var key=apEsc(String(g.tipo)+'_'+String(g.mpId)+'_'+Math.round(Number(g.largura)||0));
+    var totG=(modo==='ribbon')
+      ? '<td class="num"><b>'+demInt(g.totalRolos)+'</b></td>'
+      : '<td class="num"><b>'+demFmt(g.totalML)+'</b></td><td class="num">'+demFmt(g.totalM2)+'</td>';
+    var cab='<tr class="dem-g" onclick="demToggle(\''+key+'\')"><td><span id="dem-ar-'+key+'" class="dem-ar">'+(DEM.aberto[key]?'▾':'▸')+'</span> <b>'+apEsc(g.nome||'(sem nome)')+'</b></td><td>'+(Number(g.largura)>0?demQ(g.largura)+' mm':'—')+'</td><td class="num">'+g.itens.length+'</td>'+totG+'</tr>';
+    var comp=Number(g.comprimento_m)||0;
+    var det=g.itens.map(function(it){
+      var c=(modo==='ribbon')
+        ? '<td class="num">'+demInt(it.rolos)+'</td>'
+        : '<td class="num">'+demFmt(it.ml)+'</td><td class="num">'+demFmt(it.m2)+'</td>';
+      return '<tr><td>'+apEsc(it.cliente||'—')+'</td><td>'+apEsc(it.pa||'')+(it.descricao?' · '+apEsc(it.descricao):'')+'</td><td class="num">'+demQ(it.qtdPedido)+' '+apEsc(it.um||'')+'</td>'+c+'</tr>';
+    }).join('');
+    var thDet=(modo==='ribbon')?'<th class="num">Rolos</th>':'<th class="num">M/L (m)</th><th class="num">M²</th>';
+    var sr='<tr id="dem-sub-'+key+'" style="display:'+(DEM.aberto[key]?'':'none')+'"><td colspan="'+ncols+'" class="dem-subwrap"><table class="dem-sub"><thead><tr><th>Cliente</th><th>Produto</th><th class="num">Qtd pedido</th>'+thDet+'</tr></thead><tbody>'+det+'</tbody></table></td></tr>';
+    return cab+sr;
+  }).join('');
+  var cols=(modo==='ribbon')
+    ? [{k:'nome',t:'Matéria-prima'},{k:'largura',t:'Largura'},{k:'pedidos',t:'Pedidos',num:true},{k:'rolos',t:'Rolos',num:true}]
+    : [{k:'nome',t:'Matéria-prima'},{k:'largura',t:'Largura'},{k:'pedidos',t:'Pedidos',num:true},{k:'ml',t:'M/L total (m)',num:true},{k:'m2',t:'M² total',num:true}];
+  var th=cols.map(function(c){ return '<th class="'+(c.num?'num ':'')+'dem-sortable" onclick="demSortCol(\''+t+'\',\''+c.k+'\')">'+apEsc(c.t)+demSortArrow(t,c.k,modo)+'</th>'; }).join('');
+  return '<div class="table-wrap"><table><thead><tr>'+th+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function demBlocoHtml(t,grupos,modo){
+  var aberto=demBlocoAberto(t), resumo;
+  if(modo==='ribbon'){ var tr=(grupos||[]).reduce(function(a,x){return a+(x.totalRolos||0);},0); resumo=(grupos||[]).length+' MP · '+demInt(tr)+' rolos'; }
+  else { var tml=(grupos||[]).reduce(function(a,x){return a+(x.totalML||0);},0), tm2=(grupos||[]).reduce(function(a,x){return a+(x.totalM2||0);},0); resumo=(grupos||[]).length+' MP · '+demFmt(tml)+' m/l · '+demFmt(tm2)+' m²'; }
+  var head='<div class="dem-bhead" onclick="demBlocoToggle(\''+t+'\')"><span class="dem-bar-ar">'+(aberto?'▾':'▸')+'</span><h3>'+apEsc(demTipoLabel(t))+'</h3><span class="dem-bresumo">'+apEsc(resumo)+'</span></div>';
+  return '<div class="dem-bloco">'+head+(aberto?demTabelaHtml(grupos,modo,t):'')+'</div>';
+}
+function demBlocosHtml(g){
+  var t=DEM.filtroTipo, out='';
+  if(!t||t==='substrato') out+=demBlocoHtml('substrato',g.substrato,'ml2');
+  if(!t||t==='laminacao') out+=demBlocoHtml('laminacao',g.laminacao,'ml2');
+  if(!t||t==='ribbon') out+=demBlocoHtml('ribbon',g.ribbon,'ribbon');
+  return out||'<div class="ap-hint">Sem demanda para o filtro.</div>';
+}
+// Repinta tudo (barra + blocos), p/ a lista de Matéria-prima refletir o filtro de Tipo.
+function demPintar(){ var el=document.getElementById('demandas-conteudo'); if(!el)return; el.innerHTML=demBarHtml()+'<div id="dem-blocos">'+demBlocosHtml(demFiltrar())+'</div>'; }
+// det=false: relatório simples (totais por MP). det=true: detalhado (pedidos por MP, como na tela).
+function demRelatorioPDF(det){
+  if(!DEM.loaded){ alert('Abra a aba e aguarde carregar os dados.'); return; }
+  var g=demFiltrar();
+  var filtro='<div class="rpt-filtros"><span><b>Tipo:</b> '+apEsc(DEM.filtroTipo?demTipoLabel(DEM.filtroTipo):'Todos')+'</span><span><b>Matéria-prima:</b> '+apEsc(DEM.filtroMp||'Todas')+'</span></div>';
+  function mpHdr(x){ return '<div style="font-weight:700;margin:11px 0 4px">'+apEsc(x.nome||'(sem nome)')+(Number(x.largura)>0?' · '+demQ(x.largura)+' mm':'')+'</div>'; }
+  function secMl(tit,list){ if(!list.length)return '';
+    if(!det){
+      var rows=list.map(function(x){return [x.nome,(Number(x.largura)>0?demQ(x.largura)+' mm':'—'),demInt(x.itens.length),demFmt(x.totalML),demFmt(x.totalM2)];});
+      rows.push(['TOTAL','','',demFmt(list.reduce(function(a,x){return a+(x.totalML||0);},0)),demFmt(list.reduce(function(a,x){return a+(x.totalM2||0);},0))]);
+      return '<h2>'+apEsc(tit)+'</h2>'+pdfTabela([{t:'Matéria-prima',l:true},{t:'Largura'},{t:'Pedidos'},{t:'M/L total (m)'},{t:'M² total'}],rows);
+    }
+    var blocos=list.map(function(x){
+      var rows=x.itens.map(function(it){return [it.cliente||'—',(it.pa||'')+(it.descricao?' · '+it.descricao:''),demQ(it.qtdPedido)+' '+(it.um||''),demFmt(it.ml),demFmt(it.m2)];});
+      rows.push(['TOTAL','','',demFmt(x.totalML),demFmt(x.totalM2)]);
+      return mpHdr(x)+pdfTabela([{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Qtd pedido'},{t:'M/L (m)'},{t:'M²'}],rows);
+    }).join('');
+    return '<h2>'+apEsc(tit)+'</h2>'+blocos;
+  }
+  function secRb(list){ if(!list.length)return '';
+    if(!det){
+      var rows=list.map(function(x){return [x.nome,(Number(x.largura)>0?demQ(x.largura)+' mm':'—'),demInt(x.itens.length),demInt(x.totalRolos)];});
+      rows.push(['TOTAL','','',demInt(list.reduce(function(a,x){return a+(x.totalRolos||0);},0))]);
+      return '<h2>Ribbon</h2>'+pdfTabela([{t:'Matéria-prima',l:true},{t:'Largura'},{t:'Pedidos'},{t:'Rolos'}],rows);
+    }
+    var blocos=list.map(function(x){
+      var rows=x.itens.map(function(it){return [it.cliente||'—',(it.pa||'')+(it.descricao?' · '+it.descricao:''),demQ(it.qtdPedido)+' '+(it.um||''),demInt(it.rolos)];});
+      rows.push(['TOTAL','','',demInt(x.totalRolos)]);
+      return mpHdr(x)+pdfTabela([{t:'Cliente',l:true},{t:'Produto',l:true},{t:'Qtd pedido'},{t:'Rolos'}],rows);
+    }).join('');
+    return '<h2>Ribbon</h2>'+blocos;
+  }
+  var t=DEM.filtroTipo, corpo=filtro;
+  if(!t||t==='substrato')corpo+=secMl('Substrato',demSortGrupos(g.substrato,'ml2','substrato'));
+  if(!t||t==='laminacao')corpo+=secMl('Laminação',demSortGrupos(g.laminacao,'ml2','laminacao'));
+  if(!t||t==='ribbon')corpo+=secRb(demSortGrupos(g.ribbon,'ribbon','ribbon'));
+  if(!g.substrato.length&&!g.laminacao.length&&!g.ribbon.length)corpo+='<div style="font-size:11px;color:#999;padding:6px 0">Sem demanda para o filtro.</div>';
+  pdfAbrir('Demandas de Matéria-prima'+(det?' — detalhado':''),'Necessidade a partir dos pedidos em aberto',corpo);
+}
+function renderDemandasMP(){
+  var el=document.getElementById('demandas-conteudo'); if(!el)return;
+  if(!perm('ver_demandas')){ el.innerHTML='<div class="ap-hint">Sem permissão.</div>'; return; }
+  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  demCarregar().then(function(){
+    if(window._demReady===false){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">A aba Demandas de MP precisa das views de apoio.\nAplique o 44_demandas_mp_views.sql no banco e recarregue.</div>'; return; }
+    demPintar();
+  }).catch(function(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível montar as demandas.\n'+apEsc(e&&e.message||e)+'</div>'; });
+}
 function renderMargemReal(){
   var el=document.getElementById('margem-conteudo'); if(!el)return;
   if(!window._podeEditar){ el.innerHTML='<div class="ap-hint">Sem permissão.</div>'; return; }
