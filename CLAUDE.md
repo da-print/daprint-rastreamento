@@ -386,7 +386,7 @@ apontamento (ver `aplicar_apontamento`).
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
 **`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
-**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
+**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente, **EM PRODUÇÃO (2026-12-06)**, V1–V8 verdes em homolog+prod — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1407,9 +1407,11 @@ leitura atuais) — conferência **visual**.
 
 ## 29. Aba "Demandas de MP" — necessidade de matéria-prima a partir dos pedidos em aberto (2026-12-06)
 
-**Status:** branch `feat/acoes-prioridade`. Migration **`44_demandas_mp_views.sql`** e `app.html` **NÃO publicados**
-(aguardam o usuário aplicar o `44_` — homolog→produção — e fazer o deploy). Validado item a item pelo usuário.
-Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
+**Status: EM PRODUÇÃO (2026-12-06).** Migration **`44_demandas_mp_views.sql`** aplicada (homolog→produção) e
+`app.html` publicado (branch `feat/acoes-prioridade`, commits `d740381`+`a23c5d0`). Validado item a item pelo
+usuário. Segurança validada em **homologação e produção**: `44_validacao.sql` V1–V8 verdes nos dois ambientes
+(anon sem SELECT, authenticated SELECT-only, gate `ve_tudo` presente) + prova comportamental em homolog (operador
+lê 0 linhas, gestor lê as reais). Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
 
 ### O que é
 Nova aba na sidebar (`ver_demandas`): consolida a necessidade de **substrato**, **laminação** e **ribbon** a
@@ -1472,5 +1474,5 @@ pedido somando no total, reflexo do override de OS (subMpId/largura), produto se
 ganhou `produtoCodeBase`/`demQtd`/`demAgrega` em `FN_NAMES`. Suíte **53/53 PASS**; sintaxe do `app.html` ok.
 
 ### Limitações / pendências
-- Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual**.
-- Falta **aplicar o `44_`** (homolog→produção) e **publicar o `app.html`** (deploy manual do usuário).
+- Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual** (feita pelo usuário).
+- `44_` e `app.html` **já em produção** (2026-12-06) — nada pendente nesta aba.
