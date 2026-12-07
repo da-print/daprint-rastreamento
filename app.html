@@ -1907,6 +1907,8 @@ async function recarregarDoBanco(silencioso, light){
     MAQUINAS_SUB_DB=base[4].data||[];
     // _dispReady = o 42_ (horas disponíveis/dia por sub) foi aplicado -> libera cadastro + OEE
     window._dispReady = (MAQUINAS_SUB_DB.length>0) && ('horas_disp_dia' in MAQUINAS_SUB_DB[0]);
+    // _roloReady = o 45_ (apontamento em rolo) foi aplicado -> libera campo na ficha + toggle no grupo
+    window._roloReady = (MAQUINAS_GRUPOS_DB.length>0) && ('aponta_rolo' in MAQUINAS_GRUPOS_DB[0]);
     reconstruirMaquinas();
 
     // Materias-primas (degrada se o 20_ ainda nao foi aplicado).
@@ -4558,6 +4560,7 @@ function renderMaquinas(){
     var corpo=aberto?('<div class="maq-body">'+
         '<div class="maq-topline"><span class="ap-hint">Modo</span>'+modoSel+
           '<label class="maq-apont-lbl" title="Liga o fluxo de apontamento neste grupo; desligado = programação manual"><input type="checkbox" '+(g.apontamento_ativo?'checked':'')+' onchange="toggleApontamentoGrupo('+gi+',this.checked)"> Apontamento ativo</label>'+
+          (window._roloReady?('<label class="maq-apont-lbl" title="Operador aponta a PRODUÇÃO deste grupo em rolos (o setup segue em metros). A conversão rolo→metros usa as etiquetas/rolo da ficha."><input type="checkbox" '+(g.aponta_rolo?'checked':'')+' onchange="setParamGrupoBool('+gi+',\'aponta_rolo\',this.checked)"> Apontar produção em rolo</label>'):'')+
           '<button class="btn-sec" style="margin-left:auto" onclick="removerGrupoMaquina(\''+g.nome.replace(/\'/g,"")+'\')">Remover grupo</button></div>'+
         params+subsHtml+
       '</div>'):'';
@@ -4874,7 +4877,7 @@ function statusClienteLabel(s){
 // Conversa com as tabelas de 13_producao_apontamentos.sql (ordens,
 // ordem_operacoes, apontamentos, motivos_parada). Enquanto o schema nao
 // estiver aplicado no banco, mostra um aviso amigavel (degradacao graciosa).
-var AP_KEY=null, AP_ORDEM=null, AP_OPS=[], AP_MODOS={}, AP_MOTIVOS=[], AP_EVENTOS={}, _apTick=null, AP_PASSO=0;
+var AP_KEY=null, AP_ORDEM=null, AP_OPS=[], AP_MODOS={}, AP_MOTIVOS=[], AP_EVENTOS={}, _apTick=null, AP_PASSO=0, AP_EPR=0;
 var AP_OPERADORES={}, AP_USERS=[];
 function apEventos(id){return AP_EVENTOS[id]||[];}
 function apTs(x){return new Date(x.ts).getTime();}
@@ -4945,6 +4948,15 @@ function apUnidadeLabel(op){
   if(op&&op.unidade_est==='un') return grupoEhUnidade(op&&op.grupo)?'batidas':'páginas';
   return 'metros';
 }
+// ===================== APONTAMENTO DE PRODUÇÃO EM ROLOS (troqueladoras) =====================
+// Grupo com aponta_rolo=true (45_): o operador aponta a PRODUÇÃO em rolos; o sistema continua
+// gravando METROS (conversão aqui, no cliente). Só p/ ops em metro (unidade_est='m'); o SETUP
+// segue em metros. Puras e testáveis (Camada B). Fórmula idêntica à do estimarEtapa:
+//   etiquetas = rolos*epr + parcial ; metros = (etiquetas/carreiras) * passo/1000
+function grupoApontaRolo(grupo){ if(!window._roloReady) return false; var g=(MAQUINAS_GRUPOS_DB||[]).filter(function(x){return x.nome===grupo;})[0]; return !!(g&&g.aponta_rolo); }
+function apRoloOn(op){ return !!(op && grupoApontaRolo(op.grupo) && (op.unidade_est==='m' || !op.unidade_est)); }
+function rolosParaEtiq(rolos,parcial,epr){ return (Number(rolos)||0)*(Number(epr)||0)+(Number(parcial)||0); }
+function rolosParaMetros(rolos,parcial,epr,carreiras,passo){ var etiq=rolosParaEtiq(rolos,parcial,epr); var c=Math.max(1,Number(carreiras)||1); var p=Number(passo)||0; return (etiq>0&&p>0)?(etiq/c)*p/1000:0; }
 // Previa (cliente) da etapa por imagens ao mexer em carreiras/repeticoes, ANTES de
 // iniciar o setup. Mesma conta do servidor: etiquetas / (carreiras x repeticoes).
 function apPreviaCalc(op,carr,rep){
@@ -5856,8 +5868,8 @@ async function apCarregar(r){
     var ro=await supabaseClient.from('ordens').select('*').eq('pedido',r.pedido).eq('item',r.item).maybeSingle();
     if(ro.error) throw ro.error;
     AP_ORDEM=ro.data;
-    AP_PASSO=0;
-    try{ if(AP_ORDEM&&AP_ORDEM.produto_codigo){ var pp=await supabaseClient.from('produtos').select('alt_etiqueta,gap_etiqueta').eq('codigo_pa',AP_ORDEM.produto_codigo).maybeSingle(); if(pp&&pp.data){ AP_PASSO=(Number(pp.data.alt_etiqueta)||0)+(Number(pp.data.gap_etiqueta)||0); } } }catch(e){ AP_PASSO=0; }
+    AP_PASSO=0; AP_EPR=0;
+    try{ if(AP_ORDEM&&AP_ORDEM.produto_codigo){ var _cols=window._roloReady?'alt_etiqueta,gap_etiqueta,etiquetas_por_rolo':'alt_etiqueta,gap_etiqueta'; var pp=await supabaseClient.from('produtos').select(_cols).eq('codigo_pa',AP_ORDEM.produto_codigo).maybeSingle(); if(pp&&pp.data){ AP_PASSO=(Number(pp.data.alt_etiqueta)||0)+(Number(pp.data.gap_etiqueta)||0); AP_EPR=Number(pp.data.etiquetas_por_rolo)||0; } } }catch(e){ AP_PASSO=0; AP_EPR=0; }
     if(!AP_ORDEM){ apAviso('Esta OS ainda não existe na camada de apontamento.\n\nApós aplicar o schema 13_producao_apontamentos.sql e subir os pedidos em aberto, a OS e suas operações (geradas pela ficha técnica) aparecem aqui.'); return; }
     var rop=await supabaseClient.from('ordem_operacoes').select('*').eq('ordem_id',AP_ORDEM.id).order('etapa_idx');
     if(rop.error) throw rop.error;
@@ -5994,6 +6006,7 @@ function apHistoricoHtml(ev,unit,opId,ehGestor){
 // ---- Lancamento manual (retroativo) — via RPC apontamento_manual ----
 function apManualFormHtml(op){
   var ehGestor=PERFIL&&PERFIL.papel==='gestor';
+  var roloOn=apRoloOn(op)&&AP_EPR>0;  // modo rolo (troqueladora): PRODUÇÃO em rolos, SETUP em metros
   var operSel=ehGestor?('<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Operador<select class="ap-sel" id="ap-mo-'+op.id+'">'+AP_USERS.map(function(u){return '<option value="'+apEsc(u.id)+'">'+apEsc(u.nome)+'</option>';}).join('')+'</select></label>'):'';
   function fld(lbl,inner){return '<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">'+lbl+inner+'</label>';}
   // VOREY/batida ainda nao iniciada: no manual tambem informa maquina + carreiras x
@@ -6007,12 +6020,16 @@ function apManualFormHtml(op){
     : '';
   return '<div id="ap-manual-'+op.id+'" class="apx-manual-form" style="display:none">'+
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
-      fld('Bloco','<select class="ap-sel" id="ap-mb-'+op.id+'"><option value="producao">Produção</option><option value="setup">Setup</option></select>')+
+      fld('Bloco','<select class="ap-sel" id="ap-mb-'+op.id+'"'+(roloOn?' onchange="apManualBlocoSel(\''+op.id+'\')"':'')+'><option value="producao">Produção</option><option value="setup">Setup</option></select>')+
       pagManual+
       fld('Data','<input class="ap-input" type="date" id="ap-md-'+op.id+'" style="width:140px">')+
       fld('Início','<input class="ap-input" type="time" id="ap-mi-'+op.id+'" style="width:110px">')+
       fld('Fim','<input class="ap-input" type="time" id="ap-mf-'+op.id+'" style="width:110px">')+
-      fld(apUnidadeLabel(op).charAt(0).toUpperCase()+apUnidadeLabel(op).slice(1),'<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">')+
+      (roloOn
+        ? ('<label class="ap-ml-f ap-mprod-'+op.id+'" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Rolos<input class="ap-input" type="number" min="0" id="ap-mrl-'+op.id+'" style="width:92px"></label>'+
+           '<label class="ap-ml-f ap-mprod-'+op.id+'" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Etiq. parcial<input class="ap-input" type="number" min="0" id="ap-mrp-'+op.id+'" style="width:110px"></label>'+
+           '<label class="ap-ml-f ap-msetup-'+op.id+'" style="display:none;flex-direction:column;font-size:11px;color:#666;gap:2px">Metros (setup)<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px"></label>')
+        : fld(apUnidadeLabel(op).charAt(0).toUpperCase()+apUnidadeLabel(op).slice(1),'<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">'))+
       operSel+
     '</div>'+
     '<div class="ap-actions" style="margin-top:8px"><button class="ap-btn" onclick="apManualRegistrar(\''+op.id+'\')">'+apIcon('check')+' Registrar</button>'+
@@ -6027,12 +6044,23 @@ function apManualMaqSel(opId,grupo){
   var pg=document.getElementById('ap-mpag-'+opId); if(!pg)return;
   pg.style.display=(grupoEhUnidade(grupo)||(mmaq&&subEhPagina(grupo,mmaq)))?'inline-flex':'none';
 }
+// Modo rolo no manual: Produção usa rolos+parcial; Setup usa metros. Alterna pelo Bloco.
+function apManualBlocoSel(opId){
+  var bl=(document.getElementById('ap-mb-'+opId)||{}).value;
+  var prod=document.querySelectorAll('.ap-mprod-'+opId), setup=document.querySelectorAll('.ap-msetup-'+opId);
+  for(var i=0;i<prod.length;i++) prod[i].style.display=(bl==='producao')?'flex':'none';
+  for(var j=0;j<setup.length;j++) setup[j].style.display=(bl==='setup')?'flex':'none';
+}
 async function apManualRegistrar(opId){
   var bloco=(document.getElementById('ap-mb-'+opId)||{}).value;
   var data=(document.getElementById('ap-md-'+opId)||{}).value;
   var hi=(document.getElementById('ap-mi-'+opId)||{}).value;
   var hf=(document.getElementById('ap-mf-'+opId)||{}).value;
-  var m=apNum('ap-mm-'+opId);
+  // Modo rolo: no bloco PRODUÇÃO converte rolos+parcial -> metros (grava metros, como hoje).
+  var _opRl=AP_OPS.find(function(o){return o.id===opId;});
+  var m=((document.getElementById('ap-mb-'+opId)||{}).value==='producao' && _opRl && apRoloOn(_opRl) && AP_EPR>0)
+    ? rolosParaMetros(apNum('ap-mrl-'+opId),apNum('ap-mrp-'+opId),AP_EPR,_opRl.carreiras,AP_PASSO)
+    : apNum('ap-mm-'+opId);
   if(!data||!hi||!hf){alert('Informe data, início e fim.');return;}
   var ini=new Date(data+'T'+hi), fim=new Date(data+'T'+hf);
   if(isNaN(ini.getTime())||isNaN(fim.getTime())){alert('Data/horário inválidos.');return;}
@@ -6162,10 +6190,18 @@ function apRenderOp(r,op,estado){
     fb='<div class="apx-progress">'+apIcon('check')+'<span>Setup concluído: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></span></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')">'+apIcon('play')+' Iniciar produção</button>';
   } else if(op.status==='em_producao'){
+    var _roloProd=apRoloOn(op)&&AP_EPR>0;
+    var _roloSemEpr=apRoloOn(op)&&!(AP_EPR>0);
     fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b> <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
+      (_roloSemEpr?'<div class="ap-est ap-hint" style="color:var(--warn)">Produto sem “etiquetas por rolo” cadastrado — apontando em metros. Cadastre na ficha para apontar em rolos.</div>':'')+
       (lancChips?'<div class="ap-est">'+lancChips+'</div>':'');
     var mot = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
-    acoes = '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn" onclick="apLancar(\''+op.id+'\')">'+apIcon('play')+' Lançar</button>'+
+    var lancIn = _roloProd
+      ? '<input class="ap-input" id="ap-rl-'+op.id+'" type="number" min="0" step="1" style="width:92px" placeholder="rolos" oninput="apRoloPrev(\''+op.id+'\')">'+
+        '<input class="ap-input" id="ap-rp-'+op.id+'" type="number" min="0" step="1" style="width:120px" placeholder="etiq. parcial" oninput="apRoloPrev(\''+op.id+'\')">'+
+        '<span id="ap-rlprev-'+op.id+'" class="ap-hint"><span style="opacity:.7">1 rolo = '+fmtQtd(AP_EPR)+' etiq</span></span>'
+      : '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho">';
+    acoes = lancIn+'<button class="ap-btn" onclick="apLancar(\''+op.id+'\')">'+apIcon('play')+' Lançar</button>'+
       vsep+mot+'<button class="ap-btn-sec" onclick="apParada(\''+op.id+'\')">'+apIcon('pause')+' Parada</button>'+
       '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')">'+apIcon('stop')+' Finalizar</button>';
   } else if(op.status==='parado'){
@@ -6214,19 +6250,25 @@ async function apIniciarSetup(opId){
   }
   await apAcao(opId,'setup_inicio',{maquina:maq});
 }
+// Modo rolo ativo p/ esta op (grupo aponta_rolo + op em metro + produto com etiq/rolo).
+function apRoloOnById(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); return !!(op&&apRoloOn(op)&&AP_EPR>0); }
+// Qtd de produção a GRAVAR (sempre em METROS): no modo rolo converte rolos+parcial -> metros.
+function apProdQtd(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); if(op&&apRoloOn(op)&&AP_EPR>0){ return rolosParaMetros(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR,op.carreiras,AP_PASSO); } return apNum('ap-lq-'+opId); }
+// Prévia ao vivo do campo rolo: etiquetas e metros equivalentes.
+function apRoloPrev(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); if(!op)return; var el=document.getElementById('ap-rlprev-'+opId); if(!el)return; var etiq=rolosParaEtiq(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR); var m=rolosParaMetros(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR,op.carreiras,AP_PASSO); el.innerHTML=etiq>0?('<b>= '+fmtQtd(etiq)+' etiq ≈ '+apFmt(m)+' m</b>'):('<span style="opacity:.7">1 rolo = '+fmtQtd(AP_EPR)+' etiq</span>'); }
 async function apLancar(opId){
-  var q=apNum('ap-lq-'+opId); if(!q||q<=0){alert('Informe a metragem do trecho.');return;}
+  var q=apProdQtd(opId); if(!q||q<=0){alert(apRoloOnById(opId)?'Informe os rolos (ou as etiquetas do rolo parcial).':'Informe a metragem do trecho.');return;}
   await apAcao(opId,'lancamento',{qtd:q});
 }
 async function apParada(opId){
   var el=document.getElementById('ap-mot-'+opId); var motivo=el?el.value:'';
-  var q=apNum('ap-lq-'+opId); if(q&&q>0){ await apAcao(opId,'lancamento',{qtd:q},true); }
+  var q=apProdQtd(opId); if(q&&q>0){ await apAcao(opId,'lancamento',{qtd:q},true); }
   await apAcao(opId,'parada_inicio',{motivo:motivo});
 }
 // Finalizar PRODUCAO: aproveita a metragem ainda digitada no campo (sem precisar clicar
 // "Lancar") e trava a producao ZERADA — so segue com confirmacao (caso de estoque).
 async function apFinalizarProducao(opId){
-  var q=apNum('ap-lq-'+opId);
+  var q=apProdQtd(opId);
   var jaProd=apSomaLanc(apEventos(opId));
   var total=jaProd+((q&&q>0)?q:0);
   if(!(total>0)){
@@ -6356,6 +6398,7 @@ function renderFicha(p){
     '<label class="f-fld">Largura etiqueta (mm)<input id="f-let" type="number" value="'+apEsc(p.larg_etiqueta!=null?p.larg_etiqueta:'')+'"></label>'+
     '<label class="f-fld">Altura etiqueta (mm)<input id="f-aet" type="number" value="'+apEsc(p.alt_etiqueta!=null?p.alt_etiqueta:'')+'" oninput="renderFichaRoteiro()"></label>'+
     '<label class="f-fld">Gap / espaço entre repetições (mm)<input id="f-gap" type="number" value="'+apEsc(p.gap_etiqueta!=null?p.gap_etiqueta:0)+'" oninput="renderFichaRoteiro()"></label>'+
+    (window._roloReady?('<label class="f-fld">Etiquetas por rolo <span class="ap-hint" style="font-weight:400">apontamento em rolo (troqueladoras)</span><input id="f-erolo" type="number" min="0" value="'+apEsc(p.etiquetas_por_rolo!=null?p.etiquetas_por_rolo:'')+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo">Espaço entre carreiras (mm)<input id="f-espcarr" type="number" step="0.01" value="'+apEsc(p.espaco_carreiras!=null?p.espaco_carreiras:0)+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo">Número de carreiras<input id="f-carr" type="number" min="1" value="'+apEsc(p.carreiras!=null?p.carreiras:1)+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo">Repetições (altura+gap)<input id="f-rep" type="number" min="1" value="'+apEsc(p.repeticoes!=null?p.repeticoes:1)+'"></label>'):'')+
@@ -7660,6 +7703,8 @@ async function salvarFicha(){
       gap_etiqueta:fnum('f-gap'),cores:fnum('f-cores'),atualizado_em:new Date().toISOString()};
     // so envia materia_prima_id quando o 20_ ja foi aplicado (senao a coluna nao existe)
     if(window._mpReady)prod.materia_prima_id=mpId;
+    // etiquetas por rolo (45_) — gate p/ nao quebrar o save antes da migration
+    if(window._roloReady){ var _er=document.getElementById('f-erolo'); prod.etiquetas_por_rolo=(_er&&_er.value!=='')?(parseInt(_er.value)||0):null; }
     // campos de custo (ficha unica) — so com o 31_ aplicado (_mpTipoReady)
     if(window._mpTipoReady){
       prod.impressao=((document.getElementById('f-imp')||{}).value)||'flexo';
