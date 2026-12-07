@@ -1565,3 +1565,47 @@ evita empilhar reloads sob rajada): a §22 reduz o **número** de reloads; a §3
 - **Recomendação registrada:** modularizar o `app.html` **não** é prioridade de estabilidade/desempenho (o
   gargalo era a cadeia de rede, resolvida localmente); é questão de manutenibilidade — adiar e, se feito, de
   forma incremental (extrair primeiro os módulos de cálculo puros, que os testes já isolam), sem reescrita.
+
+## 31. Redesign premium do modal de Apontamentos (2026-12-07)
+
+**Status: EM PRODUÇÃO (2026-12-07).** Commit **`2b31090`** na branch `feat/acoes-prioridade`; `app.html`
+publicado em produção pelo usuário (upload manual) e **verificado por leitura** — o `app.html` vivo em
+`daprint-rastreamento.vercel.app` passou a bater `sha256 05d5e27b…c592` (1.170.074 bytes, CRLF), exatamente
+o commit do redesign. **Mudança 100% visual/UX**; `config.js`, banco, RPCs, cálculos, apontamentos, histórico,
+permissões e regras de produção **intocados**.
+
+**Regra central:** só mudou o HTML/CSS de saída e foram adicionados *builders* puros de apresentação que
+consomem os **MESMOS** campos da op/evento já usados antes. Nenhuma alteração em `.rpc/.insert/.update/.delete`,
+em `estimarEtapa`/`custoProduto`/cascata, nem em IDs/handlers — todo `onclick` removido foi readicionado
+(verificado automaticamente no diff). Diff: **+242/−70 linhas, só em `app.html`**.
+
+### O que mudou (apresentação)
+- **CSS escopado** (bloco após `.ap-timer`, classes `.apx-*`): cabeçalho (`.apx-header`/`.apx-title`/`.apx-close`
+  + slot de estorno `#ap-estorno-slot`), cards de etapa com **trilho colorido por status** (`.apx-s-prod/setup/
+  parado/done`) e **badge pill** (verde produção / laranja setup / vermelho parado / cinza aguardando / verde
+  finalizada), faixa de **5 indicadores** (`.apx-metrics`: setup/produção estimada, meta a rodar, líquido,
+  velocidade), **barra de progresso** (`.apx-progress`), controles, histórico-timeline (`.apx-hist`/`.apx-tl*`
+  com pontos/ícones) e acordeão da próxima etapa (`.apx-next`). Responsivo desktop/tablet/mobile (@media 720px).
+- **Ícones = SVG inline** (§11): `apIcon(name)` + `AP_ICONS` (Lucide-style; play/stop/pause/plus/check/x/trash/
+  timer/gauge/target/layers/cog/clockplus/message/unlock/history/chevron/setup). A fonte Tabler não carrega.
+- **Cor de marca:** `--accent` (#C52E35) nos botões de ação (inclusive **Lançar**, antes neutro); verde/laranja/
+  cinza nos estados. Estorno/Excluir último continuam **gestor-only** (injetados só p/ gestor, como antes).
+- **`apRenderOp`/`apRender`/`apHistoricoHtml`/`apManualFormHtml`** reescritos **só na saída**; `abrirApontamento`
+  limpa o slot de estorno ao abrir. Dados de `apHistorico(ev)` inalterados.
+
+### Validação (antes de publicar)
+- **Homologação, sessão autenticada** (OS fictícia 900003, projeto `jtbomdvnkilbsniatejs`): ciclo completo
+  setup → produção → parada → lançamentos parciais → finalização → **reabertura** (→ aguardando, §26) como
+  gestor; **sem duplicidade** de evento de setup no log; KPIs batendo com o modal (`v_operacao_kpi`); **operador**
+  vê os controles de apontamento **sem** os botões de gestor (estorno / excluir último). Desktop + tablet fiéis
+  ao mockup. OS 900003 **restaurada ao baseline** via a própria RPC `excluir_ultimo_apontamento` (LIFO, sem
+  estorno integral nem exclusão de histórico). Gravações **só** na OS fictícia, registradas no
+  `CHANGELOG_HOMOLOG.md` (scratchpad).
+- **Testes Camada B 55/55.** Diff revisado (só apresentação).
+
+### Deploy / rollback
+- **Publicado por upload manual** (produção = upload do usuário, nunca merge na `main`). A `main` não mudou
+  (`cbd2aee`); o redesign vive na `feat/acoes-prioridade`.
+- **Backup de rollback:** `app.html.backup-producao-76f59e7` = bytes **exatos** da produção pré-deploy
+  (`sha256 598153c4…9e26`, 1.155.344 bytes), idêntico ao pai do redesign (`76f59e7`/`a09faa1`). Republicar esse
+  arquivo desfaz. Pós-deploy, o `app.html` vivo deve bater `05d5e27b…c592`.
