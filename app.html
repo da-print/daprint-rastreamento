@@ -493,7 +493,10 @@ th{font-size:10.5px}
 :root[data-theme=dark] .carga-label,
 :root[data-theme=dark] .desc{color:#c4cbd5}
 @media(max-width:768px){.pcp-hero{background-position:center right}}
-
+/* Spinner de carregamento (reutilizável) — evita sensação de sistema travado. @keyframes pcpspin já existe (overlay de import). */
+.pcp-spin{display:inline-block;width:20px;height:20px;border:2.5px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:pcpspin .7s linear infinite;flex:0 0 auto;box-sizing:border-box}
+.pcp-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:28px 14px;color:var(--text3);font-size:13px}
+.pcp-loading .pcp-spin{width:22px;height:22px}
 </style>
 </head>
 <body>
@@ -1579,7 +1582,7 @@ async function atualizarAvisoOrfas(){
 async function renderHistorico(){
   var el=document.getElementById('historico-conteudo');
   if(!el)return;
-  el.innerHTML='<div class="vazio">Carregando...</div>';
+  el.innerHTML=loadingHtml('Carregando...');
   var ped=parseInt(document.getElementById('hist-pedido').value,10);
   var args={p_limite:300};
   if(!isNaN(ped))args.p_pedido=ped;
@@ -1907,6 +1910,8 @@ async function recarregarDoBanco(silencioso, light){
     MAQUINAS_SUB_DB=base[4].data||[];
     // _dispReady = o 42_ (horas disponíveis/dia por sub) foi aplicado -> libera cadastro + OEE
     window._dispReady = (MAQUINAS_SUB_DB.length>0) && ('horas_disp_dia' in MAQUINAS_SUB_DB[0]);
+    // _roloReady = o 45_ (apontamento em rolo) foi aplicado -> libera campo na ficha + toggle no grupo
+    window._roloReady = (MAQUINAS_GRUPOS_DB.length>0) && ('aponta_rolo' in MAQUINAS_GRUPOS_DB[0]);
     reconstruirMaquinas();
 
     // Materias-primas (degrada se o 20_ ainda nao foi aplicado).
@@ -3224,7 +3229,7 @@ async function pdfRelatorioOperador(){
 }
 async function renderKPIs(){
   var cont=document.getElementById('kpi-conteudo');
-  cont.innerHTML='<div class="ap-hint">Carregando…</div>';
+  cont.innerHTML=loadingHtml();
   try{
     var r1=await supabaseClient.from('v_operacao_kpi').select('*');
     if(r1.error)throw r1.error;
@@ -3616,7 +3621,7 @@ async function kpiAbrirOS(pedido,item){
     '<div class="kpi-scroll"><table>'+head+'<tbody>'+linhas+foot+'</tbody></table></div>'+
     '<div class="ap-hint" style="margin-top:8px">real/est. = realizado / estimado. <b>Desp. real</b> (por etapa) = refugo <b>operacional</b> da etapa = rodado − (o que a próxima precisa rodar + o acerto dela); a <b>última etapa</b> = rodado − líquido do produto. O setup de cada máquina fica <b>só</b> na coluna Desp. setup. <b>Desp. vs prev</b> (por etapa) = rodado − o previsto a rodar da etapa (cascata). Já no <b>Total</b> (nível-OS), tanto a <b>Desp. real</b> (rodado da 1ª etapa − líquido) quanto a <b>Desp. vs prev</b> (rodado da 1ª etapa − previsto da 1ª etapa, que já embute a cascata) usam a <b>1ª etapa</b> e <b>não</b> somam as etapas — é o mesmo substrato passando nas duas. Vel. em '+(ops[0].unidade_est==='un'?'un':'m')+'/h.</div>'+
     '<h4 style="margin:14px 0 4px">Ocorrências por etapa</h4>'+
-    '<div id="kpi-os-ocorr" class="ap-hint">Carregando apontamentos…</div>';
+    '<div id="kpi-os-ocorr" class="pcp-loading"><span class="pcp-spin"></span><span>Carregando apontamentos…</span></div>';
   document.getElementById('modal-kpi-os').style.display='flex';
   // ocorrencias por etapa: data/hora, operador, metragem e velocidade por trecho
   try{
@@ -4558,6 +4563,7 @@ function renderMaquinas(){
     var corpo=aberto?('<div class="maq-body">'+
         '<div class="maq-topline"><span class="ap-hint">Modo</span>'+modoSel+
           '<label class="maq-apont-lbl" title="Liga o fluxo de apontamento neste grupo; desligado = programação manual"><input type="checkbox" '+(g.apontamento_ativo?'checked':'')+' onchange="toggleApontamentoGrupo('+gi+',this.checked)"> Apontamento ativo</label>'+
+          (window._roloReady?('<label class="maq-apont-lbl" title="Operador aponta a PRODUÇÃO deste grupo em rolos (o setup segue em metros). A conversão rolo→metros usa as etiquetas/rolo da ficha."><input type="checkbox" '+(g.aponta_rolo?'checked':'')+' onchange="setParamGrupoBool('+gi+',\'aponta_rolo\',this.checked)"> Apontar produção em rolo</label>'):'')+
           '<button class="btn-sec" style="margin-left:auto" onclick="removerGrupoMaquina(\''+g.nome.replace(/\'/g,"")+'\')">Remover grupo</button></div>'+
         params+subsHtml+
       '</div>'):'';
@@ -4748,7 +4754,7 @@ async function criarUsuario(){
 
 async function carregarListaUsuarios(){
   var el=document.getElementById('lista-usuarios');
-  el.innerHTML='<div class="vazio">Carregando...</div>';
+  el.innerHTML=loadingHtml('Carregando...');
   try{
     var r=await supabaseClient.rpc('listar_usuarios');
     if(r.error)throw r.error;
@@ -4874,7 +4880,7 @@ function statusClienteLabel(s){
 // Conversa com as tabelas de 13_producao_apontamentos.sql (ordens,
 // ordem_operacoes, apontamentos, motivos_parada). Enquanto o schema nao
 // estiver aplicado no banco, mostra um aviso amigavel (degradacao graciosa).
-var AP_KEY=null, AP_ORDEM=null, AP_OPS=[], AP_MODOS={}, AP_MOTIVOS=[], AP_EVENTOS={}, _apTick=null, AP_PASSO=0;
+var AP_KEY=null, AP_ORDEM=null, AP_OPS=[], AP_MODOS={}, AP_MOTIVOS=[], AP_EVENTOS={}, _apTick=null, AP_PASSO=0, AP_EPR=0;
 var AP_OPERADORES={}, AP_USERS=[];
 function apEventos(id){return AP_EVENTOS[id]||[];}
 function apTs(x){return new Date(x.ts).getTime();}
@@ -4945,6 +4951,18 @@ function apUnidadeLabel(op){
   if(op&&op.unidade_est==='un') return grupoEhUnidade(op&&op.grupo)?'batidas':'páginas';
   return 'metros';
 }
+// ===================== APONTAMENTO DE PRODUÇÃO EM ROLOS (troqueladoras) =====================
+// Grupo com aponta_rolo=true (45_): o operador aponta a PRODUÇÃO em rolos; o sistema continua
+// gravando METROS (conversão aqui, no cliente). Só p/ ops em metro (unidade_est='m'); o SETUP
+// segue em metros. Puras e testáveis (Camada B). Fórmula idêntica à do estimarEtapa:
+//   etiquetas = rolos*epr + parcial ; metros = (etiquetas/carreiras) * passo/1000
+function grupoApontaRolo(grupo){ if(!window._roloReady) return false; var g=(MAQUINAS_GRUPOS_DB||[]).filter(function(x){return x.nome===grupo;})[0]; return !!(g&&g.aponta_rolo); }
+function apRoloOn(op){ return !!(op && grupoApontaRolo(op.grupo) && (op.unidade_est==='m' || !op.unidade_est)); }
+function rolosParaEtiq(rolos,parcial,epr){ return (Number(rolos)||0)*(Number(epr)||0)+(Number(parcial)||0); }
+function rolosParaMetros(rolos,parcial,epr,carreiras,passo){ var etiq=rolosParaEtiq(rolos,parcial,epr); var c=Math.max(1,Number(carreiras)||1); var p=Number(passo)||0; return (etiq>0&&p>0)?(etiq/c)*p/1000:0; }
+// Inverso (só exibição): a partir dos metros gravados, quantos ROLOS equivalem (pode ser
+// fracionário quando houve rolo parcial). rolos = metros*carreiras*1000 / (passo*epr).
+function metrosParaRolos(metros,epr,carreiras,passo){ var c=Math.max(1,Number(carreiras)||1), p=Number(passo)||0, e=Number(epr)||0; return (p>0&&e>0)?(Number(metros)||0)*c*1000/(p*e):0; }
 // Previa (cliente) da etapa por imagens ao mexer em carreiras/repeticoes, ANTES de
 // iniciar o setup. Mesma conta do servidor: etiquetas / (carreiras x repeticoes).
 function apPreviaCalc(op,carr,rep){
@@ -4977,7 +4995,7 @@ function abrirApontamento(key){
   AP_KEY=key;
   document.getElementById('ap-titulo').textContent='Apontamento · '+r.pedido+'-'+r.item;
   var _slot=document.getElementById('ap-estorno-slot'); if(_slot)_slot.innerHTML='';
-  document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
+  document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   document.getElementById('modal-apontamento').style.display='flex';
   apCarregar(r);
 }
@@ -5213,7 +5231,7 @@ async function verFichaItem(pa,pedido,item){
   var o=document.getElementById('modal-verficha');
   if(!o){ o=document.createElement('div'); o.id='modal-verficha'; o.className='modal-overlay'; o.style.display='none';
     o.onclick=function(ev){ if(ev.target===o)fecharVerFicha(); }; document.body.appendChild(o); }
-  o.innerHTML='<div class="modal-box" style="max-width:560px"><div class="ap-hint">Carregando…</div></div>';
+  o.innerHTML='<div class="modal-box" style="max-width:560px"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   o.style.display='flex';
   try{
     var prod=(await supabaseClient.from('produtos').select('*').eq('codigo_pa',pa).maybeSingle()).data;
@@ -5283,7 +5301,7 @@ async function abrirPrecosCliente(pa){
   var o=document.getElementById('modal-precos');
   if(!o){ o=document.createElement('div'); o.id='modal-precos'; o.className='modal-overlay'; o.style.display='none';
     o.onclick=function(ev){ if(ev.target===o)fecharPrecos(); }; document.body.appendChild(o); }
-  o.innerHTML='<div class="modal-box" style="max-width:min(980px,96vw);width:100%"><div class="ap-hint">Carregando…</div></div>';
+  o.innerHTML='<div class="modal-box" style="max-width:min(980px,96vw);width:100%"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   o.style.display='flex';
   try{
     PPC.prod=(await supabaseClient.from('produtos').select('codigo_pa,descricao').eq('codigo_pa',pa).maybeSingle()).data;
@@ -5582,7 +5600,7 @@ async function renderPendencias(){
   var fstatus=(document.getElementById('pend-f-status')||{}).value; if(fstatus===undefined)fstatus='aberta';
   var fresp=(document.getElementById('pend-f-resp')||{}).value||'';
   var q=(((document.getElementById('pend-f-busca')||{}).value)||'').toLowerCase().trim();
-  el.innerHTML='<div class="ent-vazio">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     await carregarPendUsers();
     var selR=document.getElementById('pend-f-resp');
@@ -5636,7 +5654,7 @@ var LISTAS_CFG=[
 var LISTAS_DADOS={};
 async function renderListas(){
   var el=document.getElementById('listas-conteudo'); if(!el)return;
-  el.innerHTML='<div class="ent-vazio">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     var html='';
     for(var i=0;i<LISTAS_CFG.length;i++){
@@ -5683,7 +5701,7 @@ function mpFmt(n){ return (n==null||n==='')?'—':(Math.round(Number(n)*10000)/1
 async function renderMaterias(){
   var el=document.getElementById('materias-conteudo'); if(!el)return;
   mpCancelar();
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     var r=await supabaseClient.from('materias_primas').select('*').order('nome');
     if(r.error)throw r.error;
@@ -5856,8 +5874,8 @@ async function apCarregar(r){
     var ro=await supabaseClient.from('ordens').select('*').eq('pedido',r.pedido).eq('item',r.item).maybeSingle();
     if(ro.error) throw ro.error;
     AP_ORDEM=ro.data;
-    AP_PASSO=0;
-    try{ if(AP_ORDEM&&AP_ORDEM.produto_codigo){ var pp=await supabaseClient.from('produtos').select('alt_etiqueta,gap_etiqueta').eq('codigo_pa',AP_ORDEM.produto_codigo).maybeSingle(); if(pp&&pp.data){ AP_PASSO=(Number(pp.data.alt_etiqueta)||0)+(Number(pp.data.gap_etiqueta)||0); } } }catch(e){ AP_PASSO=0; }
+    AP_PASSO=0; AP_EPR=0;
+    try{ if(AP_ORDEM&&AP_ORDEM.produto_codigo){ var _cols=window._roloReady?'alt_etiqueta,gap_etiqueta,etiquetas_por_rolo':'alt_etiqueta,gap_etiqueta'; var pp=await supabaseClient.from('produtos').select(_cols).eq('codigo_pa',AP_ORDEM.produto_codigo).maybeSingle(); if(pp&&pp.data){ AP_PASSO=(Number(pp.data.alt_etiqueta)||0)+(Number(pp.data.gap_etiqueta)||0); AP_EPR=Number(pp.data.etiquetas_por_rolo)||0; } } }catch(e){ AP_PASSO=0; AP_EPR=0; }
     if(!AP_ORDEM){ apAviso('Esta OS ainda não existe na camada de apontamento.\n\nApós aplicar o schema 13_producao_apontamentos.sql e subir os pedidos em aberto, a OS e suas operações (geradas pela ficha técnica) aparecem aqui.'); return; }
     var rop=await supabaseClient.from('ordem_operacoes').select('*').eq('ordem_id',AP_ORDEM.id).order('etapa_idx');
     if(rop.error) throw rop.error;
@@ -5958,6 +5976,7 @@ function apHistorico(ev){
 }
 function apHistoricoHtml(ev,unit,opId,ehGestor){
   var rows=apHistorico(ev); if(!rows.length)return '';
+  var _opH=AP_OPS.find(function(o){return o.id===opId;});  // p/ sufixo "(N rolos)" no modo rolo
   // ícone + classe de ponto (cor) por tipo de evento
   var ICN={setup:'setup',prod:'play',parada:'pause',validada:'check',reabertura:'unlock',lanc:'plus',slanc:'plus',obs:'message'};
   var DOT={setup:'d-setup',prod:'d-prod',parada:'d-parada',validada:'d-done',reabertura:'',lanc:'d-prod',slanc:'d-setup',obs:''};
@@ -5968,8 +5987,9 @@ function apHistoricoHtml(ev,unit,opId,ehGestor){
     var per=ponto?apDT(r.ini):(r.fim?(apDT(r.ini)+' → '+apDT(r.fim)+' · '+apClock(r.fim-r.ini)):(apDT(r.ini)+' · <i>em andamento</i>'));
     var extra='';
     if(r.k==='setup')extra=(r.qtd!=null?(' · desp. '+apFmt(r.qtd)+' '+apEsc(unit||'m')):'')+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
-    else if(r.k==='prod')extra=' · total '+apFmt(r.qtd)+' '+apEsc(unit||'')+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
-    else if(r.k==='lanc'||r.k==='slanc')extra=' · '+apFmt(r.qtd)+' '+apEsc(unit||'');
+    else if(r.k==='prod')extra=' · total '+apFmt(r.qtd)+' '+apEsc(unit||'')+apRolosSuf(r.qtd,_opH)+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
+    else if(r.k==='lanc')extra=' · '+apFmt(r.qtd)+' '+apEsc(unit||'')+apRolosSuf(r.qtd,_opH);
+    else if(r.k==='slanc')extra=' · '+apFmt(r.qtd)+' '+apEsc(unit||'');
     else if(r.k==='parada')extra=(r.motivo?(' · '+apEsc(r.motivo)):'');
     else if(r.k==='obs')extra=' · <i>'+apEsc(r.motivo||'')+'</i>';
     var nome=apEsc(apNomeOp(r.op))+(r.fimOp&&r.fimOp!==r.op?(' / '+apEsc(apNomeOp(r.fimOp))):'');
@@ -5994,6 +6014,7 @@ function apHistoricoHtml(ev,unit,opId,ehGestor){
 // ---- Lancamento manual (retroativo) — via RPC apontamento_manual ----
 function apManualFormHtml(op){
   var ehGestor=PERFIL&&PERFIL.papel==='gestor';
+  var roloOn=apRoloOn(op)&&AP_EPR>0;  // modo rolo (troqueladora): PRODUÇÃO em rolos, SETUP em metros
   var operSel=ehGestor?('<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Operador<select class="ap-sel" id="ap-mo-'+op.id+'">'+AP_USERS.map(function(u){return '<option value="'+apEsc(u.id)+'">'+apEsc(u.nome)+'</option>';}).join('')+'</select></label>'):'';
   function fld(lbl,inner){return '<label class="ap-ml-f" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">'+lbl+inner+'</label>';}
   // VOREY/batida ainda nao iniciada: no manual tambem informa maquina + carreiras x
@@ -6007,12 +6028,16 @@ function apManualFormHtml(op){
     : '';
   return '<div id="ap-manual-'+op.id+'" class="apx-manual-form" style="display:none">'+
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
-      fld('Bloco','<select class="ap-sel" id="ap-mb-'+op.id+'"><option value="producao">Produção</option><option value="setup">Setup</option></select>')+
+      fld('Bloco','<select class="ap-sel" id="ap-mb-'+op.id+'"'+(roloOn?' onchange="apManualBlocoSel(\''+op.id+'\')"':'')+'><option value="producao">Produção</option><option value="setup">Setup</option></select>')+
       pagManual+
       fld('Data','<input class="ap-input" type="date" id="ap-md-'+op.id+'" style="width:140px">')+
       fld('Início','<input class="ap-input" type="time" id="ap-mi-'+op.id+'" style="width:110px">')+
       fld('Fim','<input class="ap-input" type="time" id="ap-mf-'+op.id+'" style="width:110px">')+
-      fld(apUnidadeLabel(op).charAt(0).toUpperCase()+apUnidadeLabel(op).slice(1),'<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">')+
+      (roloOn
+        ? ('<label class="ap-ml-f ap-mprod-'+op.id+'" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Rolos<input class="ap-input" type="number" min="0" id="ap-mrl-'+op.id+'" style="width:92px"></label>'+
+           '<label class="ap-ml-f ap-mprod-'+op.id+'" style="display:flex;flex-direction:column;font-size:11px;color:#666;gap:2px">Etiq. parcial<input class="ap-input" type="number" min="0" id="ap-mrp-'+op.id+'" style="width:110px"></label>'+
+           '<label class="ap-ml-f ap-msetup-'+op.id+'" style="display:none;flex-direction:column;font-size:11px;color:#666;gap:2px">Metros (setup)<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px"></label>')
+        : fld(apUnidadeLabel(op).charAt(0).toUpperCase()+apUnidadeLabel(op).slice(1),'<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">'))+
       operSel+
     '</div>'+
     '<div class="ap-actions" style="margin-top:8px"><button class="ap-btn" onclick="apManualRegistrar(\''+op.id+'\')">'+apIcon('check')+' Registrar</button>'+
@@ -6027,12 +6052,23 @@ function apManualMaqSel(opId,grupo){
   var pg=document.getElementById('ap-mpag-'+opId); if(!pg)return;
   pg.style.display=(grupoEhUnidade(grupo)||(mmaq&&subEhPagina(grupo,mmaq)))?'inline-flex':'none';
 }
+// Modo rolo no manual: Produção usa rolos+parcial; Setup usa metros. Alterna pelo Bloco.
+function apManualBlocoSel(opId){
+  var bl=(document.getElementById('ap-mb-'+opId)||{}).value;
+  var prod=document.querySelectorAll('.ap-mprod-'+opId), setup=document.querySelectorAll('.ap-msetup-'+opId);
+  for(var i=0;i<prod.length;i++) prod[i].style.display=(bl==='producao')?'flex':'none';
+  for(var j=0;j<setup.length;j++) setup[j].style.display=(bl==='setup')?'flex':'none';
+}
 async function apManualRegistrar(opId){
   var bloco=(document.getElementById('ap-mb-'+opId)||{}).value;
   var data=(document.getElementById('ap-md-'+opId)||{}).value;
   var hi=(document.getElementById('ap-mi-'+opId)||{}).value;
   var hf=(document.getElementById('ap-mf-'+opId)||{}).value;
-  var m=apNum('ap-mm-'+opId);
+  // Modo rolo: no bloco PRODUÇÃO converte rolos+parcial -> metros (grava metros, como hoje).
+  var _opRl=AP_OPS.find(function(o){return o.id===opId;});
+  var m=((document.getElementById('ap-mb-'+opId)||{}).value==='producao' && _opRl && apRoloOn(_opRl) && AP_EPR>0)
+    ? rolosParaMetros(apNum('ap-mrl-'+opId),apNum('ap-mrp-'+opId),AP_EPR,_opRl.carreiras,AP_PASSO)
+    : apNum('ap-mm-'+opId);
   if(!data||!hi||!hf){alert('Informe data, início e fim.');return;}
   var ini=new Date(data+'T'+hi), fim=new Date(data+'T'+hf);
   if(isNaN(ini.getTime())||isNaN(fim.getTime())){alert('Data/horário inválidos.');return;}
@@ -6125,7 +6161,7 @@ function apRenderOp(r,op,estado){
   var ev=apEventos(op.id);
   var unit=apUnidadeLabel(op);
   var somaL=apSomaLanc(ev), setupMs=apSomaPares(ev,'setup_inicio','setup_fim'), setupMet=apSetupMetros(ev);
-  var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="apx-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
+  var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="apx-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+apRolosSuf(l.qtd,op)+'</span>';}).join(' ');
   var vsep='<span class="apx-vsep"></span>';
   var acoes='', fb='';
   if(modo==='validacao'){
@@ -6162,20 +6198,28 @@ function apRenderOp(r,op,estado){
     fb='<div class="apx-progress">'+apIcon('check')+'<span>Setup concluído: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></span></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')">'+apIcon('play')+' Iniciar produção</button>';
   } else if(op.status==='em_producao'){
-    fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b> <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
+    var _roloProd=apRoloOn(op)&&AP_EPR>0;
+    var _roloSemEpr=apRoloOn(op)&&!(AP_EPR>0);
+    fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)+' <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
+      (_roloSemEpr?'<div class="ap-est ap-hint" style="color:var(--warn)">Produto sem “etiquetas por rolo” cadastrado — apontando em metros. Cadastre na ficha para apontar em rolos.</div>':'')+
       (lancChips?'<div class="ap-est">'+lancChips+'</div>':'');
     var mot = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
-    acoes = '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn" onclick="apLancar(\''+op.id+'\')">'+apIcon('play')+' Lançar</button>'+
+    var lancIn = _roloProd
+      ? '<input class="ap-input" id="ap-rl-'+op.id+'" type="number" min="0" step="1" style="width:92px" placeholder="rolos" oninput="apRoloPrev(\''+op.id+'\')">'+
+        '<input class="ap-input" id="ap-rp-'+op.id+'" type="number" min="0" step="1" style="width:120px" placeholder="etiq. parcial" oninput="apRoloPrev(\''+op.id+'\')">'+
+        '<span id="ap-rlprev-'+op.id+'" class="ap-hint"><span style="opacity:.7">1 rolo = '+fmtQtd(AP_EPR)+' etiq</span></span>'
+      : '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho">';
+    acoes = lancIn+'<button class="ap-btn" onclick="apLancar(\''+op.id+'\')">'+apIcon('play')+' Lançar</button>'+
       vsep+mot+'<button class="ap-btn-sec" onclick="apParada(\''+op.id+'\')">'+apIcon('pause')+' Parada</button>'+
       '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')">'+apIcon('stop')+' Finalizar</button>';
   } else if(op.status==='parado'){
     var emSetupPar=!apTemProdInicio(ev);  // sem prod_inicio -> parada durante o SETUP
     var ultPar=ev.filter(function(x){return x.tipo==='parada_inicio';}).slice(-1)[0];
-    fb='<div class="apx-progress">'+apIcon('pause')+'<span>Parado — <b>'+apEsc(ultPar?ultPar.motivo:'')+'</b> há '+apTimerSpan(ultPar?apTs(ultPar):0,0)+'</span><span>'+(emSetupPar?('Acerto: <b>'+apFmt(apSomaSetupLanc(ev))+' '+apEsc(unit)+'</b>'):('Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'))+'</span></div>';
+    fb='<div class="apx-progress">'+apIcon('pause')+'<span>Parado — <b>'+apEsc(ultPar?ultPar.motivo:'')+'</b> há '+apTimerSpan(ultPar?apTs(ultPar):0,0)+'</span><span>'+(emSetupPar?('Acerto: <b>'+apFmt(apSomaSetupLanc(ev))+' '+apEsc(unit)+'</b>'):('Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)))+'</span></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'parada_fim\')">'+apIcon('play')+' Retomar '+(emSetupPar?'setup':'produção')+'</button>';
   } else if(op.status==='finalizada'){
     var prodMs=apSomaPares(ev,'prod_inicio','prod_fim')-apSomaPares(ev,'parada_inicio','parada_fim');
-    fb='<div class="apx-progress">'+apIcon('check')+'<span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b></span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
+    fb='<div class="apx-progress">'+apIcon('check')+'<span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)+'</span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
     acoes = '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')">'+apIcon('unlock')+' Reabrir</button>';
   }
   // Faixa de indicadores (não na validação, que não tem metragem/tempo).
@@ -6214,19 +6258,27 @@ async function apIniciarSetup(opId){
   }
   await apAcao(opId,'setup_inicio',{maquina:maq});
 }
+// Modo rolo ativo p/ esta op (grupo aponta_rolo + op em metro + produto com etiq/rolo).
+function apRoloOnById(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); return !!(op&&apRoloOn(op)&&AP_EPR>0); }
+// Qtd de produção a GRAVAR (sempre em METROS): no modo rolo converte rolos+parcial -> metros.
+function apProdQtd(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); if(op&&apRoloOn(op)&&AP_EPR>0){ return rolosParaMetros(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR,op.carreiras,AP_PASSO); } return apNum('ap-lq-'+opId); }
+// Prévia ao vivo do campo rolo: etiquetas e metros equivalentes.
+function apRoloPrev(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); if(!op)return; var el=document.getElementById('ap-rlprev-'+opId); if(!el)return; var etiq=rolosParaEtiq(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR); var m=rolosParaMetros(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR,op.carreiras,AP_PASSO); el.innerHTML=etiq>0?('<b>= '+fmtQtd(etiq)+' etiq ≈ '+apFmt(m)+' m</b>'):('<span style="opacity:.7">1 rolo = '+fmtQtd(AP_EPR)+' etiq</span>'); }
+// Sufixo "(N rolos)" p/ exibir ao lado dos metros no histórico/chips, só no modo rolo.
+function apRolosSuf(metros,op){ if(!(op&&apRoloOn(op)&&AP_EPR>0&&AP_PASSO>0))return ''; var r=metrosParaRolos(metros,AP_EPR,op.carreiras,AP_PASSO); if(!(r>0))return ''; return ' <span style="opacity:.7">('+fmtQtd(r)+' rolo'+(r===1?'':'s')+')</span>'; }
 async function apLancar(opId){
-  var q=apNum('ap-lq-'+opId); if(!q||q<=0){alert('Informe a metragem do trecho.');return;}
+  var q=apProdQtd(opId); if(!q||q<=0){alert(apRoloOnById(opId)?'Informe os rolos (ou as etiquetas do rolo parcial).':'Informe a metragem do trecho.');return;}
   await apAcao(opId,'lancamento',{qtd:q});
 }
 async function apParada(opId){
   var el=document.getElementById('ap-mot-'+opId); var motivo=el?el.value:'';
-  var q=apNum('ap-lq-'+opId); if(q&&q>0){ await apAcao(opId,'lancamento',{qtd:q},true); }
+  var q=apProdQtd(opId); if(q&&q>0){ await apAcao(opId,'lancamento',{qtd:q},true); }
   await apAcao(opId,'parada_inicio',{motivo:motivo});
 }
 // Finalizar PRODUCAO: aproveita a metragem ainda digitada no campo (sem precisar clicar
 // "Lancar") e trava a producao ZERADA — so segue com confirmacao (caso de estoque).
 async function apFinalizarProducao(opId){
-  var q=apNum('ap-lq-'+opId);
+  var q=apProdQtd(opId);
   var jaProd=apSomaLanc(apEventos(opId));
   var total=jaProd+((q&&q>0)?q:0);
   if(!(total>0)){
@@ -6303,7 +6355,7 @@ async function abrirFicha(codigoPa){
   if(!window._podeEditar){ alert('Sem permissão para editar fichas.'); return; }
   FICHA_PA=(codigoPa||'').toUpperCase();
   document.getElementById('ficha-titulo').textContent='Ficha técnica · '+FICHA_PA;
-  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
+  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   document.getElementById('modal-ficha').style.display='flex';
   try{
     FICHA_GRUPOS=(await supabaseClient.from('maquinas_grupos').select('*')).data||[];
@@ -6323,7 +6375,7 @@ async function espelharFicha(pa){
   pa=(pa||'').toUpperCase();
   FICHA_PA=null;
   document.getElementById('ficha-titulo').textContent='Nova ficha · espelho de '+pa;
-  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
+  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   document.getElementById('modal-ficha').style.display='flex';
   try{
     FICHA_GRUPOS=(await supabaseClient.from('maquinas_grupos').select('*')).data||[];
@@ -6356,6 +6408,7 @@ function renderFicha(p){
     '<label class="f-fld">Largura etiqueta (mm)<input id="f-let" type="number" value="'+apEsc(p.larg_etiqueta!=null?p.larg_etiqueta:'')+'"></label>'+
     '<label class="f-fld">Altura etiqueta (mm)<input id="f-aet" type="number" value="'+apEsc(p.alt_etiqueta!=null?p.alt_etiqueta:'')+'" oninput="renderFichaRoteiro()"></label>'+
     '<label class="f-fld">Gap / espaço entre repetições (mm)<input id="f-gap" type="number" value="'+apEsc(p.gap_etiqueta!=null?p.gap_etiqueta:0)+'" oninput="renderFichaRoteiro()"></label>'+
+    (window._roloReady?('<label class="f-fld">Etiquetas por rolo <span class="ap-hint" style="font-weight:400">apontamento em rolo (troqueladoras)</span><input id="f-erolo" type="number" min="0" value="'+apEsc(p.etiquetas_por_rolo!=null?p.etiquetas_por_rolo:'')+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo">Espaço entre carreiras (mm)<input id="f-espcarr" type="number" step="0.01" value="'+apEsc(p.espaco_carreiras!=null?p.espaco_carreiras:0)+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo">Número de carreiras<input id="f-carr" type="number" min="1" value="'+apEsc(p.carreiras!=null?p.carreiras:1)+'"></label>'):'')+
     (ready?('<label class="f-fld fimp-flexo">Repetições (altura+gap)<input id="f-rep" type="number" min="1" value="'+apEsc(p.repeticoes!=null?p.repeticoes:1)+'"></label>'):'')+
@@ -6844,7 +6897,7 @@ async function custoFichaPreview(){
 async function renderCusto(){
   var el=document.getElementById('custo-conteudo'); if(!el)return;
   if(!window._mpTipoReady){ el.innerHTML='<div class="ap-hint">Aplique o 31_custo_mp.sql e recarregue para liberar os custos.</div>'; return; }
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   await ensureCustoData(true);
   var pode=!!window._podeEditar, P=CUSTO_PARAMS||{}, ro=pode?'':' disabled';
   var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
@@ -7312,7 +7365,7 @@ function demRelatorioPDF(det){
 function renderDemandasMP(){
   var el=document.getElementById('demandas-conteudo'); if(!el)return;
   if(!perm('ver_demandas')){ el.innerHTML='<div class="ap-hint">Sem permissão.</div>'; return; }
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   demCarregar().then(function(){
     if(window._demReady===false){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">A aba Demandas de MP precisa das views de apoio.\nAplique o 44_demandas_mp_views.sql no banco e recarregue.</div>'; return; }
     demPintar();
@@ -7321,7 +7374,7 @@ function renderDemandasMP(){
 function renderMargemReal(){
   var el=document.getElementById('margem-conteudo'); if(!el)return;
   if(!window._podeEditar){ el.innerHTML='<div class="ap-hint">Sem permissão.</div>'; return; }
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   mrCarregar().then(mrRenderUI).catch(function(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível montar a margem.\nAplique 31_→37_ e recarregue.\n'+apEsc(e&&e.message||e)+'</div>'; });
 }
 function mrMesLabel(m){ if(!m||m==='—')return 'Sem emissão'; var p=String(m).split('-'); var n=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; return (n[parseInt(p[1])]||p[1])+'/'+p[0]; }
@@ -7498,7 +7551,7 @@ async function ensureImpostos(){
 }
 async function renderImpostos(){
   var el=document.getElementById('impostos-conteudo'); if(!el)return;
-  var pode=!!window._podeEditar; el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  var pode=!!window._podeEditar; el.innerHTML=loadingHtml();
   if(!(await ensureImpostos())){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os impostos.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.</div>'; return; }
   var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
   var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px', ro=pode?'':' disabled';
@@ -7559,7 +7612,7 @@ function ufDeEstado(nome){
 }
 async function renderClientes(){
   var el=document.getElementById('clientes-conteudo'); if(!el)return;
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{ var r=await supabaseClient.from('clientes_fiscal').select('*').order('nome'); if(r.error)throw r.error; CLIENTES_FISCAL=r.data||[]; renderClientesLista(); }
   catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os clientes.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.\n'+apEsc(e.message||e)+'</div>'; }
 }
@@ -7589,7 +7642,7 @@ async function cliToggle(i,cod){
   det.style.display=''; if(arw)arw.textContent='▾';
   var body=det.querySelector('.cli-det-body');
   if(!body||body.getAttribute('data-loaded'))return;
-  body.innerHTML='<div class="ap-hint">Carregando itens…</div>';
+  body.innerHTML=loadingHtml('Carregando itens…');
   try{
     var r=await supabaseClient.from('produto_preco_cliente').select('produto_codigo,preco,preco_um,com_nota,comissao_pct').eq('cliente_codigo',cod).order('produto_codigo');
     if(r.error)throw r.error;
@@ -7660,6 +7713,8 @@ async function salvarFicha(){
       gap_etiqueta:fnum('f-gap'),cores:fnum('f-cores'),atualizado_em:new Date().toISOString()};
     // so envia materia_prima_id quando o 20_ ja foi aplicado (senao a coluna nao existe)
     if(window._mpReady)prod.materia_prima_id=mpId;
+    // etiquetas por rolo (45_) — gate p/ nao quebrar o save antes da migration
+    if(window._roloReady){ var _er=document.getElementById('f-erolo'); prod.etiquetas_por_rolo=(_er&&_er.value!=='')?(parseInt(_er.value)||0):null; }
     // campos de custo (ficha unica) — so com o 31_ aplicado (_mpTipoReady)
     if(window._mpTipoReady){
       prod.impressao=((document.getElementById('f-imp')||{}).value)||'flexo';
@@ -7702,7 +7757,7 @@ async function salvarFicha(){
 var FICHAS_LISTA=[], FICHAS_SEMFICHA=[];
 async function renderFichas(){
   var el=document.getElementById('fichas-conteudo'); if(!el)return;
-  el.innerHTML='<div style="color:var(--text3);padding:14px">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao,cores,materia_prima_id,substrato,larg_etiqueta,alt_etiqueta,gap_etiqueta').order('codigo_pa')).data||[];
     var etapas=(await supabaseClient.from('produto_etapas').select('produto_codigo,grupo,ordem').order('ordem')).data||[];
@@ -7795,6 +7850,8 @@ function mostrarProgresso(msg,pct){
   var b=document.getElementById('pcp-prog-bar'); if(b&&pct!=null)b.style.width=Math.max(0,Math.min(100,pct))+'%';
 }
 function fecharProgresso(){ var o=document.getElementById('pcp-prog'); if(o)o.style.display='none'; }
+// Spinner inline reutilizável p/ o estado "carregando" das abas/modais (sem travar o fluxo).
+function loadingHtml(msg){ return '<div class="pcp-loading"><span class="pcp-spin"></span><span>'+apEsc(msg||'Carregando…')+'</span></div>'; }
 async function exportarFichas(){
   if(!window.XLSX){alert('Biblioteca de Excel não carregou.');return;}
   try{
