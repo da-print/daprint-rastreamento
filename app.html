@@ -493,7 +493,10 @@ th{font-size:10.5px}
 :root[data-theme=dark] .carga-label,
 :root[data-theme=dark] .desc{color:#c4cbd5}
 @media(max-width:768px){.pcp-hero{background-position:center right}}
-
+/* Spinner de carregamento (reutilizável) — evita sensação de sistema travado. @keyframes pcpspin já existe (overlay de import). */
+.pcp-spin{display:inline-block;width:20px;height:20px;border:2.5px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:pcpspin .7s linear infinite;flex:0 0 auto;box-sizing:border-box}
+.pcp-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:28px 14px;color:var(--text3);font-size:13px}
+.pcp-loading .pcp-spin{width:22px;height:22px}
 </style>
 </head>
 <body>
@@ -1579,7 +1582,7 @@ async function atualizarAvisoOrfas(){
 async function renderHistorico(){
   var el=document.getElementById('historico-conteudo');
   if(!el)return;
-  el.innerHTML='<div class="vazio">Carregando...</div>';
+  el.innerHTML=loadingHtml('Carregando...');
   var ped=parseInt(document.getElementById('hist-pedido').value,10);
   var args={p_limite:300};
   if(!isNaN(ped))args.p_pedido=ped;
@@ -3226,7 +3229,7 @@ async function pdfRelatorioOperador(){
 }
 async function renderKPIs(){
   var cont=document.getElementById('kpi-conteudo');
-  cont.innerHTML='<div class="ap-hint">Carregando…</div>';
+  cont.innerHTML=loadingHtml();
   try{
     var r1=await supabaseClient.from('v_operacao_kpi').select('*');
     if(r1.error)throw r1.error;
@@ -3618,7 +3621,7 @@ async function kpiAbrirOS(pedido,item){
     '<div class="kpi-scroll"><table>'+head+'<tbody>'+linhas+foot+'</tbody></table></div>'+
     '<div class="ap-hint" style="margin-top:8px">real/est. = realizado / estimado. <b>Desp. real</b> (por etapa) = refugo <b>operacional</b> da etapa = rodado − (o que a próxima precisa rodar + o acerto dela); a <b>última etapa</b> = rodado − líquido do produto. O setup de cada máquina fica <b>só</b> na coluna Desp. setup. <b>Desp. vs prev</b> (por etapa) = rodado − o previsto a rodar da etapa (cascata). Já no <b>Total</b> (nível-OS), tanto a <b>Desp. real</b> (rodado da 1ª etapa − líquido) quanto a <b>Desp. vs prev</b> (rodado da 1ª etapa − previsto da 1ª etapa, que já embute a cascata) usam a <b>1ª etapa</b> e <b>não</b> somam as etapas — é o mesmo substrato passando nas duas. Vel. em '+(ops[0].unidade_est==='un'?'un':'m')+'/h.</div>'+
     '<h4 style="margin:14px 0 4px">Ocorrências por etapa</h4>'+
-    '<div id="kpi-os-ocorr" class="ap-hint">Carregando apontamentos…</div>';
+    '<div id="kpi-os-ocorr" class="pcp-loading"><span class="pcp-spin"></span><span>Carregando apontamentos…</span></div>';
   document.getElementById('modal-kpi-os').style.display='flex';
   // ocorrencias por etapa: data/hora, operador, metragem e velocidade por trecho
   try{
@@ -4751,7 +4754,7 @@ async function criarUsuario(){
 
 async function carregarListaUsuarios(){
   var el=document.getElementById('lista-usuarios');
-  el.innerHTML='<div class="vazio">Carregando...</div>';
+  el.innerHTML=loadingHtml('Carregando...');
   try{
     var r=await supabaseClient.rpc('listar_usuarios');
     if(r.error)throw r.error;
@@ -4992,7 +4995,7 @@ function abrirApontamento(key){
   AP_KEY=key;
   document.getElementById('ap-titulo').textContent='Apontamento · '+r.pedido+'-'+r.item;
   var _slot=document.getElementById('ap-estorno-slot'); if(_slot)_slot.innerHTML='';
-  document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
+  document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   document.getElementById('modal-apontamento').style.display='flex';
   apCarregar(r);
 }
@@ -5228,7 +5231,7 @@ async function verFichaItem(pa,pedido,item){
   var o=document.getElementById('modal-verficha');
   if(!o){ o=document.createElement('div'); o.id='modal-verficha'; o.className='modal-overlay'; o.style.display='none';
     o.onclick=function(ev){ if(ev.target===o)fecharVerFicha(); }; document.body.appendChild(o); }
-  o.innerHTML='<div class="modal-box" style="max-width:560px"><div class="ap-hint">Carregando…</div></div>';
+  o.innerHTML='<div class="modal-box" style="max-width:560px"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   o.style.display='flex';
   try{
     var prod=(await supabaseClient.from('produtos').select('*').eq('codigo_pa',pa).maybeSingle()).data;
@@ -5298,7 +5301,7 @@ async function abrirPrecosCliente(pa){
   var o=document.getElementById('modal-precos');
   if(!o){ o=document.createElement('div'); o.id='modal-precos'; o.className='modal-overlay'; o.style.display='none';
     o.onclick=function(ev){ if(ev.target===o)fecharPrecos(); }; document.body.appendChild(o); }
-  o.innerHTML='<div class="modal-box" style="max-width:min(980px,96vw);width:100%"><div class="ap-hint">Carregando…</div></div>';
+  o.innerHTML='<div class="modal-box" style="max-width:min(980px,96vw);width:100%"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   o.style.display='flex';
   try{
     PPC.prod=(await supabaseClient.from('produtos').select('codigo_pa,descricao').eq('codigo_pa',pa).maybeSingle()).data;
@@ -5597,7 +5600,7 @@ async function renderPendencias(){
   var fstatus=(document.getElementById('pend-f-status')||{}).value; if(fstatus===undefined)fstatus='aberta';
   var fresp=(document.getElementById('pend-f-resp')||{}).value||'';
   var q=(((document.getElementById('pend-f-busca')||{}).value)||'').toLowerCase().trim();
-  el.innerHTML='<div class="ent-vazio">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     await carregarPendUsers();
     var selR=document.getElementById('pend-f-resp');
@@ -5651,7 +5654,7 @@ var LISTAS_CFG=[
 var LISTAS_DADOS={};
 async function renderListas(){
   var el=document.getElementById('listas-conteudo'); if(!el)return;
-  el.innerHTML='<div class="ent-vazio">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     var html='';
     for(var i=0;i<LISTAS_CFG.length;i++){
@@ -5698,7 +5701,7 @@ function mpFmt(n){ return (n==null||n==='')?'—':(Math.round(Number(n)*10000)/1
 async function renderMaterias(){
   var el=document.getElementById('materias-conteudo'); if(!el)return;
   mpCancelar();
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     var r=await supabaseClient.from('materias_primas').select('*').order('nome');
     if(r.error)throw r.error;
@@ -6352,7 +6355,7 @@ async function abrirFicha(codigoPa){
   if(!window._podeEditar){ alert('Sem permissão para editar fichas.'); return; }
   FICHA_PA=(codigoPa||'').toUpperCase();
   document.getElementById('ficha-titulo').textContent='Ficha técnica · '+FICHA_PA;
-  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
+  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   document.getElementById('modal-ficha').style.display='flex';
   try{
     FICHA_GRUPOS=(await supabaseClient.from('maquinas_grupos').select('*')).data||[];
@@ -6372,7 +6375,7 @@ async function espelharFicha(pa){
   pa=(pa||'').toUpperCase();
   FICHA_PA=null;
   document.getElementById('ficha-titulo').textContent='Nova ficha · espelho de '+pa;
-  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
+  document.getElementById('ficha-conteudo').innerHTML='<div class="ap-op"><div class="pcp-loading"><span class="pcp-spin"></span><span>Carregando…</span></div></div>';
   document.getElementById('modal-ficha').style.display='flex';
   try{
     FICHA_GRUPOS=(await supabaseClient.from('maquinas_grupos').select('*')).data||[];
@@ -6894,7 +6897,7 @@ async function custoFichaPreview(){
 async function renderCusto(){
   var el=document.getElementById('custo-conteudo'); if(!el)return;
   if(!window._mpTipoReady){ el.innerHTML='<div class="ap-hint">Aplique o 31_custo_mp.sql e recarregue para liberar os custos.</div>'; return; }
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   await ensureCustoData(true);
   var pode=!!window._podeEditar, P=CUSTO_PARAMS||{}, ro=pode?'':' disabled';
   var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
@@ -7362,7 +7365,7 @@ function demRelatorioPDF(det){
 function renderDemandasMP(){
   var el=document.getElementById('demandas-conteudo'); if(!el)return;
   if(!perm('ver_demandas')){ el.innerHTML='<div class="ap-hint">Sem permissão.</div>'; return; }
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   demCarregar().then(function(){
     if(window._demReady===false){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">A aba Demandas de MP precisa das views de apoio.\nAplique o 44_demandas_mp_views.sql no banco e recarregue.</div>'; return; }
     demPintar();
@@ -7371,7 +7374,7 @@ function renderDemandasMP(){
 function renderMargemReal(){
   var el=document.getElementById('margem-conteudo'); if(!el)return;
   if(!window._podeEditar){ el.innerHTML='<div class="ap-hint">Sem permissão.</div>'; return; }
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   mrCarregar().then(mrRenderUI).catch(function(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível montar a margem.\nAplique 31_→37_ e recarregue.\n'+apEsc(e&&e.message||e)+'</div>'; });
 }
 function mrMesLabel(m){ if(!m||m==='—')return 'Sem emissão'; var p=String(m).split('-'); var n=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; return (n[parseInt(p[1])]||p[1])+'/'+p[0]; }
@@ -7548,7 +7551,7 @@ async function ensureImpostos(){
 }
 async function renderImpostos(){
   var el=document.getElementById('impostos-conteudo'); if(!el)return;
-  var pode=!!window._podeEditar; el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  var pode=!!window._podeEditar; el.innerHTML=loadingHtml();
   if(!(await ensureImpostos())){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os impostos.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.</div>'; return; }
   var card='background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px';
   var inp='padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px', ro=pode?'':' disabled';
@@ -7609,7 +7612,7 @@ function ufDeEstado(nome){
 }
 async function renderClientes(){
   var el=document.getElementById('clientes-conteudo'); if(!el)return;
-  el.innerHTML='<div class="ap-hint">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{ var r=await supabaseClient.from('clientes_fiscal').select('*').order('nome'); if(r.error)throw r.error; CLIENTES_FISCAL=r.data||[]; renderClientesLista(); }
   catch(e){ el.innerHTML='<div class="ap-hint" style="white-space:pre-wrap">Não foi possível carregar os clientes.\nAplique o 32_margem.sql + 33_margem_impostos.sql e recarregue.\n'+apEsc(e.message||e)+'</div>'; }
 }
@@ -7639,7 +7642,7 @@ async function cliToggle(i,cod){
   det.style.display=''; if(arw)arw.textContent='▾';
   var body=det.querySelector('.cli-det-body');
   if(!body||body.getAttribute('data-loaded'))return;
-  body.innerHTML='<div class="ap-hint">Carregando itens…</div>';
+  body.innerHTML=loadingHtml('Carregando itens…');
   try{
     var r=await supabaseClient.from('produto_preco_cliente').select('produto_codigo,preco,preco_um,com_nota,comissao_pct').eq('cliente_codigo',cod).order('produto_codigo');
     if(r.error)throw r.error;
@@ -7754,7 +7757,7 @@ async function salvarFicha(){
 var FICHAS_LISTA=[], FICHAS_SEMFICHA=[];
 async function renderFichas(){
   var el=document.getElementById('fichas-conteudo'); if(!el)return;
-  el.innerHTML='<div style="color:var(--text3);padding:14px">Carregando…</div>';
+  el.innerHTML=loadingHtml();
   try{
     var prods=(await supabaseClient.from('produtos').select('codigo_pa,descricao,cores,materia_prima_id,substrato,larg_etiqueta,alt_etiqueta,gap_etiqueta').order('codigo_pa')).data||[];
     var etapas=(await supabaseClient.from('produto_etapas').select('produto_codigo,grupo,ordem').order('ordem')).data||[];
@@ -7847,6 +7850,8 @@ function mostrarProgresso(msg,pct){
   var b=document.getElementById('pcp-prog-bar'); if(b&&pct!=null)b.style.width=Math.max(0,Math.min(100,pct))+'%';
 }
 function fecharProgresso(){ var o=document.getElementById('pcp-prog'); if(o)o.style.display='none'; }
+// Spinner inline reutilizável p/ o estado "carregando" das abas/modais (sem travar o fluxo).
+function loadingHtml(msg){ return '<div class="pcp-loading"><span class="pcp-spin"></span><span>'+apEsc(msg||'Carregando…')+'</span></div>'; }
 async function exportarFichas(){
   if(!window.XLSX){alert('Biblioteca de Excel não carregou.');return;}
   try{
