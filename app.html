@@ -151,6 +151,105 @@ tr.drag-over td{border-top:2px solid var(--accent)}
 .ap-input{padding:7px 9px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px;width:150px}
 .ap-chip{font-size:11px;padding:2px 8px;border-radius:12px;background:var(--btn-bg);border:1px solid var(--border);color:var(--text3)}
 .ap-timer{font-variant-numeric:tabular-nums;font-weight:800}
+/* ===================== APONTAMENTO — modal premium (redesign, só visual, escopo #modal-apontamento) ===================== */
+.apx-ic{width:16px;height:16px;flex:none;display:inline-block;vertical-align:middle}
+#modal-apontamento .modal-box{max-width:980px;width:100%;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;padding:0;border-radius:18px;box-shadow:0 24px 70px rgba(20,28,40,.26)}
+#modal-apontamento .apx-header{display:flex;align-items:center;gap:14px;padding:19px 26px;border-bottom:1px solid var(--border);flex:none}
+#modal-apontamento .apx-title{font-size:21px;font-weight:800;letter-spacing:-.01em;margin:0;color:var(--text)}
+#modal-apontamento .apx-header-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
+#modal-apontamento .apx-close{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:9px 15px;border-radius:10px;cursor:pointer;border:1px solid var(--btn-border);background:var(--btn-bg);color:var(--btn-color)}
+#modal-apontamento .apx-close:hover{background:var(--hover)}
+#modal-apontamento .apx-danger{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:9px 16px;border-radius:10px;cursor:pointer;border:1px solid rgba(197,46,53,.4);background:rgba(197,46,53,.07);color:var(--accent)}
+#modal-apontamento .apx-danger:hover{background:rgba(197,46,53,.14)}
+#modal-apontamento #ap-conteudo{overflow-y:auto;padding:20px 26px 26px}
+/* Card de etapa */
+#modal-apontamento .ap-op{border:1px solid var(--border);border-radius:14px;padding:0;margin-bottom:14px;background:var(--card);overflow:hidden;box-shadow:0 1px 3px rgba(20,28,40,.04)}
+#modal-apontamento .apx-ophead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:15px 18px 15px 16px;position:relative}
+#modal-apontamento .apx-rail{position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--brand-gray)}
+#modal-apontamento .ap-op.apx-s-prod .apx-rail{background:var(--ok)}
+#modal-apontamento .ap-op.apx-s-setup .apx-rail{background:var(--warn)}
+#modal-apontamento .ap-op.apx-s-parado .apx-rail{background:var(--accent)}
+#modal-apontamento .ap-op.apx-s-done .apx-rail{background:var(--ok)}
+#modal-apontamento .apx-opname{font-size:17px;font-weight:800;color:var(--text);letter-spacing:-.01em}
+#modal-apontamento .apx-chip{font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:8px;background:var(--bg3);border:1px solid var(--border);color:var(--text3)}
+#modal-apontamento .apx-badge{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:6px 13px;border-radius:999px;color:#fff}
+#modal-apontamento .apx-badge .apx-ic{width:15px;height:15px}
+#modal-apontamento .apx-b-prod{background:var(--ok)}
+#modal-apontamento .apx-b-setup{background:var(--warn)}
+#modal-apontamento .apx-b-parado{background:var(--accent)}
+#modal-apontamento .apx-b-done{background:var(--ok)}
+#modal-apontamento .apx-b-aguard{background:var(--bg3);color:var(--text3);border:1px solid var(--border)}
+#modal-apontamento .apx-opbody{padding:0 18px 18px}
+/* Faixa de indicadores */
+#modal-apontamento .apx-metrics{display:flex;flex-wrap:wrap;background:var(--bg3);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:6px}
+#modal-apontamento .apx-metric{flex:1 1 150px;min-width:140px;padding:12px 15px;display:flex;gap:11px;align-items:center;border-right:1px solid var(--border);background:var(--card)}
+#modal-apontamento .apx-metric:last-child{border-right:none}
+#modal-apontamento .apx-metric-ic{width:34px;height:34px;border-radius:9px;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text3);flex:none}
+#modal-apontamento .apx-metric-txt{display:flex;flex-direction:column;min-width:0}
+#modal-apontamento .apx-metric-lbl{font-size:11px;color:var(--text3);font-weight:600;line-height:1.2}
+#modal-apontamento .apx-metric-val{font-size:14px;font-weight:800;color:var(--text);margin-top:2px;line-height:1.2}
+/* Progresso / feedback */
+#modal-apontamento .ap-est{font-size:13px;color:var(--text3);margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+#modal-apontamento .ap-est b{color:var(--text);font-weight:800}
+#modal-apontamento .apx-progress{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:12px 15px;margin-top:12px;font-size:13px;color:var(--text2);display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+#modal-apontamento .apx-progress b{color:var(--text);font-weight:800}
+/* Controles */
+#modal-apontamento .ap-actions{gap:10px;margin-top:14px;align-items:center}
+#modal-apontamento .ap-input,#modal-apontamento .ap-sel{padding:11px 13px;border-radius:10px;font-size:13px;border:1px solid var(--border);background:var(--card)}
+#modal-apontamento .ap-input:focus,#modal-apontamento .ap-sel:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(197,46,53,.12)}
+#modal-apontamento .ap-btn,#modal-apontamento .ap-btn-sec{padding:11px 17px;border-radius:10px;font-size:13px;font-weight:700}
+#modal-apontamento .ap-btn:hover{filter:brightness(1.06)}
+#modal-apontamento .ap-btn-sec:hover{background:var(--hover)}
+#modal-apontamento .apx-vsep{width:1px;align-self:stretch;min-height:28px;background:var(--border);margin:0 4px}
+/* Observação */
+#modal-apontamento .apx-obs{display:flex;gap:10px;margin-top:12px;align-items:stretch}
+#modal-apontamento .apx-obs .ap-input{flex:1;min-width:180px}
+/* Linhas de ação auxiliares */
+#modal-apontamento .apx-aux{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap}
+/* Histórico — timeline */
+#modal-apontamento .apx-hist{margin-top:16px;border-top:1px solid var(--border);padding-top:12px}
+#modal-apontamento .apx-hist-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text);cursor:pointer;list-style:none}
+#modal-apontamento .apx-hist-head::-webkit-details-marker{display:none}
+#modal-apontamento .apx-hist-head .apx-ic{color:var(--text3)}
+#modal-apontamento .apx-tl{margin-top:10px;position:relative}
+#modal-apontamento .apx-tl-row{display:flex;gap:12px;align-items:flex-start;padding:8px 0;position:relative}
+#modal-apontamento .apx-tl-rail{position:relative;width:26px;flex:none;display:flex;justify-content:center}
+#modal-apontamento .apx-tl-rail::before{content:"";position:absolute;top:-8px;bottom:-8px;left:50%;width:2px;background:var(--border);transform:translateX(-50%)}
+#modal-apontamento .apx-tl-row:first-child .apx-tl-rail::before{top:14px}
+#modal-apontamento .apx-tl-row:last-child .apx-tl-rail::before{bottom:auto;height:14px}
+#modal-apontamento .apx-tl-dot{width:12px;height:12px;border-radius:50%;background:var(--brand-gray);border:2px solid var(--card);position:relative;z-index:1;margin-top:3px}
+#modal-apontamento .apx-tl-dot.d-prod{background:var(--ok)} #modal-apontamento .apx-tl-dot.d-setup{background:var(--warn)}
+#modal-apontamento .apx-tl-dot.d-parada{background:var(--accent)} #modal-apontamento .apx-tl-dot.d-done{background:var(--ok)}
+#modal-apontamento .apx-tl-ic{width:30px;height:30px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--bg3);border:1px solid var(--border);color:var(--text3);margin-top:-2px}
+#modal-apontamento .apx-tl-body{flex:1;min-width:0}
+#modal-apontamento .apx-tl-main{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+#modal-apontamento .apx-tl-lbl{font-size:13px;font-weight:800;color:var(--text)}
+#modal-apontamento .apx-tl-meta{font-size:12px;color:var(--text3)}
+#modal-apontamento .apx-tl-op{font-size:12px;color:var(--text3);margin-left:auto;white-space:nowrap}
+#modal-apontamento .apx-tl-row.is-live{background:rgba(31,157,102,.07);border-radius:10px;padding-left:4px;padding-right:8px}
+#modal-apontamento .apx-tl-child{padding-left:20px;opacity:.9}
+#modal-apontamento .apx-tl-child .apx-tl-ic{width:24px;height:24px;border-radius:6px}
+#modal-apontamento .apx-tl-child .apx-tl-dot{width:8px;height:8px;margin-top:5px}
+#modal-apontamento .apx-del{color:var(--accent);text-decoration:none;font-weight:700;margin-left:6px}
+/* Próxima etapa (acordeão recolhido) */
+#modal-apontamento .apx-next{border:1px solid var(--border);border-radius:14px;margin-bottom:14px;background:var(--card);overflow:hidden}
+#modal-apontamento .apx-next>summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:15px 18px;cursor:pointer;list-style:none}
+#modal-apontamento .apx-next>summary::-webkit-details-marker{display:none}
+#modal-apontamento .apx-next .apx-chev{transition:transform .2s;color:var(--text3)}
+#modal-apontamento .apx-next[open] .apx-chev{transform:rotate(90deg)}
+#modal-apontamento .apx-next-body{padding:0 18px 16px}
+#modal-apontamento .apx-manual-form{margin-top:10px;padding:12px;border:1px dashed var(--border);border-radius:10px;background:var(--bg3)}
+@media(max-width:720px){
+  #modal-apontamento #ap-conteudo{padding:16px}
+  #modal-apontamento .apx-header{padding:16px 18px;flex-wrap:wrap}
+  #modal-apontamento .apx-header-actions{width:100%;margin-left:0;justify-content:space-between;flex-wrap:wrap}
+  #modal-apontamento .apx-danger{flex:1 1 auto;justify-content:center;font-size:12px}
+  #modal-apontamento .apx-title{font-size:18px}
+  #modal-apontamento .apx-metric{flex:1 1 100%;border-right:none;border-bottom:1px solid var(--border)}
+  #modal-apontamento .apx-metric:last-child{border-bottom:none}
+  #modal-apontamento .apx-vsep{display:none}
+  #modal-apontamento .ap-input,#modal-apontamento .ap-sel{flex:1 1 100%;width:auto}
+}
 .f-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .f-fld{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text3);font-weight:600}
 .f-fld input,.f-fld select{padding:8px 9px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px}
@@ -1197,8 +1296,14 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
 </div>
 
 <div id="modal-apontamento" class="modal-overlay" style="display:none" onclick="if(event.target===this)fecharApontamento()">
-  <div class="modal-box">
-    <div class="modal-header"><h2 id="ap-titulo">Apontamento</h2><button class="btn-sec" onclick="fecharApontamento()">Fechar</button></div>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="ap-titulo">
+    <div class="apx-header">
+      <h2 id="ap-titulo" class="apx-title">Apontamento</h2>
+      <div class="apx-header-actions">
+        <span id="ap-estorno-slot"></span>
+        <button class="apx-close" onclick="fecharApontamento()" aria-label="Fechar">Fechar <svg class="apx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+    </div>
     <div id="ap-conteudo"></div>
   </div>
 </div>
@@ -4804,6 +4909,29 @@ function apEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){ret
 function jsAttr(s){return apEsc(JSON.stringify(String(s==null?'':s)));}
 function apNum(id){var el=document.getElementById(id);return el&&el.value!==''?parseFloat(el.value):null;}
 function apFmt(n){return n==null?'—':(Math.round(n*100)/100).toString().replace('.',',');}
+// Ícones inline (Lucide-style) — a fonte Tabler não carrega no ambiente (§11), então
+// todo ícone do modal de apontamento é SVG inline com currentColor.
+var AP_ICONS={
+  play:'<polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
+  pause:'<rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  trash:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>',
+  timer:'<path d="M10 2h4"/><path d="M12 14l3-2.5"/><circle cx="12" cy="14" r="8"/>',
+  gauge:'<path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
+  layers:'<path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z"/><path d="m3.5 12 8.5 4.5L20.5 12"/>',
+  cog:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.87 1.2V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-2.87-1.2l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.6 13.5H3a2 2 0 0 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H10a1.7 1.7 0 0 0 1-1.56V3a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 2.87 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V10a1.7 1.7 0 0 0 1.56 1H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.5Z"/>',
+  clockplus:'<circle cx="11" cy="12" r="8.5"/><path d="M11 7.5V12l2.5 1.5"/>',
+  message:'<path d="M21 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/>',
+  unlock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.9-1"/>',
+  history:'<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.3"/><path d="M3.5 3.5v5h5"/><path d="M12 7.5V12l3 1.8"/>',
+  chevron:'<path d="m9 6 6 6-6 6"/>',
+  setup:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'
+};
+function apIcon(name){var p=AP_ICONS[name]||'';return '<svg class="apx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';}
 function apSubs(grupo){return MAQUINAS_SUB_DB.filter(function(s){return s.grupo===grupo;});}
 // VOREY: sub-maquina que calcula por pagina (carreiras x repeticoes).
 function subEhPagina(grupo,nome){return (MAQUINAS_SUB_DB||[]).some(function(s){return s.grupo===grupo&&s.nome===nome&&s.por_pagina;});}
@@ -4848,6 +4976,7 @@ function abrirApontamento(key){
   var r=ITENS.find(function(x){return x.key===key;}); if(!r)return;
   AP_KEY=key;
   document.getElementById('ap-titulo').textContent='Apontamento · '+r.pedido+'-'+r.item;
+  var _slot=document.getElementById('ap-estorno-slot'); if(_slot)_slot.innerHTML='';
   document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">Carregando…</div></div>';
   document.getElementById('modal-apontamento').style.display='flex';
   apCarregar(r);
@@ -4912,7 +5041,7 @@ async function apAtribuirMaquina(opId,maq){
 function apSetupMaqSel(opId,maq,grupo){
   if(window._podeEditar){ apAtribuirMaquina(opId,maq); return; }
   var pg=document.getElementById('ap-pag-'+opId); if(!pg)return;
-  pg.style.display=(grupoEhUnidade(grupo)||(maq&&subEhPagina(grupo,maq)))?'':'none';
+  pg.style.display=(grupoEhUnidade(grupo)||(maq&&subEhPagina(grupo,maq)))?'inline-flex':'none';
 }
 // ===================== AJUSTE DE CARREIRAS DESTA RODADA (gestor/editor) =====================
 // Override pontual de carreiras numa OS (ex.: material mais estreito). NAO altera a ficha do
@@ -5735,7 +5864,7 @@ async function apCarregar(r){
     AP_OPS=rop.data||[];
     if(!AP_OPS.length){
       var paCod=AP_ORDEM.produto_codigo||(r.produto||'');
-      document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">OS sem operações. O produto <b>'+apEsc(paCod)+'</b> precisa de ficha técnica (roteiro de máquinas) para gerar as etapas e o cálculo.</div><div class="ap-actions"><button class="ap-btn" onclick="abrirFichaDaOS()"><i class="ti ti-file-plus"></i> Cadastrar / editar ficha técnica</button></div></div>';
+      document.getElementById('ap-conteudo').innerHTML='<div class="ap-op"><div class="ap-hint">OS sem operações. O produto <b>'+apEsc(paCod)+'</b> precisa de ficha técnica (roteiro de máquinas) para gerar as etapas e o cálculo.</div><div class="ap-actions"><button class="ap-btn" onclick="abrirFichaDaOS()">'+apIcon('plus')+' Cadastrar / editar ficha técnica</button></div></div>';
       return;
     }
     // carrega os eventos (apontamentos) para mostrar histórico, totais e cronômetro
@@ -5779,8 +5908,12 @@ function apRender(r){
   }
   var ehGestorAp=PERFIL&&PERFIL.papel==='gestor';
   var temEvts=AP_OPS.some(function(o){return apEventos(o.id).length;});
-  var cab=(ehGestorAp&&temEvts)?'<div class="ap-actions" style="margin-bottom:8px;justify-content:flex-end"><button class="ap-btn-sec" style="color:#b23" onclick="estornarOS(\''+r.key+'\')"><i class="ti ti-eraser"></i> Estornar OS inteira (apaga todos os apontamentos)</button></div>':'';
-  document.getElementById('ap-conteudo').innerHTML=cab+html;
+  // Estorno vai para o cabeçalho do modal (danger), respeitando permissão (gestor) + existir evento.
+  var slot=document.getElementById('ap-estorno-slot');
+  if(slot) slot.innerHTML=(ehGestorAp&&temEvts)
+    ? '<button class="apx-danger" onclick="estornarOS(\''+r.key+'\')">'+apIcon('trash')+' Estornar OS inteira (apaga todos os apontamentos)</button>'
+    : '';
+  document.getElementById('ap-conteudo').innerHTML=html;
   apEnsureTick();
 }
 
@@ -5825,10 +5958,13 @@ function apHistorico(ev){
 }
 function apHistoricoHtml(ev,unit,opId,ehGestor){
   var rows=apHistorico(ev); if(!rows.length)return '';
-  var IC={setup:'🔧',prod:'▶️',parada:'⏸️',validada:'✅',reabertura:'🔓',lanc:'➕',slanc:'➕',obs:'📝'};
+  // ícone + classe de ponto (cor) por tipo de evento
+  var ICN={setup:'setup',prod:'play',parada:'pause',validada:'check',reabertura:'unlock',lanc:'plus',slanc:'plus',obs:'message'};
+  var DOT={setup:'d-setup',prod:'d-prod',parada:'d-parada',validada:'d-done',reabertura:'',lanc:'d-prod',slanc:'d-setup',obs:''};
   var LB={setup:'Setup',prod:'Produção',parada:'Parada',validada:'Validação',reabertura:'Reabertura',lanc:'Lançamento',slanc:'Trecho',obs:'Observação'};
-  function lineHtml(r,child){
+  function rowHtml(r,child){
     var ponto=(r.k==='validada'||r.k==='reabertura'||r.k==='obs'||((r.k==='lanc'||r.k==='slanc')&&!r.fim));
+    var live=((r.k==='prod'||r.k==='setup'||r.k==='parada')&&!r.fim);
     var per=ponto?apDT(r.ini):(r.fim?(apDT(r.ini)+' → '+apDT(r.fim)+' · '+apClock(r.fim-r.ini)):(apDT(r.ini)+' · <i>em andamento</i>'));
     var extra='';
     if(r.k==='setup')extra=(r.qtd!=null?(' · desp. '+apFmt(r.qtd)+' '+apEsc(unit||'m')):'')+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
@@ -5837,20 +5973,22 @@ function apHistoricoHtml(ev,unit,opId,ehGestor){
     else if(r.k==='parada')extra=(r.motivo?(' · '+apEsc(r.motivo)):'');
     else if(r.k==='obs')extra=' · <i>'+apEsc(r.motivo||'')+'</i>';
     var nome=apEsc(apNomeOp(r.op))+(r.fimOp&&r.fimOp!==r.op?(' / '+apEsc(apNomeOp(r.fimOp))):'');
-    var del=(r.k==='obs'&&ehGestor&&r.id)?' <a href="#" title="Excluir observação" onclick="apExcluirObs(\''+r.id+'\',\''+(opId||'')+'\');return false" style="color:#b23;text-decoration:none">✕</a>':'';
-    return '<div style="display:flex;gap:8px;align-items:baseline;font-size:12px;padding:4px 0;border-top:1px solid #eceef1;'+(child?'padding-left:30px;opacity:.85':'')+'">'+
-      '<span style="width:18px;flex:none;text-align:center">'+IC[r.k]+'</span>'+
-      '<span style="width:78px;flex:none;font-weight:600;color:#333">'+LB[r.k]+'</span>'+
-      '<span style="flex:1;color:#444">'+per+extra+'</span>'+
-      '<span style="color:#777;white-space:nowrap">'+nome+del+'</span></div>';
+    var del=(r.k==='obs'&&ehGestor&&r.id)?' <a href="#" class="apx-del" title="Excluir observação" onclick="apExcluirObs(\''+r.id+'\',\''+(opId||'')+'\');return false">✕</a>':'';
+    return '<div class="apx-tl-row'+(child?' apx-tl-child':'')+(live?' is-live':'')+'">'+
+      '<span class="apx-tl-rail"><span class="apx-tl-dot '+(DOT[r.k]||'')+'"></span></span>'+
+      '<span class="apx-tl-ic">'+apIcon(ICN[r.k]||'plus')+'</span>'+
+      '<span class="apx-tl-body"><span class="apx-tl-main"><span class="apx-tl-lbl">'+LB[r.k]+'</span>'+
+        '<span class="apx-tl-meta">'+per+extra+'</span>'+
+        '<span class="apx-tl-op">'+nome+del+'</span></span></span></div>';
   }
   var li=rows.map(function(r){
-    var out=lineHtml(r,false);
-    if((r.k==='prod'||r.k==='setup')&&r.lancs&&r.lancs.length){ out+=r.lancs.map(function(l){return lineHtml(l,true);}).join(''); }
+    var out=rowHtml(r,false);
+    if((r.k==='prod'||r.k==='setup')&&r.lancs&&r.lancs.length){ out+=r.lancs.map(function(l){return rowHtml(l,true);}).join(''); }
     return out;
   }).join('');
-  return '<details class="ap-hist" style="margin-top:8px"'+(rows.length<=6?' open':'')+'>'+
-    '<summary style="cursor:pointer;font-size:12px;font-weight:600;color:#555">Histórico de apontamentos ('+rows.length+')</summary>'+li+'</details>';
+  return '<details class="apx-hist"'+(rows.length<=8?' open':'')+'>'+
+    '<summary class="apx-hist-head">'+apIcon('history')+'Histórico de apontamentos ('+rows.length+')</summary>'+
+    '<div class="apx-tl">'+li+'</div></details>';
 }
 
 // ---- Lancamento manual (retroativo) — via RPC apontamento_manual ----
@@ -5867,7 +6005,7 @@ function apManualFormHtml(op){
         fld('Carreiras','<input class="ap-input" type="number" min="1" id="ap-mcarr-'+op.id+'" style="width:76px" value="'+apEsc(op.carreiras||1)+'">')
       +fld('Repetições','<input class="ap-input" type="number" min="1" id="ap-mrep-'+op.id+'" style="width:76px" value="'+apEsc(op.repeticoes||1)+'">')+'</span>'
     : '';
-  return '<div id="ap-manual-'+op.id+'" style="display:none;margin-top:8px;padding:10px;border:1px dashed #cfd4da;border-radius:8px;background:#fafbfc">'+
+  return '<div id="ap-manual-'+op.id+'" class="apx-manual-form" style="display:none">'+
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
       fld('Bloco','<select class="ap-sel" id="ap-mb-'+op.id+'"><option value="producao">Produção</option><option value="setup">Setup</option></select>')+
       pagManual+
@@ -5877,7 +6015,7 @@ function apManualFormHtml(op){
       fld(apUnidadeLabel(op).charAt(0).toUpperCase()+apUnidadeLabel(op).slice(1),'<input class="ap-input" type="number" min="0" id="ap-mm-'+op.id+'" style="width:110px">')+
       operSel+
     '</div>'+
-    '<div class="ap-actions" style="margin-top:8px"><button class="ap-btn" onclick="apManualRegistrar(\''+op.id+'\')"><i class="ti ti-check"></i> Registrar</button>'+
+    '<div class="ap-actions" style="margin-top:8px"><button class="ap-btn" onclick="apManualRegistrar(\''+op.id+'\')">'+apIcon('check')+' Registrar</button>'+
       '<button class="ap-btn-sec" onclick="apManualToggle(\''+op.id+'\')">Cancelar</button></div>'+
     '<div class="ap-hint" style="margin-top:4px">Para quando esqueceu de iniciar/finalizar. Valor em '+apEsc(apUnidadeLabel(op))+' = desperdício (setup) ou produzido (produção).</div>'+
   '</div>';
@@ -5927,31 +6065,73 @@ async function apManualRegistrar(opId){
     else alert('Não foi possível registrar o lançamento manual.\n'+msg);
   }
 }
+// Badge premium (classe apx + ícone + rótulo) por status/modo. Só visual.
+function apBadge(op,modo){
+  var map={
+    aguardando:['apx-b-aguard','', 'Aguardando'],
+    em_setup:['apx-b-setup','setup','Em setup'],
+    setup_ok:['apx-b-setup','check','Setup concluído'],
+    em_producao:['apx-b-prod','play','Em produção'],
+    parado:['apx-b-parado','pause','Parado'],
+    finalizada:['apx-b-done','check', modo==='validacao'?'Validada':'Finalizada']
+  };
+  var m=map[op.status]||map.aguardando;
+  return '<span class="apx-badge '+m[0]+'">'+(m[1]?apIcon(m[1]):'')+m[2]+'</span>';
+}
+// Classe de estado p/ o trilho lateral do card.
+function apStateCls(op){
+  if(op.status==='em_producao')return 'apx-s-prod';
+  if(op.status==='em_setup'||op.status==='setup_ok')return 'apx-s-setup';
+  if(op.status==='parado')return 'apx-s-parado';
+  if(op.status==='finalizada')return 'apx-s-done';
+  return '';
+}
+// Faixa de indicadores (dados e unidades do PCP; NÃO recalcula nada).
+function apMetricsHtml(op,unit){
+  if(op.setup_est_min==null&&op.prod_est_min==null) return '<div class="ap-est ap-hint" style="margin-top:12px">Estimativa ainda não calculada.</div>';
+  function cell(ic,lbl,val){return '<div class="apx-metric"><span class="apx-metric-ic">'+apIcon(ic)+'</span><span class="apx-metric-txt"><span class="apx-metric-lbl">'+lbl+'</span><span class="apx-metric-val">'+val+'</span></span></div>';}
+  var out='';
+  if(op.setup_est_min!=null) out+=cell('timer','Setup estimado',fmtMin(op.setup_est_min)+(op.desp_setup_est!=null?(' · '+apFmt(op.desp_setup_est)+' '+apEsc(unit)):''));
+  if(op.prod_est_min!=null) out+=cell('cog','Produção estimada',fmtMin(op.prod_est_min));
+  if(op.qtd_rodar_est!=null) out+=cell('target','Meta a rodar',apFmt(op.qtd_rodar_est)+' '+apEsc(unit));
+  else if(op.qtd_est!=null) out+=cell('target','Quantidade',apFmt(op.qtd_est)+' '+apEsc(unit));
+  if(op.qtd_rodar_est!=null&&op.qtd_est!=null) out+=cell('layers','Líquido',apFmt(op.qtd_est));
+  if(op.vel_est) out+=cell('gauge','Velocidade',apFmt(op.vel_est));
+  return '<div class="apx-metrics">'+out+'</div>';
+}
 function apRenderOp(r,op,estado){
   var modo=AP_MODOS[op.grupo]||'fixo';
-  var st=AP_LABEL[op.status]||AP_LABEL.aguardando;
   var disp=(typeof dispNome==='function'&&dispNome(op.grupo))||op.grupo;
-  // Gate de sequencia: etapas cujas anteriores nao terminaram ficam so informativas.
+  function head(badgeHtml,extraChip){
+    return '<div class="apx-ophead"><span class="apx-rail"></span>'+
+      '<span class="apx-opname">'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</span>'+
+      (op.maquina?'<span class="apx-chip">'+apEsc(op.maquina)+'</span>':'')+
+      (extraChip?'<span class="apx-chip">'+apEsc(extraChip)+'</span>':'')+
+      badgeHtml+'</div>';
+  }
+  // Gate de sequencia: etapas cujas anteriores nao terminaram ficam so informativas (acordeão recolhido).
   if(estado==='future'){
-    return '<div class="ap-op" style="opacity:.55"><div class="ap-top"><b>'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</b>'+
-      '<span class="ap-chip">'+apEsc(AP_LABEL_MODO[modo]||modo)+'</span>'+
-      '<span class="ap-badge ap-b-aguard" style="margin-left:auto">Aguardando etapa anterior</span></div></div>';
+    var estF=apMetricsHtml(op,apUnidadeLabel(op));
+    return '<details class="apx-next"><summary>'+apIcon('chevron').replace('apx-ic','apx-ic apx-chev')+
+      '<span class="apx-opname">'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</span>'+
+      '<span class="apx-chip">'+apEsc(AP_LABEL_MODO[modo]||modo)+'</span>'+
+      '<span class="apx-badge apx-b-aguard">Aguardando etapa anterior</span></summary>'+
+      '<div class="apx-next-body">'+estF+'</div></details>';
   }
   if(!grupoApontamentoOn(op.grupo)){
-    return '<div class="ap-op" style="opacity:.8"><div class="ap-top"><b>'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</b>'+
-      (op.maquina?'<span class="ap-chip">'+apEsc(op.maquina)+'</span>':'')+
-      '<span class="ap-badge ap-b-aguard" style="margin-left:auto">Programação manual</span></div>'+
-      '<div class="ap-est ap-hint">Grupo com apontamento <b>desligado</b> — produção programada manualmente pelo gestor, sem apontamento. Ligue em <b>Máquinas → Apontamento ativo</b> quando o operador estiver pronto.</div></div>';
+    return '<div class="ap-op">'+head('<span class="apx-badge apx-b-aguard" style="margin-left:auto">Programação manual</span>')+
+      '<div class="apx-opbody"><div class="ap-est ap-hint">Grupo com apontamento <b>desligado</b> — produção programada manualmente pelo gestor, sem apontamento. Ligue em <b>Máquinas → Apontamento ativo</b> quando o operador estiver pronto.</div></div></div>';
   }
   var ev=apEventos(op.id);
   var unit=apUnidadeLabel(op);
   var somaL=apSomaLanc(ev), setupMs=apSomaPares(ev,'setup_inicio','setup_fim'), setupMet=apSetupMetros(ev);
-  var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="ap-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
+  var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="apx-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
+  var vsep='<span class="apx-vsep"></span>';
   var acoes='', fb='';
   if(modo==='validacao'){
     acoes = op.status==='finalizada'
-      ? '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')"><i class="ti ti-lock-open"></i> Reabrir</button>'
-      : '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'validada\')"><i class="ti ti-check"></i> Validar e finalizar</button>';
+      ? '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')">'+apIcon('unlock')+' Reabrir</button>'
+      : '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'validada\')">'+apIcon('check')+' Validar e finalizar</button>';
     fb=op.status==='finalizada'?'<div class="ap-est ap-hint">Validada.</div>':'<div class="ap-est ap-hint">Etapa de validação — sem tempo/metragem. Valide para avançar.</div>';
   } else if(op.status==='aguardando'){
     var subs=apSubs(op.grupo);
@@ -5961,65 +6141,57 @@ function apRenderOp(r,op,estado){
     // O bloco só aparece quando a sub selecionada é por página (alterna em apSetupMaqSel).
     var mostraPag=grupoEhUnidade(op.grupo)||(!!op.maquina&&subEhPagina(op.grupo,op.maquina));
     var pagIn = setupPorImagens(op.grupo)
-      ? '<span id="ap-pag-'+op.id+'" style="'+(mostraPag?'':'display:none')+'">'+
-        '<span class="ap-hint" style="margin-left:4px">Carreiras × repetições:</span>'+
+      ? '<span id="ap-pag-'+op.id+'" style="display:'+(mostraPag?'inline-flex':'none')+';gap:8px;align-items:center;flex-wrap:wrap">'+
+        '<span class="ap-hint">Carreiras × repetições:</span>'+
         '<input class="ap-input" id="ap-carr-'+op.id+'" type="number" min="1" style="width:84px" title="Carreiras" value="'+apEsc(op.carreiras||1)+'" placeholder="carreiras" oninput="apPreviaSetup(\''+op.id+'\')">'+
         '<input class="ap-input" id="ap-rep-'+op.id+'" type="number" min="1" style="width:84px" title="Repetições" value="'+apEsc(op.repeticoes||1)+'" placeholder="repetições" oninput="apPreviaSetup(\''+op.id+'\')">'+
-        '<span id="ap-prev-'+op.id+'" class="ap-hint" style="margin-left:4px">'+apPreviaCalc(op,op.carreiras,op.repeticoes)+'</span></span>'
+        '<span id="ap-prev-'+op.id+'" class="ap-hint">'+apPreviaCalc(op,op.carreiras,op.repeticoes)+'</span></span>'
       : '';
-    acoes = sel+pagIn+'<button class="ap-btn" onclick="apIniciarSetup(\''+op.id+'\')"><i class="ti ti-player-play"></i> Iniciar setup</button>';
+    acoes = sel+pagIn+'<button class="ap-btn" onclick="apIniciarSetup(\''+op.id+'\')">'+apIcon('play')+' Iniciar setup</button>';
   } else if(op.status==='em_setup'){
     var somaSetup=apSomaSetupLanc(ev);
-    var setupChips=ev.filter(function(x){return x.tipo==='setup_lancamento';}).map(function(l,k){return '<span class="ap-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
-    fb='<div class="ap-est">Setup em andamento: '+apTimerSpan(apUltTs(ev,'setup_inicio'),0)+'</div>'+
-       (setupChips?'<div class="ap-est">'+setupChips+'</div>':'')+
-       (somaSetup>0?'<div class="ap-est">Acerto lançado: <b>'+apFmt(somaSetup)+' '+apEsc(unit)+'</b></div>':'');
+    var setupChips=ev.filter(function(x){return x.tipo==='setup_lancamento';}).map(function(l,k){return '<span class="apx-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
+    fb='<div class="apx-progress">'+apIcon('timer')+'<span>Setup em andamento: <b>'+apTimerSpan(apUltTs(ev,'setup_inicio'),0)+'</b></span>'+
+       (somaSetup>0?'<span>Acerto lançado: <b>'+apFmt(somaSetup)+' '+apEsc(unit)+'</b></span>':'')+'</div>'+
+       (setupChips?'<div class="ap-est">'+setupChips+'</div>':'');
     var motS = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
-    acoes = '<input class="ap-input" id="ap-sl-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn-sec" onclick="apSetupLancar(\''+op.id+'\')"><i class="ti ti-plus"></i> Lançar</button>'+
-      motS+'<button class="ap-btn-sec" onclick="apSetupParada(\''+op.id+'\')"><i class="ti ti-player-pause"></i> Parada</button>'+
-      '<input class="ap-input" id="ap-qs-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' final (opc.)"><button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')"><i class="ti ti-player-stop"></i> Finalizar setup</button>';
+    acoes = '<input class="ap-input" id="ap-sl-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn" onclick="apSetupLancar(\''+op.id+'\')">'+apIcon('plus')+' Lançar</button>'+
+      vsep+motS+'<button class="ap-btn-sec" onclick="apSetupParada(\''+op.id+'\')">'+apIcon('pause')+' Parada</button>'+
+      '<input class="ap-input" id="ap-qs-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' final (opc.)"><button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')">'+apIcon('stop')+' Finalizar setup</button>';
   } else if(op.status==='setup_ok'){
-    fb='<div class="ap-est">Setup concluído: <b>'+fmtMin(apMsMin(setupMs))+'</b> · desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></div>';
-    acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')"><i class="ti ti-player-play"></i> Iniciar produção</button>';
+    fb='<div class="apx-progress">'+apIcon('check')+'<span>Setup concluído: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></span></div>';
+    acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')">'+apIcon('play')+' Iniciar produção</button>';
   } else if(op.status==='em_producao'){
-    fb=(lancChips?'<div class="ap-est">'+lancChips+'</div>':'')+
-      '<div class="ap-est">Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b> (meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+') · Tempo produtivo: '+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</div>';
+    fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b> <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
+      (lancChips?'<div class="ap-est">'+lancChips+'</div>':'');
     var mot = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
-    acoes = '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn-sec" onclick="apLancar(\''+op.id+'\')"><i class="ti ti-plus"></i> Lançar</button>'+
-      mot+'<button class="ap-btn-sec" onclick="apParada(\''+op.id+'\')"><i class="ti ti-player-pause"></i> Parada</button>'+
-      '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')"><i class="ti ti-player-stop"></i> Finalizar</button>';
+    acoes = '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn" onclick="apLancar(\''+op.id+'\')">'+apIcon('play')+' Lançar</button>'+
+      vsep+mot+'<button class="ap-btn-sec" onclick="apParada(\''+op.id+'\')">'+apIcon('pause')+' Parada</button>'+
+      '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')">'+apIcon('stop')+' Finalizar</button>';
   } else if(op.status==='parado'){
     var emSetupPar=!apTemProdInicio(ev);  // sem prod_inicio -> parada durante o SETUP
     var ultPar=ev.filter(function(x){return x.tipo==='parada_inicio';}).slice(-1)[0];
-    fb='<div class="ap-est">Parado — '+apEsc(ultPar?ultPar.motivo:'')+' há '+apTimerSpan(ultPar?apTs(ultPar):0,0)+' · '+(emSetupPar?('Acerto: <b>'+apFmt(apSomaSetupLanc(ev))+' '+apEsc(unit)+'</b>'):('Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'))+'</div>';
-    acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'parada_fim\')"><i class="ti ti-player-play"></i> Retomar '+(emSetupPar?'setup':'produção')+'</button>';
+    fb='<div class="apx-progress">'+apIcon('pause')+'<span>Parado — <b>'+apEsc(ultPar?ultPar.motivo:'')+'</b> há '+apTimerSpan(ultPar?apTs(ultPar):0,0)+'</span><span>'+(emSetupPar?('Acerto: <b>'+apFmt(apSomaSetupLanc(ev))+' '+apEsc(unit)+'</b>'):('Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'))+'</span></div>';
+    acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'parada_fim\')">'+apIcon('play')+' Retomar '+(emSetupPar?'setup':'produção')+'</button>';
   } else if(op.status==='finalizada'){
     var prodMs=apSomaPares(ev,'prod_inicio','prod_fim')-apSomaPares(ev,'parada_inicio','parada_fim');
-    fb='<div class="ap-est"><span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b></span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
-    acoes = '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')"><i class="ti ti-lock-open"></i> Reabrir</button>';
+    fb='<div class="apx-progress">'+apIcon('check')+'<span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b></span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
+    acoes = '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')">'+apIcon('unlock')+' Reabrir</button>';
   }
-  var est = (op.setup_est_min!=null||op.prod_est_min!=null)
-    ? '<div class="ap-est ap-hint"><span>estim.: setup '+fmtMin(op.setup_est_min)+(op.desp_setup_est!=null?(' · '+apFmt(op.desp_setup_est)+' '+apEsc(unit)):'')+'</span><span>produção '+fmtMin(op.prod_est_min)+'</span>'+
-      (op.qtd_rodar_est!=null
-        ? '<span>rodar <b>'+apFmt(op.qtd_rodar_est)+' '+apEsc(unit)+'</b> <span style="opacity:.7">(líq. '+apFmt(op.qtd_est)+')</span></span>'
-        : '<span>qtd '+apFmt(op.qtd_est)+' '+apEsc(unit)+'</span>')+
-      (op.vel_est?'<span>vel. '+apFmt(op.vel_est)+'</span>':'')+'</div>'
-    : '<div class="ap-est ap-hint">estimativa ainda não calculada</div>';
+  // Faixa de indicadores (não na validação, que não tem metragem/tempo).
+  var metrics = (modo==='validacao') ? '' : apMetricsHtml(op,unit);
   var ehGestor=PERFIL&&PERFIL.papel==='gestor';
   var podeManual=modo!=='validacao'&&((estado==='current')||(estado==='done'&&ehGestor));
   var manual=podeManual
-    ? '<div class="ap-actions" style="margin-top:6px"><button class="ap-btn-sec" onclick="apManualToggle(\''+op.id+'\')"><i class="ti ti-clock-plus"></i> Lançamento manual</button></div>'+apManualFormHtml(op)
+    ? '<div class="apx-aux"><button class="ap-btn-sec" onclick="apManualToggle(\''+op.id+'\')">'+apIcon('clockplus')+' Lançamento manual</button></div>'+apManualFormHtml(op)
     : '';
-  var obs='<div class="ap-actions" style="margin-top:6px"><input class="ap-input" id="ap-obs-'+op.id+'" placeholder="Observação / ocorrência (ex.: máquina patinando)" style="flex:1;min-width:180px"><button class="ap-btn-sec" onclick="apObservar(\''+op.id+'\')"><i class="ti ti-message-plus"></i> Observação</button></div>';
+  var obs='<div class="apx-obs"><input class="ap-input" id="ap-obs-'+op.id+'" placeholder="Observação / ocorrência (ex.: máquina patinando)"><button class="ap-btn-sec" onclick="apObservar(\''+op.id+'\')">'+apIcon('message')+' Observação</button></div>';
   var temEvOp=ev.some(function(x){return x.tipo!=='observacao';});
-  var delLast=(ehGestor&&temEvOp)?'<div class="ap-actions" style="margin-top:6px"><button class="ap-btn-sec" style="color:#b23" onclick="apExcluirUltimo(\''+op.id+'\')"><i class="ti ti-trash"></i> Excluir último apontamento</button></div>':'';
+  var delLast=(ehGestor&&temEvOp)?'<div class="apx-aux"><button class="ap-btn-sec" style="color:var(--accent)" onclick="apExcluirUltimo(\''+op.id+'\')">'+apIcon('trash')+' Excluir último apontamento</button></div>':'';
   var hist=apHistoricoHtml(ev,unit,op.id,ehGestor);
-  return '<div class="ap-op">'+
-    '<div class="ap-top"><b>'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</b>'+
-      (op.maquina?'<span class="ap-chip">'+apEsc(op.maquina)+'</span>':'')+
-      '<span class="ap-chip">'+apEsc(AP_LABEL_MODO[modo]||modo)+'</span>'+
-      '<span class="ap-badge '+st[1]+'" style="margin-left:auto">'+st[0]+'</span></div>'+
-    est+fb+'<div class="ap-actions">'+acoes+'</div>'+manual+obs+delLast+hist+
+  return '<div class="ap-op '+apStateCls(op)+'">'+
+    head(apBadge(op,modo),AP_LABEL_MODO[modo]||modo)+
+    '<div class="apx-opbody">'+metrics+fb+'<div class="ap-actions">'+acoes+'</div>'+manual+obs+delLast+hist+'</div>'+
   '</div>';
 }
 
