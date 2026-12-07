@@ -4957,6 +4957,9 @@ function grupoApontaRolo(grupo){ if(!window._roloReady) return false; var g=(MAQ
 function apRoloOn(op){ return !!(op && grupoApontaRolo(op.grupo) && (op.unidade_est==='m' || !op.unidade_est)); }
 function rolosParaEtiq(rolos,parcial,epr){ return (Number(rolos)||0)*(Number(epr)||0)+(Number(parcial)||0); }
 function rolosParaMetros(rolos,parcial,epr,carreiras,passo){ var etiq=rolosParaEtiq(rolos,parcial,epr); var c=Math.max(1,Number(carreiras)||1); var p=Number(passo)||0; return (etiq>0&&p>0)?(etiq/c)*p/1000:0; }
+// Inverso (só exibição): a partir dos metros gravados, quantos ROLOS equivalem (pode ser
+// fracionário quando houve rolo parcial). rolos = metros*carreiras*1000 / (passo*epr).
+function metrosParaRolos(metros,epr,carreiras,passo){ var c=Math.max(1,Number(carreiras)||1), p=Number(passo)||0, e=Number(epr)||0; return (p>0&&e>0)?(Number(metros)||0)*c*1000/(p*e):0; }
 // Previa (cliente) da etapa por imagens ao mexer em carreiras/repeticoes, ANTES de
 // iniciar o setup. Mesma conta do servidor: etiquetas / (carreiras x repeticoes).
 function apPreviaCalc(op,carr,rep){
@@ -5970,6 +5973,7 @@ function apHistorico(ev){
 }
 function apHistoricoHtml(ev,unit,opId,ehGestor){
   var rows=apHistorico(ev); if(!rows.length)return '';
+  var _opH=AP_OPS.find(function(o){return o.id===opId;});  // p/ sufixo "(N rolos)" no modo rolo
   // ícone + classe de ponto (cor) por tipo de evento
   var ICN={setup:'setup',prod:'play',parada:'pause',validada:'check',reabertura:'unlock',lanc:'plus',slanc:'plus',obs:'message'};
   var DOT={setup:'d-setup',prod:'d-prod',parada:'d-parada',validada:'d-done',reabertura:'',lanc:'d-prod',slanc:'d-setup',obs:''};
@@ -5980,8 +5984,9 @@ function apHistoricoHtml(ev,unit,opId,ehGestor){
     var per=ponto?apDT(r.ini):(r.fim?(apDT(r.ini)+' → '+apDT(r.fim)+' · '+apClock(r.fim-r.ini)):(apDT(r.ini)+' · <i>em andamento</i>'));
     var extra='';
     if(r.k==='setup')extra=(r.qtd!=null?(' · desp. '+apFmt(r.qtd)+' '+apEsc(unit||'m')):'')+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
-    else if(r.k==='prod')extra=' · total '+apFmt(r.qtd)+' '+apEsc(unit||'')+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
-    else if(r.k==='lanc'||r.k==='slanc')extra=' · '+apFmt(r.qtd)+' '+apEsc(unit||'');
+    else if(r.k==='prod')extra=' · total '+apFmt(r.qtd)+' '+apEsc(unit||'')+apRolosSuf(r.qtd,_opH)+(r.trechos>1?(' ('+r.trechos+' trechos)'):'');
+    else if(r.k==='lanc')extra=' · '+apFmt(r.qtd)+' '+apEsc(unit||'')+apRolosSuf(r.qtd,_opH);
+    else if(r.k==='slanc')extra=' · '+apFmt(r.qtd)+' '+apEsc(unit||'');
     else if(r.k==='parada')extra=(r.motivo?(' · '+apEsc(r.motivo)):'');
     else if(r.k==='obs')extra=' · <i>'+apEsc(r.motivo||'')+'</i>';
     var nome=apEsc(apNomeOp(r.op))+(r.fimOp&&r.fimOp!==r.op?(' / '+apEsc(apNomeOp(r.fimOp))):'');
@@ -6153,7 +6158,7 @@ function apRenderOp(r,op,estado){
   var ev=apEventos(op.id);
   var unit=apUnidadeLabel(op);
   var somaL=apSomaLanc(ev), setupMs=apSomaPares(ev,'setup_inicio','setup_fim'), setupMet=apSetupMetros(ev);
-  var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="apx-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+'</span>';}).join(' ');
+  var lancChips=ev.filter(function(x){return x.tipo==='lancamento';}).map(function(l,k){return '<span class="apx-chip">#'+(k+1)+': '+apFmt(l.qtd)+' '+apEsc(unit)+apRolosSuf(l.qtd,op)+'</span>';}).join(' ');
   var vsep='<span class="apx-vsep"></span>';
   var acoes='', fb='';
   if(modo==='validacao'){
@@ -6192,7 +6197,7 @@ function apRenderOp(r,op,estado){
   } else if(op.status==='em_producao'){
     var _roloProd=apRoloOn(op)&&AP_EPR>0;
     var _roloSemEpr=apRoloOn(op)&&!(AP_EPR>0);
-    fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b> <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
+    fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)+' <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
       (_roloSemEpr?'<div class="ap-est ap-hint" style="color:var(--warn)">Produto sem “etiquetas por rolo” cadastrado — apontando em metros. Cadastre na ficha para apontar em rolos.</div>':'')+
       (lancChips?'<div class="ap-est">'+lancChips+'</div>':'');
     var mot = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
@@ -6207,11 +6212,11 @@ function apRenderOp(r,op,estado){
   } else if(op.status==='parado'){
     var emSetupPar=!apTemProdInicio(ev);  // sem prod_inicio -> parada durante o SETUP
     var ultPar=ev.filter(function(x){return x.tipo==='parada_inicio';}).slice(-1)[0];
-    fb='<div class="apx-progress">'+apIcon('pause')+'<span>Parado — <b>'+apEsc(ultPar?ultPar.motivo:'')+'</b> há '+apTimerSpan(ultPar?apTs(ultPar):0,0)+'</span><span>'+(emSetupPar?('Acerto: <b>'+apFmt(apSomaSetupLanc(ev))+' '+apEsc(unit)+'</b>'):('Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'))+'</span></div>';
+    fb='<div class="apx-progress">'+apIcon('pause')+'<span>Parado — <b>'+apEsc(ultPar?ultPar.motivo:'')+'</b> há '+apTimerSpan(ultPar?apTs(ultPar):0,0)+'</span><span>'+(emSetupPar?('Acerto: <b>'+apFmt(apSomaSetupLanc(ev))+' '+apEsc(unit)+'</b>'):('Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)))+'</span></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'parada_fim\')">'+apIcon('play')+' Retomar '+(emSetupPar?'setup':'produção')+'</button>';
   } else if(op.status==='finalizada'){
     var prodMs=apSomaPares(ev,'prod_inicio','prod_fim')-apSomaPares(ev,'parada_inicio','parada_fim');
-    fb='<div class="apx-progress">'+apIcon('check')+'<span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b></span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
+    fb='<div class="apx-progress">'+apIcon('check')+'<span>setup: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>produção: <b>'+fmtMin(apMsMin(Math.max(0,prodMs)))+'</b></span><span>produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)+'</span><span>desp. setup: <b>'+apFmt(setupMet)+'</b></span></div>';
     acoes = '<button class="ap-btn-sec" onclick="apAcao(\''+op.id+'\',\'reabertura\')">'+apIcon('unlock')+' Reabrir</button>';
   }
   // Faixa de indicadores (não na validação, que não tem metragem/tempo).
@@ -6256,6 +6261,8 @@ function apRoloOnById(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}
 function apProdQtd(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); if(op&&apRoloOn(op)&&AP_EPR>0){ return rolosParaMetros(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR,op.carreiras,AP_PASSO); } return apNum('ap-lq-'+opId); }
 // Prévia ao vivo do campo rolo: etiquetas e metros equivalentes.
 function apRoloPrev(opId){ var op=AP_OPS.find(function(o){return o.id===opId;}); if(!op)return; var el=document.getElementById('ap-rlprev-'+opId); if(!el)return; var etiq=rolosParaEtiq(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR); var m=rolosParaMetros(apNum('ap-rl-'+opId),apNum('ap-rp-'+opId),AP_EPR,op.carreiras,AP_PASSO); el.innerHTML=etiq>0?('<b>= '+fmtQtd(etiq)+' etiq ≈ '+apFmt(m)+' m</b>'):('<span style="opacity:.7">1 rolo = '+fmtQtd(AP_EPR)+' etiq</span>'); }
+// Sufixo "(N rolos)" p/ exibir ao lado dos metros no histórico/chips, só no modo rolo.
+function apRolosSuf(metros,op){ if(!(op&&apRoloOn(op)&&AP_EPR>0&&AP_PASSO>0))return ''; var r=metrosParaRolos(metros,AP_EPR,op.carreiras,AP_PASSO); if(!(r>0))return ''; return ' <span style="opacity:.7">('+fmtQtd(r)+' rolo'+(r===1?'':'s')+')</span>'; }
 async function apLancar(opId){
   var q=apProdQtd(opId); if(!q||q<=0){alert(apRoloOnById(opId)?'Informe os rolos (ou as etiquetas do rolo parcial).':'Informe a metragem do trecho.');return;}
   await apAcao(opId,'lancamento',{qtd:q});

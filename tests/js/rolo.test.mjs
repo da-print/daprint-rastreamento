@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { loadApp } from './load.mjs';
 
 const app = loadApp();
-const { rolosParaEtiq, rolosParaMetros } = app;
+const { rolosParaEtiq, rolosParaMetros, metrosParaRolos } = app;
 
 function etiqOraculo(r, p, epr) { return r * epr + p; }
 function metrosOraculo(r, p, epr, carr, passo) {
@@ -67,6 +67,29 @@ test('rolosParaMetros: passo 0 ou sem etiquetas => 0 (degrada, não NaN)', () =>
 test('rolosParaMetros: carreiras 0/negativo é tratado como 1 (sem divisão inválida)', () => {
   assert.equal(rolosParaMetros(2, 0, 500, 0, 10), rolosParaMetros(2, 0, 500, 1, 10));
   assert.equal(rolosParaMetros(2, 0, 500, -3, 10), rolosParaMetros(2, 0, 500, 1, 10));
+});
+
+test('metrosParaRolos: inverso exato de rolosParaMetros (rolos cheios)', () => {
+  for (const r of [1, 2, 3, 7]) {
+    for (const carr of [1, 2, 3]) {
+      for (const passo of [8, 10, 12.7]) {
+        const epr = 500;
+        const m = rolosParaMetros(r, 0, epr, carr, passo);
+        assert.ok(Math.abs(metrosParaRolos(m, epr, carr, passo) - r) < 1e-9, `r=${r} carr=${carr} passo=${passo}`);
+      }
+    }
+  }
+});
+
+test('metrosParaRolos: parcial vira fração de rolo (1750 etiq = 3,5 rolos)', () => {
+  const epr = 500, carr = 3, passo = 10;
+  const m = rolosParaMetros(3, 250, epr, carr, passo); // 1750 etiq
+  assert.ok(Math.abs(metrosParaRolos(m, epr, carr, passo) - 3.5) < 1e-9);
+});
+
+test('metrosParaRolos: passo/epr 0 => 0 (não divide por zero)', () => {
+  assert.equal(metrosParaRolos(5, 500, 3, 0), 0);
+  assert.equal(metrosParaRolos(5, 0, 3, 10), 0);
 });
 
 test('consistência: metros a partir de rolos == metros a partir das etiquetas equivalentes', () => {

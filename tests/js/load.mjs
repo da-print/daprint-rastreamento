@@ -15,7 +15,7 @@ export const FN_NAMES = [
   'custoTintaFlexo', 'custoTintaDigital', 'custoAcabsNorm', 'custoProduto',
   'margemCalcNum',
   'produtoCodeBase', 'demQtd', 'demAgrega',
-  'rolosParaEtiq', 'rolosParaMetros'
+  'rolosParaEtiq', 'rolosParaMetros', 'metrosParaRolos'
 ];
 
 // Cria um contexto novo (isolado) com os globais que as funções leem. Cada teste
