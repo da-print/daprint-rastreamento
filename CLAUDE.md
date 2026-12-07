@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-06.
+Última atualização: 2026-12-07.
 
 ## 1. Visão geral
 
@@ -386,7 +386,8 @@ apontamento (ver `aplicar_apontamento`).
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
 **`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
-**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente, **EM PRODUÇÃO (2026-12-06)**, V1–V8 verdes em homolog+prod — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
+**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente, **EM PRODUÇÃO (2026-12-06)**, V1–V8 verdes em homolog+prod — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`. →
+**`45_apontamento_rolo.sql`** (apontamento de PRODUÇÃO em rolos nas troqueladoras: `produtos.etiquetas_por_rolo` + `maquinas_grupos.aponta_rolo`; aditiva, idempotente, **sem** RLS/função/trigger/view; o sistema continua gravando METROS — conversão rolo→metros é no app; **EM PRODUÇÃO (2026-12-07)** — ver §32).
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1609,3 +1610,62 @@ em `estimarEtapa`/`custoProduto`/cascata, nem em IDs/handlers — todo `onclick`
 - **Backup de rollback:** `app.html.backup-producao-76f59e7` = bytes **exatos** da produção pré-deploy
   (`sha256 598153c4…9e26`, 1.155.344 bytes), idêntico ao pai do redesign (`76f59e7`/`a09faa1`). Republicar esse
   arquivo desfaz. Pós-deploy, o `app.html` vivo deve bater `05d5e27b…c592`.
+
+## 32. Apontamento de produção em ROLOS (troqueladoras) (2026-12-07)
+
+**Status: EM PRODUÇÃO (2026-12-07).** Migration `45_apontamento_rolo.sql` aplicada + `app.html` publicado
+(verificado por leitura: `app.html` vivo = `sha256 e5762861…d905e9`). Branch `feat/acoes-prioridade`
+(commits `db54898` base + `27c2411` rolos no histórico). Validado por testes Camada B; validação integrada
+em homologação fica para quando o `45_` for aplicado lá.
+
+**Problema:** nas **TROQUELADORAS** (grupo próprio: TROQUELADORA 1, TROQUELADORA 2, PULMÃO — **≠** do grupo
+"CORTE BROTECH / VOREY") o operador conta a produção em **rolos**, não em metros. Um produto pode estar em
+milheiro na ficha e o rolo ter, ex., 500 etiquetas.
+
+**Decisão de baixo risco — "grava METROS, aponta ROLOS":** as ops do grupo são modo `fixo` → `unidade_est='m'`
+(produção já é gravada em metros). Então **nada no modelo muda**: a conversão rolo→metros é feita no cliente
+ANTES de inserir o `apontamento` (qtd em metros). Painel (metro linear), programação, KPIs, desperdício, m²,
+cascata e **setup** (que segue em metros) ficam **intocados**. Flag **por grupo** (decisão do usuário).
+
+**Banco (`45_`, aditiva, idempotente, sem RLS/função/trigger/view):** `produtos.etiquetas_por_rolo` (int,
+fixo por produto, independe da UM) + `maquinas_grupos.aponta_rolo` (bool). Herdam as policies atuais
+(SELECT authenticated; escrita `posso_editar()`/gestor).
+
+**Fórmula (apropriação), idêntica à do `estimarEtapa`:**
+`etiquetas = rolos × etiquetas_por_rolo + parcial` ; `metros = (etiquetas ÷ carreiras) × passo ÷ 1000`
+(passo = alt+gap). Rolo parcial (quebra): campo **"etiq. parcial"** além dos **rolos cheios** (ex.: pedido
+1.750, rolo de 500 → 3 rolos + 250). Mesma quantidade por rolo em cada carreira.
+
+**Frontend (`app.html`) — só a ENTRADA da produção da troqueladora:**
+- Globais/helpers (perto de `apUnidadeLabel`): `window._roloReady` (probe `'aponta_rolo' in MAQUINAS_GRUPOS_DB[0]`,
+  no load, ~L1909), `AP_EPR` (carregado no `apCarregar` junto do `AP_PASSO`), `grupoApontaRolo`, `apRoloOn`,
+  **`rolosParaEtiq`/`rolosParaMetros`** (puras, testadas) e o inverso **`metrosParaRolos`** (só exibição).
+- Modal: em produção, se `apRoloOn(op) && AP_EPR>0`, os campos viram **Rolos + Etiq. parcial** com prévia ao
+  vivo; `apProdQtd(opId)` devolve os **metros** convertidos e é usado em **TODOS** os caminhos — `apLancar`,
+  `apFinalizarProducao`, `apParada` e **lançamento manual** (`apManualRegistrar`, com `apManualBlocoSel`
+  alternando rolos[produção]/metros[setup]). Degrada p/ metros com aviso se o produto não tiver `etiquetas_por_rolo`.
+- **Rolos no histórico/chips (`27c2411`):** `apRolosSuf(metros,op)` mostra **"(N rolos)"** (pode ser fração,
+  ex. 3,5) ao lado dos metros — nos chips de trecho, no total "Produzido" (em produção/parado/finalizada) e nas
+  linhas de produção/lançamento do histórico (`apHistoricoHtml`; busca a op em `AP_OPS` por `opId`). Setup fica só
+  em metros. Fora do modo rolo não aparece nada (KPI popup não tem AP_EPR/op → sem sufixo).
+- **Ficha:** campo **"Etiquetas por rolo"** nos Dados técnicos (gate `_roloReady`; `salvarFicha` grava).
+  **Aba Máquinas:** toggle **"Apontar produção em rolo"** por grupo (`setParamGrupoBool(gi,'aponta_rolo',…)`).
+- **Testes:** `tests/js/rolo.test.mjs` (Camada B) — conversão cheia/parcial, varredura contra oráculo, inverso
+  exato, degradação (passo/epr 0), carreiras inválidas. Suíte 66/66. `FN_NAMES` em `load.mjs` ganhou as 3 funções.
+
+**Limitações:** a conversão usa o `op.carreiras` atual; se mudar de carreiras no meio da rodada, fazer lançamento
+separado (como já era com metros). Validação integrada em homologação pendente (precisa do `45_` aplicado lá).
+
+## 33. Spinner de carregamento nas abas/modais (2026-12-07)
+
+**Status: EM PRODUÇÃO (2026-12-07).** Só frontend (`app.html`, commit `4cdde1d` na `feat/acoes-prioridade`);
+publicado (parte do mesmo `app.html` vivo `e5762861…`). Só **UX** — nenhum fluxo/consulta/cálculo muda.
+
+Substitui os placeholders textuais **"Carregando…"** por um **spinner animado reutilizável** em todas as
+abas/modais que fazem leitura (painel, entregas, KPIs, custo, margem, clientes, impostos, demandas, pendências,
+listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de sistema travado.
+- CSS `.pcp-spin`/`.pcp-loading` (reaproveita o `@keyframes pcpspin` que já existia no overlay de import —
+  `mostrarProgresso`); helper **`loadingHtml(msg)`** (perto de `fecharProgresso`).
+- Os ~18 placeholders `Carregando…` passaram a usar `loadingHtml()` (ou markup inline com `.pcp-spin` nos
+  wrappers com `id`/classe própria, como `kpi-os-ocorr`, modal-box e `ap-op`, preservando os ids).
+- Testes Camada B 66/66 (não há novo cálculo); parse dos 4 scripts inline OK.
