@@ -1669,3 +1669,18 @@ listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de s
 - Os ~18 placeholders `Carregando…` passaram a usar `loadingHtml()` (ou markup inline com `.pcp-spin` nos
   wrappers com `id`/classe própria, como `kpi-os-ocorr`, modal-box e `ap-op`, preservando os ids).
 - Testes Camada B 66/66 (não há novo cálculo); parse dos 4 scripts inline OK.
+
+## 34. Total de M/L na impressão + seleção em lote no painel (2026-12-09)
+
+**Status: validado pelo usuário (2026-12-09); publicação em produção pendente (upload manual).** Só frontend (`app.html`), sem schema/RLS.
+
+- **Impressão da programação:** `totalPorUnidadeImpressao` passa a somar `mlExibido(r)` (mesmo M/L do painel,
+  respeita Configurações da OS) em vez do M/L da planilha. Etapas em `un` saem à parte ("batidas/páginas").
+- **Seleção em lote (gestor/editor):** caixa em cada item **sem apontamento ativo** em produção/carteira +
+  "selecionar todos" por lista. Barra fixa: **Mover para máquina/sub** ou **Finalizar selecionados**
+  (`loteGravar`: um único upsert em `overrides`, mesmos campos das ações individuais). Item que sai da tela
+  por filtro sai da seleção. Reabrir continua individual.
+- **Tempo:** coluna "Tempo rest." e total "na fila" usam `tempoExibido` (configuração da OS; velocidade da
+  sub-máquina escolhida; sem ficha cai na planilha).
+- **Observação impressa:** pendências abertas (como no painel), não mais `overrides.obs`.
+- **Limitações aceitas pelo usuário:** a barra do painel soma batidas como m/l; item com várias parcelas repete a estimativa da OS em cada linha.
