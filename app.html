@@ -105,7 +105,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .grupo-nome{font-size:15px;font-weight:700;display:flex;align-items:center;gap:10px}
 .grupo-icon{width:30px;height:30px;border-radius:8px;background:var(--icon-bg);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
 .grupo-count{background:var(--count-bg);color:var(--count-color);padding:3px 12px;border-radius:20px;font-size:12px;font-weight:600}
-.grupo-card.recolhido .table-wrap,.grupo-card.recolhido .sub-bloco{display:none}
+.grupo-card.recolhido .table-wrap{display:none}
 .seta{transition:transform .2s;color:var(--text3)}
 .grupo-card.recolhido .seta{transform:rotate(-90deg)}
 
@@ -117,9 +117,6 @@ body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:v
 .carga-alta .carga-fill{background:var(--danger)}
 .carga-label{font-size:11px;color:var(--text3)}
 
-.sub-bloco{border-top:1px solid var(--border2);padding-top:2px}
-.sub-header{padding:8px 18px;font-size:12px;font-weight:600;color:var(--text2);display:flex;align-items:center;gap:10px;background:var(--bg3)}
-
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;padding:9px 14px;color:var(--text3);font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--border)}
 td{padding:9px 14px;border-bottom:1px solid var(--border2);vertical-align:middle}
@@ -127,7 +124,7 @@ tr:hover td{background:var(--hover)}
 tr[draggable=true]{cursor:grab}
 tr.drag-over td{border-top:2px solid var(--accent)}
 .drag-handle{color:var(--text3);margin-right:6px;cursor:grab}
-.lote-chk,.lote-todos{width:15px;height:15px;margin:0 7px 0 0;vertical-align:middle;cursor:pointer;accent-color:var(--accent)}
+.lote-chk,.lote-todos,.lote-sub{width:15px;height:15px;margin:0 7px 0 0;vertical-align:middle;cursor:pointer;accent-color:var(--accent)}
 #lote-bar{position:sticky;z-index:19;display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 24px 12px;padding:10px 14px;background:var(--card);border:1px solid var(--accent);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.14);font-size:13px}
 #lote-bar select{font-size:12.5px;min-height:35px;padding:6px 10px;border-radius:7px;border:1px solid var(--sel-border);background:var(--sel-bg);color:var(--sel-color)}
 #lote-bar button{width:auto;margin:0}
@@ -391,9 +388,6 @@ body{background:#f4f6f9;font-family:Inter,system-ui,-apple-system,'Segoe UI',san
 .carga-wrap{padding:10px 18px 12px;gap:10px}
 .carga-bar{width:155px;height:7px;background:var(--bg3);border-radius:9px}
 .carga-label{font-size:11px;line-height:1.4}
-.sub-bloco{padding-top:0;border-top:1px solid var(--border)}
-.sub-header{background:var(--bg3);padding:12px 18px 10px;font-size:12px;font-weight:750;position:relative;border-left:3px solid var(--accent)}
-.sub-bloco>.carga-wrap{padding:8px 18px 12px}
 .table-wrap{margin:0 14px 14px;border:1px solid var(--border2);border-radius:9px;overflow-x:auto}
 table{font-size:12px}th{background:var(--bg3);font-size:10px;font-weight:750;letter-spacing:.045em;padding:12px 12px;white-space:nowrap}td{padding:11px 12px;line-height:1.45}tr:hover td{background:var(--hover)}
 td:first-child{font-weight:700;white-space:nowrap}.desc{font-size:10.5px;margin-top:4px;line-height:1.35}.tempo-tag{font-size:10px;padding:4px 8px}
@@ -448,10 +442,6 @@ body{font-size:14px}
 .carga-fill{border-radius:99px}
 .carga-label{font-size:12px;line-height:1.45;color:var(--text2)}
 /* Submáquinas e filas */
-.sub-bloco{border-top:1px solid var(--border);padding-top:0}
-.sub-header{padding:13px 19px;font-size:13.5px;font-weight:750;background:var(--bg3);border-left:4px solid var(--accent);min-height:44px}
-.sub-bloco .carga-wrap{padding:10px 18px 13px}
-.sub-bloco .carga-bar{width:clamp(150px,19vw,245px)}
 /* Tabela operacional: não transformar em cartões nem mexer nos controles */
 .table-wrap{margin:0 12px 14px;border:1px solid var(--border);border-radius:10px;overflow-x:auto}
 .table-wrap table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -470,14 +460,13 @@ body{font-size:14px}
 :root[data-theme=dark] .grupo-card>.grupo-header:hover{background:var(--hover)}
 :root[data-theme=dark] .pcp-machine-photo{background:#f5f6f8;border-color:#515866}
 :root[data-theme=dark] .table-wrap th{background:#282c35;color:#d9dce3}
-:root[data-theme=dark] .sub-header{background:#292d35;color:#f0f1f3}
 :root[data-theme=dark] .carga-label{color:#c2c7d0}
 :root[data-theme=dark] .badge.em_producao{background:#1e3557;color:#a9d0ff}
 :root[data-theme=dark] .badge.aguardando_faturamento{background:#4a371d;color:#ffcf84}
 :root[data-theme=dark] .badge.faturado{background:#183b30;color:#8ae0b7}
 :root[data-theme=dark] .badge.em_carteira{background:#343840;color:#d7dce4}
 @media(max-width:1000px){.grupo-card>.grupo-header{min-height:82px}.pcp-machine-photo{flex-basis:104px;width:104px;height:59px}.pcp-machine-photo img{width:98px;height:54px}.table-wrap table{min-width:1020px}}
-@media(max-width:850px){.grupo-card>.grupo-header{padding:11px 13px;min-height:76px}.grupo-card>.grupo-header .grupo-nome{font-size:14px;gap:9px}.carga-wrap{padding:9px 13px 12px}.carga-bar{width:140px}.carga-label{font-size:11.5px}.sub-header{padding:11px 13px}.table-wrap{margin:0 8px 12px}.table-wrap td{padding:11px 9px}}
+@media(max-width:850px){.grupo-card>.grupo-header{padding:11px 13px;min-height:76px}.grupo-card>.grupo-header .grupo-nome{font-size:14px;gap:9px}.carga-wrap{padding:9px 13px 12px}.carga-bar{width:140px}.carga-label{font-size:11.5px}.table-wrap{margin:0 8px 12px}.table-wrap td{padding:11px 9px}}
 @media(max-width:480px){.pcp-machine-photo{flex-basis:69px;width:69px;height:48px}.pcp-machine-photo img{width:65px;height:44px}.grupo-card>.grupo-header .grupo-nome{font-size:12.5px;gap:6px}.grupo-card>.grupo-header .grupo-icon{width:28px;height:28px}.grupo-count{font-size:10px;padding:5px 8px}.carga-wrap{align-items:flex-start}.carga-bar{width:115px}.stat .value{font-size:25px}}
 @media print{.pcp-machine-photo{display:none!important}.table-wrap{overflow:visible;border:0}.table-wrap table{min-width:0!important}.table-wrap td{padding:6px}.table-wrap th{padding:6px}}
 
@@ -486,8 +475,6 @@ body{font-size:14px}
 .pcp-hero-tagline{display:none!important}
 /* Melhor leitura de tempos, detalhes e informações operacionais. */
 .carga-label{font-size:12px;line-height:1.5}
-.sub-header{font-size:13px;font-weight:800;padding:13px 18px}
-.sub-bloco>.carga-wrap{padding:10px 18px 13px}
 table{font-size:12.5px}
 th{font-size:10.5px}
 .desc{font-size:11.5px;line-height:1.45}
@@ -612,8 +599,14 @@ body.sb-collapsed #side-nav .sb-top{ justify-content:center }
 #painel-view .grupo-card:not(.recolhido)>.grupo-header{ background:var(--card) }
 #painel-view .grupo-card>.grupo-header .grupo-nome{ font-size:13.5px }
 #painel-view .grupo-card>.grupo-header .grupo-icon{ width:26px; height:26px; font-size:11px; border-radius:7px }
-#painel-view .sub-header{ min-height:0; padding:7px 16px; font-size:12px }
 #painel-view .table-wrap table td{ padding-top:7px; padding-bottom:7px }
+#painel-view .table-wrap tr.sub-band td{ background:#F9E9EA; color:#8E1F25; font-weight:800; font-size:13px; padding:8px 12px; border-top:1px solid #EBC5C7; border-bottom:1px solid #EBC5C7; box-shadow:inset 4px 0 0 var(--accent) }
+#painel-view .sub-band .sub-qtd{ color:#6B4A4C; font-weight:700; margin-left:8px }
+#painel-view .sub-band .carga-wrap{ display:inline-flex; padding:0; margin-left:16px; vertical-align:middle }
+#painel-view .sub-band .carga-label{ color:#6B4A4C; font-weight:700 }
+:root[data-theme=dark] #painel-view .table-wrap tr.sub-band td{ background:#3a262a; color:#ffc4c7; border-color:#5a3439 }
+:root[data-theme=dark] #painel-view .sub-band .sub-qtd, :root[data-theme=dark] #painel-view .sub-band .carga-label{ color:#e6c9cb }
+:root[data-theme=dark] #painel-view .sub-band .carga-bar{ background:rgba(255,255,255,.18) }
 /* Máquinas em lista (linha por máquina, expande p/ editar) */
 .maq-row{ border:1px solid var(--border); border-radius:9px; margin-bottom:7px; background:var(--card); overflow:hidden }
 .maq-row.aberto{ box-shadow:0 2px 10px rgba(0,0,0,.06) }
@@ -4140,11 +4133,24 @@ function linhaHtml(r,draggable){
     '</tr>';
 }
 
+function theadPainelHtml(itens){
+  return '<thead><tr>'+
+    '<th>'+(itens.some(loteElegivel)?'<input type="checkbox" class="lote-todos" title="Selecionar todos desta lista" onchange="loteMarcarTodos(this)">':'')+'Pedido-Item</th><th>Cliente</th><th>Produto</th><th>Matéria-prima</th><th>Entrega</th><th>Saldo</th><th>M/L</th><th>M/L rest.</th><th>Tempo rest.</th><th>Status</th><th>Máquina</th><th>Obs</th>'+
+    '</tr></thead>';
+}
 function tabelaHtml(itens,draggable){
   if(!itens.length)return'<div class="vazio">Nenhum item nesta categoria.</div>';
-  return '<table><thead><tr>'+
-    '<th>'+(itens.some(loteElegivel)?'<input type="checkbox" class="lote-todos" title="Selecionar todos desta lista" onchange="loteMarcarTodos(this)">':'')+'Pedido-Item</th><th>Cliente</th><th>Produto</th><th>Matéria-prima</th><th>Entrega</th><th>Saldo</th><th>M/L</th><th>M/L rest.</th><th>Tempo rest.</th><th>Status</th><th>Máquina</th><th>Obs</th>'+
-    '</tr></thead><tbody>'+itens.map(function(r){return linhaHtml(r,draggable);}).join('')+'</tbody></table>';
+  return '<table>'+theadPainelHtml(itens)+'<tbody>'+itens.map(function(r){return linhaHtml(r,draggable);}).join('')+'</tbody></table>';
+}
+// Um cabecalho por grupo; cada sub-maquina e um <tbody> aberto por uma faixa.
+function tabelaSubsHtml(blocos){
+  var todos=blocos.reduce(function(a,b){return a.concat(b.lista);},[]);
+  return '<table>'+theadPainelHtml(todos)+blocos.map(function(b){
+    return '<tbody><tr class="sub-band"><td colspan="12">'+
+      (b.lista.some(loteElegivel)?'<input type="checkbox" class="lote-sub" title="Selecionar todos desta máquina" onchange="loteMarcarTodos(this)">':'')+
+      apEsc(b.nome)+'<span class="sub-qtd">'+b.lista.length+' itens</span>'+barraCargaHtml(b.horas,b.ml)+'</td></tr>'+
+      b.lista.map(function(r){return linhaHtml(r,true);}).join('')+'</tbody>';
+  }).join('')+'</table>';
 }
 
 function renderPainel(){
@@ -4206,14 +4212,13 @@ function renderPainel(){
         return ia-ib;
       });
       html+=barraCargaHtml(horasTotal,mlTotalGrupo,' · '+gInfo.subs.length+' máquinas no grupo');
-      chavesSub.forEach(function(s){
+      var blocos=chavesSub.map(function(s){
         var lista=porSub[s].slice().sort(ordComparePainel);
-        var hs=lista.reduce(function(a,r){return a+(tempoExibido(r)||0);},0);
-        var mls=lista.reduce(function(a,r){return a+mlExibido(r);},0);
-        html+='<div class="sub-bloco"><div class="sub-header">'+s+' <span style="color:var(--text3);font-weight:400">('+lista.length+' itens)</span></div>'+
-          barraCargaHtml(hs,mls)+
-          '<div class="table-wrap">'+tabelaHtml(lista,true)+'</div></div>';
+        return {nome:s,lista:lista,
+          horas:lista.reduce(function(a,r){return a+(tempoExibido(r)||0);},0),
+          ml:lista.reduce(function(a,r){return a+mlExibido(r);},0)};
       });
+      html+='<div class="table-wrap">'+tabelaSubsHtml(blocos)+'</div>';
     }else{
       var lista=itens.slice().sort(ordComparePainel);
       html+=barraCargaHtml(horasTotal,mlTotalGrupo)+'<div class="table-wrap">'+tabelaHtml(lista,true)+'</div>';
@@ -4348,8 +4353,9 @@ function loteMarcar(el){
   if(el.checked)LOTE[k]=true; else delete LOTE[k];
   loteAtualizar();
 }
+function loteEscopo(el){ return el.closest(el.classList.contains('lote-sub')?'tbody':'table'); }
 function loteMarcarTodos(el){
-  el.closest('table').querySelectorAll('.lote-chk').forEach(function(c){
+  loteEscopo(el).querySelectorAll('.lote-chk').forEach(function(c){
     c.checked=el.checked;
     var k=c.getAttribute('data-key');
     if(el.checked)LOTE[k]=true; else delete LOTE[k];
@@ -4364,8 +4370,8 @@ function lotePodar(){
   Object.keys(LOTE).forEach(function(k){if(!vis[k])delete LOTE[k];});
 }
 function loteAtualizar(){
-  document.querySelectorAll('#content-painel .lote-todos').forEach(function(h){
-    var t=h.closest('table'), total=t.querySelectorAll('.lote-chk').length, n=t.querySelectorAll('.lote-chk:checked').length;
+  document.querySelectorAll('#content-painel .lote-todos, #content-painel .lote-sub').forEach(function(h){
+    var t=loteEscopo(h), total=t.querySelectorAll('.lote-chk').length, n=t.querySelectorAll('.lote-chk:checked').length;
     h.checked=n>0&&n===total; h.indeterminate=n>0&&n<total;
   });
   var bar=document.getElementById('lote-bar'); if(!bar)return;
