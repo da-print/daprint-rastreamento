@@ -1684,3 +1684,9 @@ listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de s
   sub-máquina escolhida; sem ficha cai na planilha).
 - **Observação impressa:** pendências abertas (como no painel), não mais `overrides.obs`.
 - **Limitações aceitas pelo usuário:** a barra do painel soma batidas como m/l; item com várias parcelas repete a estimativa da OS em cada linha.
+
+## 35. Painel — um cabeçalho por grupo de máquina (2026-12-09)
+
+Só frontend. Grupo com sub-máquinas = **uma tabela** (`tabelaSubsHtml`): cabeçalho único e, por sub-máquina,
+um `<tbody>` aberto pela faixa `sub-band` (vermelho claro, cores do logo) com itens, tempo e m/l. Checkbox do
+cabeçalho seleciona o grupo; o da faixa, só a sub-máquina.
