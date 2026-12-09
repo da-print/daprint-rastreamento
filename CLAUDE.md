@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-06.
+Última atualização: 2026-12-07.
 
 ## 1. Visão geral
 
@@ -386,7 +386,8 @@ apontamento (ver `aplicar_apontamento`).
 **`41_salvar_config_os.sql`** (RPC atômica `salvar_config_os` p/ o "Salvar roteiro desta OS": check-e-grava em 1 transação com row locks + guarda de versão; gate `posso_editar()`, `roteiro_custom` sob `sou_gestor()`; **EM PRODUÇÃO** — ver §22). Rollbacks: `40_..._rollback.sql`, `41_..._rollback.sql`. →
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
 **`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
-**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id], liberadas a `authenticated` — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão, de propósito; idempotente — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`.
+**`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente, **EM PRODUÇÃO (2026-12-06)**, V1–V8 verdes em homolog+prod — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`. →
+**`45_apontamento_rolo.sql`** (apontamento de PRODUÇÃO em rolos nas troqueladoras: `produtos.etiquetas_por_rolo` + `maquinas_grupos.aponta_rolo`; aditiva, idempotente, **sem** RLS/função/trigger/view; o sistema continua gravando METROS — conversão rolo→metros é no app; **EM PRODUÇÃO (2026-12-07)** — ver §32).
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1407,9 +1408,16 @@ leitura atuais) — conferência **visual**.
 
 ## 29. Aba "Demandas de MP" — necessidade de matéria-prima a partir dos pedidos em aberto (2026-12-06)
 
-**Status:** branch `feat/acoes-prioridade`. Migration **`44_demandas_mp_views.sql`** e `app.html` **NÃO publicados**
-(aguardam o usuário aplicar o `44_` — homolog→produção — e fazer o deploy). Validado item a item pelo usuário.
-Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
+**Status: EM PRODUÇÃO (2026-12-06).** Migration **`44_demandas_mp_views.sql`** aplicada (homolog→produção) e
+`app.html` publicado (branch `feat/acoes-prioridade`, commits `d740381`+`a23c5d0`). Validado item a item pelo
+usuário. Segurança validada em **homologação e produção**: `44_validacao.sql` V1–V8 verdes nos dois ambientes
+(anon sem SELECT, authenticated SELECT-only, gate `ve_tudo` presente) + prova comportamental em homolog (operador
+lê 0 linhas, gestor lê as reais). Aditivo e só-leitura; **não** toca produção/painel/apontamento/custos.
+
+**Refinamentos EM PRODUÇÃO (2026-12-06):** commits `79ecdbc`+`76f59e7` (branch `feat/acoes-prioridade`,
+publicados e `app.html` levado à produção pelo usuário). Só frontend + testes; **sem** schema/migration. Camada B
+**55/55**. Adicionaram: filtro de **Largura**, filtro de **busca** por palavra-chave, filtro **"Entrega até"**,
+coluna **Entrega** no detalhamento, PA **sem duplicidade** e **exclusão de itens já produzidos** (ver §29.1).
 
 ### O que é
 Nova aba na sidebar (`ver_demandas`): consolida a necessidade de **substrato**, **laminação** e **ribbon** a
@@ -1426,11 +1434,18 @@ ou rolos). Os **grupos** (substrato/laminação/ribbon) também recolhem/expande
 ### Banco (`44_`, idempotente) — por que uma view
 `materias_primas` e `produto_acabamentos` são restritas a `posso_editar()` (gestor/editor — proteção
 financeira §20 A1), mas o **visualizador** precisa ver a demanda. As views `v_mp_fisico` e
-`v_produto_acab_fisico` expõem **só atributos físicos** (sem valor/ICMS/IPI/preço/fornecedor/gramatura) e são
-liberadas a `authenticated`. **`security_invoker` fica no PADRÃO (false)** de propósito (roda com o privilégio
-do dono): a **projeção** é a barreira — só colunas físicas entram, logo não há vazamento financeiro. É o OPOSTO
-da `v_ordem_materia` (que usa `security_invoker=true`). `window._demReady` = as views existem (probe no load);
-sem o `44_`, a aba mostra aviso para aplicar o SQL e não quebra nada.
+`v_produto_acab_fisico` expõem **só atributos físicos** (sem valor/ICMS/IPI/preço/fornecedor/gramatura).
+**`security_invoker` fica no PADRÃO (false)** de propósito (roda com o privilégio do dono): a **projeção** é a
+1ª barreira (só colunas físicas entram) e é o OPOSTO da `v_ordem_materia` (que usa `security_invoker=true`).
+**Endurecimento de segurança (revisão automática, 2026-12-06):** como `security_invoker=false` IGNORA o RLS da
+tabela-base (e uma view de 1 tabela é auto-updatable, viraria caminho de ESCRITA com o privilégio do dono), a
+autorização é reposta **dentro da view**: (1) **`WHERE public.ve_tudo()`** (= `meu_papel() in
+gestor/editor/visualizador`, exatamente o escopo de `ver_demandas`) → operador/representante e o **anon** (sem
+`auth.uid()`) recebem **zero linhas**; (2) **`revoke all ... from anon, authenticated, public` + `grant select`
+só a `authenticated`** — o schema `public` concede acesso-padrão ao `anon` em objetos novos do `postgres` (ACL
+`anon=arwdDxtm`), então o revoke é **obrigatório** (sem ele a anon key leria/escreveria o catálogo de MP). O
+`44_validacao.sql` checa V6 (anon sem SELECT), V7 (authenticated só SELECT) e V8 (gate `ve_tudo` na definição).
+`window._demReady` = as views existem (probe no load); sem o `44_`, a aba mostra aviso e não quebra nada.
 
 ### Frontend (`app.html`) — funções `dem*` (perto de `renderMargemReal`)
 - **Cálculo MP-free:** `demQtd(prod,etapas,conv,saldo,um)` usa `custoEsts` (NÃO `custoProduto`, que depende de
@@ -1449,8 +1464,9 @@ sem o `44_`, a aba mostra aviso para aplicar o SQL e não quebra nada.
   `demAgrega`: quando a OS foi materializada, M/L vem das **ops** (1ª etapa em metro) e a largura de
   `ordens.mp_largura_mm` — então um item ajustado nas Ações (ex.: 322 mm/3 carreiras → 214 mm/2 carreiras)
   aparece com 214 mm e o M/L recalculado. Degrada p/ a ficha quando a OS não tem ops ou o papel não lê `ordens`.
-- **Filtros:** Tipo (substrato/laminação/ribbon) + Matéria-prima (lista **respeita o Tipo**; limpa a MP se sumir).
-  `demPintar` repinta barra+blocos (a lista de MP reflete o Tipo na hora).
+- **Filtros:** Tipo (substrato/laminação/ribbon) + Matéria-prima (lista **respeita o Tipo**; limpa a MP se sumir)
+  + **Largura** + **Busca** (palavra-chave no nome) + **"Entrega até"** (ver §29.1). `demPintar` repinta barra+blocos
+  (listas de MP/Largura refletem o Tipo na hora); a **Busca** repinta só os blocos (`demPintarBlocos`) p/ não perder o foco.
 - **Ordenação por coluna:** cabeçalho clicável (▲ asc / ▼ desc; `⇅` inativa), por nome (A-Z/Z-A), largura,
   pedidos, M/L, M² ou rolos; por bloco (`DEM.sort[tipo]`). Default = maior necessidade primeiro. O **PDF segue** a
   ordenação.
@@ -1458,12 +1474,213 @@ sem o `44_`, a aba mostra aviso para aplicar o SQL e não quebra nada.
 - **Relatório PDF (reusa a infra §25, `pdfAbrir`/`pdfTabela`):** dois botões — **simples** (totais por MP + linha
   TOTAL) e **detalhado** (pedidos por MP, como na tela). Respeita filtro + ordenação. Toda célula escapada (`apEsc`).
 
+### 29.1 Refinamentos (2026-12-06) — EM PRODUÇÃO
+Leva de ajustes pedida pelo usuário, **só frontend + testes** (sem schema). Commits `79ecdbc` (filtros/PA/exclusão)
+e `76f59e7` (entrega). Validados visualmente e publicados.
+
+- **Filtro de Largura** (`demSetLargura`/`demLarguraOptions`, estado `DEM.filtroLargura` em mm): seletor que lista
+  só as larguras existentes, **respeita o Tipo**. Em `demFiltrar`, compara `Math.round(largura)`.
+- **Filtro de busca por palavra-chave** (`demSetBusca`, `DEM.filtroBusca`): substring no **nome da MP** (ex.: "inkjet"),
+  ao vivo (`oninput`). Repinta **só os blocos** via `demPintarBlocos` (não recria a barra) p/ **não perder o foco do
+  input**; os outros filtros (selects/date) usam `onchange`→`demPintar` (barra inteira).
+- **PA sem duplicidade no detalhamento** (`demProdLabel(it)`): a coluna Produto repetia o código porque `produto_desc`
+  vem "CÓDIGO - descrição". Agora mostra `pa` + descrição **sem o código** (padrão `split(' - ').slice(1)` do
+  painel/KPIs). Vale na tela e nos 2 PDFs detalhados.
+- **Exclui itens já produzidos** (`demItensFinalizados` + filtro em `demCarregar`): tira da demanda os `pedido|item`
+  em **aguardando faturamento / finalizados** — mesmo sinal do painel: `APONT_ESTADO[k].todasFinalizadas` (apontamento)
+  **ou** `OVERRIDES[...].finalizado_em` (finalizado manual). Filtra `RAW.pedidos` **antes** de `demAgrega` (que fica
+  intacto → testes preservados). Produto finalizado não é mais MP a converter.
+- **Coluna Entrega no detalhamento** (`demEnt(it)` + `fmtISOData`): data em dd/mm/aaaa, '—' sem data. `demAgrega` passa
+  a carregar `entrega` por item = **menor data entre as parcelas** do pedido+item (ISO compara como texto; nulos
+  ignorados). Tela + PDF detalhado (subs/lam e ribbon).
+- **Filtro "Entrega até"** (`demSetEntrega`, `DEM.filtroEntrega`, `<input type=date>`): recorta **POR ITEM** — mantém só
+  os pedidos com `entrega ≤ data` e **recalcula os totais** de cada MP (M/L, M², rolos). Clona o grupo em `demFiltrar`
+  (`porEntrega`) p/ **não mutar `DEM.grupos`**. Item **sem data** fica de fora enquanto o filtro está ativo (sem prazo).
+  Serve ao caso "o que preciso comprar p/ entregar até dia X" (itens urgentes). Decisão: filtra por item, **não** fatia
+  o saldo — p/ OS materializada o M/L vem do planejado da OS (não escala com saldo parcial), então item-level é previsível.
+- Todos os filtros entram no **resumo dos PDFs** (Largura/Entrega até/Busca). Mudar o **Tipo** limpa MP/Largura que não
+  existam no novo tipo (`demSetTipo`).
+
 ### Testes
-`tests/js/demandas_mp.test.mjs` (Camada B, 8 testes): `demQtd` espelha a matemática de substrato do custo;
+`tests/js/demandas_mp.test.mjs` (Camada B, **10 testes**): `demQtd` espelha a matemática de substrato do custo;
 `demAgrega` — agrupamento por MP+largura, soma por OS, filtro de laminação (ignora verniz), ribbon inteiro por
-pedido somando no total, reflexo do override de OS (subMpId/largura), produto sem ficha ignorado. `load.mjs`
-ganhou `produtoCodeBase`/`demQtd`/`demAgrega` em `FN_NAMES`. Suíte **53/53 PASS**; sintaxe do `app.html` ok.
+pedido somando no total, reflexo do override de OS (subMpId/largura), produto sem ficha ignorado, **menor entrega
+entre parcelas (ignora nulos)** e **item sem entrega = null**. `load.mjs` tem `produtoCodeBase`/`demQtd`/`demAgrega`
+em `FN_NAMES`. Suíte **55/55 PASS**; bloco principal do `app.html` faz parse sem erro.
 
 ### Limitações / pendências
-- Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual**.
-- Falta **aplicar o `44_`** (homolog→produção) e **publicar o `app.html`** (deploy manual do usuário).
+- Render (grupos/filtros/ordenação/PDF) não coberto pela Camada B/E2E — conferência **visual** (feita pelo usuário).
+  Os filtros de UI (`demFiltrar`/`demBarHtml`) leem o global `DEM` e não são testados; o dado por trás (menor entrega,
+  agregação) é testado em `demAgrega`.
+- `44_` e `app.html` (base + refinamentos §29.1) **já em produção** (2026-12-06) — nada pendente nesta aba.
+
+## 30. Performance — paralelização das leituras do `recarregarDoBanco` (2026-12-06)
+
+**Status: EM PRODUÇÃO (2026-12-06).** Só frontend (`app.html`, commit **`a50aa4b`** na branch
+`feat/acoes-prioridade`); sem schema/migration/RLS/função. Publicado por **upload manual** (deploy é do
+usuário). Validado em homologação (smoke logado) e verificado em produção **por leitura**. **Não altera
+cálculo, regra de negócio nem permissão** — só muda a ordem do I/O no cliente.
+
+### O que mudou (gargalo comprovado)
+Auditoria de estabilidade/desempenho apontou que o gargalo real **não** é o banco nem o tamanho do
+`app.html`, e sim a **cadeia sequencial de `await`** do `recarregarDoBanco()` (cada tabela esperava a
+anterior). Como **todo evento de Realtime dispara um reload** (caminho `light`), isso deixava o painel
+multi-segundos recarregando sob apontamentos frequentes.
+
+**Correção (prefetch):** logo após o `Promise.all` das tabelas grandes, dispara **em paralelo** as três
+leituras independentes pesadas e as consome mais abaixo nos MESMOS pontos:
+```
+var _pProdutos = supabaseClient.from('produtos').select('codigo_pa,materia_prima_id,substrato').then(function(r){return r;});
+var _pOrdens   = lerTabelaCompleta('ordens','id,pedido,item',['pedido','item']);
+var _pOps      = lerTabelaCompleta('ordem_operacoes','*',['ordem_id','etapa_idx']);
+```
+Depois `var rpp=await _pProdutos;` (mapa MP→PA) e `var aOrd=await _pOrdens; var aOps=await _pOps;` (camada
+de apontamento). **Mesmas queries, mesmos resultados, mesmos pontos de consumo** — só deixa os round-trips
+em voo ao mesmo tempo. O `.then(r=>r)` força o builder lazy do supabase-js a disparar na hora. Diff total:
+**+8 linhas (bloco) + 3 linhas de consumo trocadas**, nada mais. Combina com o coalescedor da §22 (que já
+evita empilhar reloads sob rajada): a §22 reduz o **número** de reloads; a §30 reduz o **custo de cada** reload.
+
+### Medições (reais × estimativa)
+- **Reais** (smoke logado como gestor, homologação, no navegador, antes/depois):
+  reload **light** (caminho do Realtime) p50 **2141 → 1294 ms (−40%)**; reload **completo** 2426 → 1539 ms
+  (−37%); carga inicial (login→painel) 2079 → 1824 ms. 0 requisições duplicadas, 0 erro de console, 17/17
+  abas ok, 2 reloads concorrentes sem corromper estado (sem condição de corrida).
+- **Estimativa:** o escalonamento por **volume de dados** não é medido (homolog tem poucas linhas) — o ganho
+  tende a ser **maior** em produção. **Não medidos em escala de produção:** custo de DOM do `renderPainel` e
+  o `select('*')` de `ordem_operacoes` (estreitar colunas é ganho futuro de médio esforço).
+
+### Validação
+- **Camada B** 53/53. **Smoke E2E de leitura** novo (gestor, homolog): `tests/e2e/specs/99_smoke_perf.spec.ts`
+  (login real, tempos antes/depois da função real no navegador, detecção de requisições duplicadas, navegação
+  por todas as abas, corrida de 2 reloads concorrentes). **Harness de carga** só-leitura: `tests/load/loadtest.mjs`
+  (N clientes concorrentes contra homolog, guard anti-produção, sem segredos; 10→50 VUs, 0 erros, vazão linear —
+  confirma que PostgREST/DB não é o gargalo nessa faixa). Ambos **só leem** (nenhuma escrita).
+- **Deploy verificado por leitura (produção):** o `app.html` vivo difere do backup pré-deploy em **exatamente**
+  o prefetch; `diff -w` contra o `a50aa4b` validado = 0; `config.js` **inalterado** (banco `bsfikg…` intacto);
+  página de produção carrega sem erro de console. Teste **funcional logado em produção** não exercido (exigiria
+  a senha real do usuário) — coberto pelo smoke logado em homolog com o mesmo código.
+
+### Artefatos
+- `app.html.backup-producao-79236cc` = bytes **exatos** da produção pré-deploy (rollback; republicar esse
+  arquivo desfaz). Produção pré-deploy era idêntica ao `origin/main` (`79236cc`) e ao branch `3bdb35f`.
+- **Recomendação registrada:** modularizar o `app.html` **não** é prioridade de estabilidade/desempenho (o
+  gargalo era a cadeia de rede, resolvida localmente); é questão de manutenibilidade — adiar e, se feito, de
+  forma incremental (extrair primeiro os módulos de cálculo puros, que os testes já isolam), sem reescrita.
+
+## 31. Redesign premium do modal de Apontamentos (2026-12-07)
+
+**Status: EM PRODUÇÃO (2026-12-07).** Commit **`2b31090`** na branch `feat/acoes-prioridade`; `app.html`
+publicado em produção pelo usuário (upload manual) e **verificado por leitura** — o `app.html` vivo em
+`daprint-rastreamento.vercel.app` passou a bater `sha256 05d5e27b…c592` (1.170.074 bytes, CRLF), exatamente
+o commit do redesign. **Mudança 100% visual/UX**; `config.js`, banco, RPCs, cálculos, apontamentos, histórico,
+permissões e regras de produção **intocados**.
+
+**Regra central:** só mudou o HTML/CSS de saída e foram adicionados *builders* puros de apresentação que
+consomem os **MESMOS** campos da op/evento já usados antes. Nenhuma alteração em `.rpc/.insert/.update/.delete`,
+em `estimarEtapa`/`custoProduto`/cascata, nem em IDs/handlers — todo `onclick` removido foi readicionado
+(verificado automaticamente no diff). Diff: **+242/−70 linhas, só em `app.html`**.
+
+### O que mudou (apresentação)
+- **CSS escopado** (bloco após `.ap-timer`, classes `.apx-*`): cabeçalho (`.apx-header`/`.apx-title`/`.apx-close`
+  + slot de estorno `#ap-estorno-slot`), cards de etapa com **trilho colorido por status** (`.apx-s-prod/setup/
+  parado/done`) e **badge pill** (verde produção / laranja setup / vermelho parado / cinza aguardando / verde
+  finalizada), faixa de **5 indicadores** (`.apx-metrics`: setup/produção estimada, meta a rodar, líquido,
+  velocidade), **barra de progresso** (`.apx-progress`), controles, histórico-timeline (`.apx-hist`/`.apx-tl*`
+  com pontos/ícones) e acordeão da próxima etapa (`.apx-next`). Responsivo desktop/tablet/mobile (@media 720px).
+- **Ícones = SVG inline** (§11): `apIcon(name)` + `AP_ICONS` (Lucide-style; play/stop/pause/plus/check/x/trash/
+  timer/gauge/target/layers/cog/clockplus/message/unlock/history/chevron/setup). A fonte Tabler não carrega.
+- **Cor de marca:** `--accent` (#C52E35) nos botões de ação (inclusive **Lançar**, antes neutro); verde/laranja/
+  cinza nos estados. Estorno/Excluir último continuam **gestor-only** (injetados só p/ gestor, como antes).
+- **`apRenderOp`/`apRender`/`apHistoricoHtml`/`apManualFormHtml`** reescritos **só na saída**; `abrirApontamento`
+  limpa o slot de estorno ao abrir. Dados de `apHistorico(ev)` inalterados.
+
+### Validação (antes de publicar)
+- **Homologação, sessão autenticada** (OS fictícia 900003, projeto `jtbomdvnkilbsniatejs`): ciclo completo
+  setup → produção → parada → lançamentos parciais → finalização → **reabertura** (→ aguardando, §26) como
+  gestor; **sem duplicidade** de evento de setup no log; KPIs batendo com o modal (`v_operacao_kpi`); **operador**
+  vê os controles de apontamento **sem** os botões de gestor (estorno / excluir último). Desktop + tablet fiéis
+  ao mockup. OS 900003 **restaurada ao baseline** via a própria RPC `excluir_ultimo_apontamento` (LIFO, sem
+  estorno integral nem exclusão de histórico). Gravações **só** na OS fictícia, registradas no
+  `CHANGELOG_HOMOLOG.md` (scratchpad).
+- **Testes Camada B 55/55.** Diff revisado (só apresentação).
+
+### Deploy / rollback
+- **Publicado por upload manual** (produção = upload do usuário, nunca merge na `main`). A `main` não mudou
+  (`cbd2aee`); o redesign vive na `feat/acoes-prioridade`.
+- **Backup de rollback:** `app.html.backup-producao-76f59e7` = bytes **exatos** da produção pré-deploy
+  (`sha256 598153c4…9e26`, 1.155.344 bytes), idêntico ao pai do redesign (`76f59e7`/`a09faa1`). Republicar esse
+  arquivo desfaz. Pós-deploy, o `app.html` vivo deve bater `05d5e27b…c592`.
+
+## 32. Apontamento de produção em ROLOS (troqueladoras) (2026-12-07)
+
+**Status: EM PRODUÇÃO (2026-12-07).** Migration `45_apontamento_rolo.sql` aplicada + `app.html` publicado
+(verificado por leitura: `app.html` vivo = `sha256 e5762861…d905e9`). Branch `feat/acoes-prioridade`
+(commits `db54898` base + `27c2411` rolos no histórico). Validado por testes Camada B; validação integrada
+em homologação fica para quando o `45_` for aplicado lá.
+
+**Problema:** nas **TROQUELADORAS** (grupo próprio: TROQUELADORA 1, TROQUELADORA 2, PULMÃO — **≠** do grupo
+"CORTE BROTECH / VOREY") o operador conta a produção em **rolos**, não em metros. Um produto pode estar em
+milheiro na ficha e o rolo ter, ex., 500 etiquetas.
+
+**Decisão de baixo risco — "grava METROS, aponta ROLOS":** as ops do grupo são modo `fixo` → `unidade_est='m'`
+(produção já é gravada em metros). Então **nada no modelo muda**: a conversão rolo→metros é feita no cliente
+ANTES de inserir o `apontamento` (qtd em metros). Painel (metro linear), programação, KPIs, desperdício, m²,
+cascata e **setup** (que segue em metros) ficam **intocados**. Flag **por grupo** (decisão do usuário).
+
+**Banco (`45_`, aditiva, idempotente, sem RLS/função/trigger/view):** `produtos.etiquetas_por_rolo` (int,
+fixo por produto, independe da UM) + `maquinas_grupos.aponta_rolo` (bool). Herdam as policies atuais
+(SELECT authenticated; escrita `posso_editar()`/gestor).
+
+**Fórmula (apropriação), idêntica à do `estimarEtapa`:**
+`etiquetas = rolos × etiquetas_por_rolo + parcial` ; `metros = (etiquetas ÷ carreiras) × passo ÷ 1000`
+(passo = alt+gap). Rolo parcial (quebra): campo **"etiq. parcial"** além dos **rolos cheios** (ex.: pedido
+1.750, rolo de 500 → 3 rolos + 250). Mesma quantidade por rolo em cada carreira.
+
+**Frontend (`app.html`) — só a ENTRADA da produção da troqueladora:**
+- Globais/helpers (perto de `apUnidadeLabel`): `window._roloReady` (probe `'aponta_rolo' in MAQUINAS_GRUPOS_DB[0]`,
+  no load, ~L1909), `AP_EPR` (carregado no `apCarregar` junto do `AP_PASSO`), `grupoApontaRolo`, `apRoloOn`,
+  **`rolosParaEtiq`/`rolosParaMetros`** (puras, testadas) e o inverso **`metrosParaRolos`** (só exibição).
+- Modal: em produção, se `apRoloOn(op) && AP_EPR>0`, os campos viram **Rolos + Etiq. parcial** com prévia ao
+  vivo; `apProdQtd(opId)` devolve os **metros** convertidos e é usado em **TODOS** os caminhos — `apLancar`,
+  `apFinalizarProducao`, `apParada` e **lançamento manual** (`apManualRegistrar`, com `apManualBlocoSel`
+  alternando rolos[produção]/metros[setup]). Degrada p/ metros com aviso se o produto não tiver `etiquetas_por_rolo`.
+- **Rolos no histórico/chips (`27c2411`):** `apRolosSuf(metros,op)` mostra **"(N rolos)"** (pode ser fração,
+  ex. 3,5) ao lado dos metros — nos chips de trecho, no total "Produzido" (em produção/parado/finalizada) e nas
+  linhas de produção/lançamento do histórico (`apHistoricoHtml`; busca a op em `AP_OPS` por `opId`). Setup fica só
+  em metros. Fora do modo rolo não aparece nada (KPI popup não tem AP_EPR/op → sem sufixo).
+- **Ficha:** campo **"Etiquetas por rolo"** nos Dados técnicos (gate `_roloReady`; `salvarFicha` grava).
+  **Aba Máquinas:** toggle **"Apontar produção em rolo"** por grupo (`setParamGrupoBool(gi,'aponta_rolo',…)`).
+- **Testes:** `tests/js/rolo.test.mjs` (Camada B) — conversão cheia/parcial, varredura contra oráculo, inverso
+  exato, degradação (passo/epr 0), carreiras inválidas. Suíte 66/66. `FN_NAMES` em `load.mjs` ganhou as 3 funções.
+
+**Limitações:** a conversão usa o `op.carreiras` atual; se mudar de carreiras no meio da rodada, fazer lançamento
+separado (como já era com metros). Validação integrada em homologação pendente (precisa do `45_` aplicado lá).
+
+## 33. Spinner de carregamento nas abas/modais (2026-12-07)
+
+**Status: EM PRODUÇÃO (2026-12-07).** Só frontend (`app.html`, commit `4cdde1d` na `feat/acoes-prioridade`);
+publicado (parte do mesmo `app.html` vivo `e5762861…`). Só **UX** — nenhum fluxo/consulta/cálculo muda.
+
+Substitui os placeholders textuais **"Carregando…"** por um **spinner animado reutilizável** em todas as
+abas/modais que fazem leitura (painel, entregas, KPIs, custo, margem, clientes, impostos, demandas, pendências,
+listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de sistema travado.
+- CSS `.pcp-spin`/`.pcp-loading` (reaproveita o `@keyframes pcpspin` que já existia no overlay de import —
+  `mostrarProgresso`); helper **`loadingHtml(msg)`** (perto de `fecharProgresso`).
+- Os ~18 placeholders `Carregando…` passaram a usar `loadingHtml()` (ou markup inline com `.pcp-spin` nos
+  wrappers com `id`/classe própria, como `kpi-os-ocorr`, modal-box e `ap-op`, preservando os ids).
+- Testes Camada B 66/66 (não há novo cálculo); parse dos 4 scripts inline OK.
+
+## 34. Total de M/L na impressão + seleção em lote no painel (2026-12-09)
+
+**Status: validado pelo usuário (2026-12-09); publicação em produção pendente (upload manual).** Só frontend (`app.html`), sem schema/RLS.
+
+- **Impressão da programação:** `totalPorUnidadeImpressao` passa a somar `mlExibido(r)` (mesmo M/L do painel,
+  respeita Configurações da OS) em vez do M/L da planilha. Etapas em `un` saem à parte ("batidas/páginas").
+- **Seleção em lote (gestor/editor):** caixa em cada item **sem apontamento ativo** em produção/carteira +
+  "selecionar todos" por lista. Barra fixa: **Mover para máquina/sub** ou **Finalizar selecionados**
+  (`loteGravar`: um único upsert em `overrides`, mesmos campos das ações individuais). Item que sai da tela
+  por filtro sai da seleção. Reabrir continua individual.
+- **Tempo:** coluna "Tempo rest." e total "na fila" usam `tempoExibido` (configuração da OS; velocidade da
+  sub-máquina escolhida; sem ficha cai na planilha).
+- **Observação impressa:** pendências abertas (como no painel), não mais `overrides.obs`.
+- **Limitações aceitas pelo usuário:** a barra do painel soma batidas como m/l; item com várias parcelas repete a estimativa da OS em cada linha.
