@@ -1672,7 +1672,7 @@ listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de s
 
 ## 34. Total de M/L na impressão + seleção em lote no painel (2026-12-09)
 
-**Status: validado pelo usuário (2026-12-09); publicação em produção pendente (upload manual).** Só frontend (`app.html`), sem schema/RLS.
+**Status: EM PRODUÇÃO (2026-12-09).** Só frontend (`app.html`), sem schema/RLS.
 
 - **Impressão da programação:** `totalPorUnidadeImpressao` passa a somar `mlExibido(r)` (mesmo M/L do painel,
   respeita Configurações da OS) em vez do M/L da planilha. Etapas em `un` saem à parte ("batidas/páginas").
@@ -1687,6 +1687,6 @@ listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de s
 
 ## 35. Painel — um cabeçalho por grupo de máquina (2026-12-09)
 
-Só frontend. Grupo com sub-máquinas = **uma tabela** (`tabelaSubsHtml`): cabeçalho único e, por sub-máquina,
+**Status: EM PRODUÇÃO (2026-12-09).** Só frontend. Grupo com sub-máquinas = **uma tabela** (`tabelaSubsHtml`): cabeçalho único e, por sub-máquina,
 um `<tbody>` aberto pela faixa `sub-band` (vermelho claro, cores do logo) com itens, tempo e m/l. Checkbox do
 cabeçalho seleciona o grupo; o da faixa, só a sub-máquina.
