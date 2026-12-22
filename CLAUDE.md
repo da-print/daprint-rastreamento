@@ -1784,6 +1784,12 @@ estimativas seguem da view. **Guarda de 12h:** se o SEGMENTO aberto atual tiver 
 - `kpiCarregarLive()` (em `renderKPIs`, após `KPI_OPS`): 1 query a `apontamentos` dos candidatos (status aberto),
   converte `ts`→ms e guarda em `window._kpiLive[opId]={events:[…]}` **só** os que o log diz abertos AGORA.
   Degrada em silêncio (try/catch).
+- **Correção NA FONTE (conserta todas as tabelas, 2026-12-22):** logo após `kpiCarregarLive`, `renderKPIs`
+  sobrescreve em **`KPI_OPS`** o `setup_real_min`/`prod_real_min`/`parada_min` dos itens abertos pelos buckets do
+  log (`kpiLiveBuckets`, até agora). Como `rows`/popup/PDF reusam os MESMOS objetos de `KPI_OPS`, isso conserta
+  de uma vez **Desempenho por máquina**, **por operador**, **por OS**, o **popup** e o **PDF** (antes mostravam o
+  `prod_real_min` negativo — ex.: "produção real" exibindo o tempo parado). Vale em **todos os períodos** (um
+  negativo nunca é correto). Também torna **OEE/Performance** coerentes (deixam de usar o denominador negativo).
 - `kpiLiveSomaLog(opIds, nowMs)` (PURA, testada): soma os buckets de log dos itens abertos até `nowMs`.
 - `renderKpiTabelas`: se "Hoje", **pula** `setup_real_min/prod_real_min/parada_min` da view para os itens abertos
   (`_aberto(o)`) e **soma** `kpiLiveSomaLog` no lugar → entra em `rodando`, `sProd` (logo `desvio`), `sPar`, `%` e
@@ -1795,8 +1801,8 @@ estimativas seguem da view. **Guarda de 12h:** se o SEGMENTO aberto atual tiver 
 - Ajuda (`KPI_EXPLICA.c_tempo`/`c_paradas`) atualizada explicando o em-andamento e a guarda de 12h.
 
 **Escopo/limitações:** só a **visão do gestor/editor** (`renderKpiTabelas`); a **visão pessoal do operador**
-(`renderKpiOperador`) não recebeu o live. Fora de "Hoje" nada muda (lá a view ainda pode mostrar o `prod_real_min`
-negativo de uma OS aberta — quirk pré-existente, não tratado por decisão de escopo). Os eventos são buscados na
+(`renderKpiOperador`) não recebeu o live nos cards. O **tick** (crescer sozinho) é só dos 2 cards do topo em
+"Hoje"; as tabelas/popup/PDF usam a correção-na-fonte (valor real como no carregamento, em qualquer período). Os eventos são buscados na
 carga da aba e o tick só recalcula com `agora`; uma OS finalizada/aberta por outro usuário entre cargas só é
 relida ao **reabrir a aba / Atualizar** (a aba KPIs não é realtime) — a guarda de 12h limita a defasagem.
 **Testes:** `tests/js/kpi_live.test.mjs` (9 — buckets por log, caso da produção aberta com parada [sem negativo],
