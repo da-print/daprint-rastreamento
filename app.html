@@ -3713,19 +3713,32 @@ function kpiOcorrenciasHtml(ops,evByOp){
 }
 
 // ===================== RENDER: PAINEL DE PRODUÇÃO =====================
+// Visibilidade de um item para o OPERADOR: grupo permitido e, se há sub-máquina fixada
+// para o grupo, só quando o item está nela. Para não-operador, sempre visível.
+// (Fonte única usada pelo filtro do painel E pela contagem de stats — ajuste 1.)
+function itemVisivelOperador(r){
+  if(!window._ehOperador) return true;
+  if(!(PERFIL && Array.isArray(PERFIL.maquinas_permitidas) && PERFIL.maquinas_permitidas.length)) return true;
+  if(PERFIL.maquinas_permitidas.indexOf(r.grupo)<0) return false;
+  var m=(PERFIL.submaquinas_permitidas&&typeof PERFIL.submaquinas_permitidas==='object')?PERFIL.submaquinas_permitidas:{};
+  var subFixa=m[r.grupo];
+  if(subFixa && r.sub!==subFixa) return false;
+  return true;
+}
 function renderStats(){
   var c={EM_PRODUCAO:0,AGUARDANDO_FATURAMENTO:0,FATURADO:0,EM_CARTEIRA:0,NAO_PRODUCAO:0};
+  var el=document.getElementById('stats-bar');
+  if(window._ehOperador){
+    // Operador: conta só o que ele realmente vê (grupo + sub-máquina fixada).
+    var emProd=ITENS.filter(function(r){return r.status==='EM_PRODUCAO' && itemVisivelOperador(r);}).length;
+    el.style.gridTemplateColumns='1fr';
+    el.innerHTML='<div class="stat blue"><div class="label">Itens em produção nas suas máquinas</div><div class="value">'+emProd+'</div></div>';
+    return;
+  }
   ITENS.forEach(function(r){
     if((r.produto||'').substring(0,2)!=='PA')c.NAO_PRODUCAO++;
     c[r.status]=(c[r.status]||0)+1;
   });
-  var el=document.getElementById('stats-bar');
-  if(window._ehOperador){
-    // Operador so ve producao nas maquinas dele
-    el.style.gridTemplateColumns='1fr';
-    el.innerHTML='<div class="stat blue"><div class="label">Itens em produção nas suas máquinas</div><div class="value">'+c.EM_PRODUCAO+'</div></div>';
-    return;
-  }
   el.innerHTML=
     '<div class="stat blue"><div class="label">Em produção</div><div class="value">'+c.EM_PRODUCAO+'</div></div>'+
     '<div class="stat warn"><div class="label">Aguard. faturamento</div><div class="value">'+c.AGUARDANDO_FATURAMENTO+'</div></div>'+
@@ -4175,26 +4188,11 @@ function renderPainel(){
   var dataAte=vAte?new Date(vAte+'T23:59:59'):null;
   var filtrados=ITENS.filter(function(r){return itemPassaFiltro(r,busca,fStatus,fTipo,fMaquina,dataDe,dataAte,fVendedor,fSub,(document.getElementById('filtro-situacao')||{}).value);});
 
-  var emProducao=filtrados.filter(function(r){return r.status==='EM_PRODUCAO';});
+  // Operador: só os grupos atribuídos a ele e, se há sub-máquina fixada num grupo, só os
+  // itens dessa sub (ajuste 1, opção B). itemVisivelOperador é a fonte única (ver renderStats).
+  var emProducao=filtrados.filter(function(r){return r.status==='EM_PRODUCAO' && itemVisivelOperador(r);});
   var porGrupo={};
   emProducao.forEach(function(r){var g=r.grupo||'(SEM GRUPO)';(porGrupo[g]=porGrupo[g]||[]).push(r);});
-  // Operador: mostra só as filas das máquinas (grupos) atribuídas a ele. Com o 23_
-  // aplicado ele passa a ler o roteiro inteiro das OS que tocam a máquina dele; este
-  // filtro garante que o painel exiba apenas os grupos dele (os demais ficam ocultos).
-  if(window._ehOperador && PERFIL && Array.isArray(PERFIL.maquinas_permitidas) && PERFIL.maquinas_permitidas.length){
-    var _permit={}; PERFIL.maquinas_permitidas.forEach(function(g){_permit[g]=true;});
-    // Ajuste 1: sub-máquina fixa por grupo. Se o operador tiver uma sub indicada no grupo,
-    // vê SÓ os itens já atribuídos a ela (opção B); sem sub indicada = grupo inteiro (todas).
-    var _subPermit=(PERFIL.submaquinas_permitidas&&typeof PERFIL.submaquinas_permitidas==='object')?PERFIL.submaquinas_permitidas:{};
-    Object.keys(porGrupo).forEach(function(g){
-      if(!_permit[g]){ delete porGrupo[g]; return; }
-      var subFixa=_subPermit[g];
-      if(subFixa){
-        porGrupo[g]=porGrupo[g].filter(function(r){return r.sub===subFixa;});
-        if(!porGrupo[g].length) delete porGrupo[g];
-      }
-    });
-  }
   porGrupoAtual=porGrupo;
 
   var html='';
@@ -5128,6 +5126,13 @@ var AP_ICONS={
 };
 function apIcon(name){var p=AP_ICONS[name]||'';return '<svg class="apx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';}
 function apSubs(grupo){return MAQUINAS_SUB_DB.filter(function(s){return s.grupo===grupo;});}
+// Sub-máquina fixada do OPERADOR p/ um grupo (ajuste 1). null = sem trava (gestor/editor
+// ou operador sem sub indicada). Trava a escolha de máquina no apontamento à sub dele.
+function apSubFixaOperador(grupo){
+  if(!window._ehOperador || !PERFIL) return null;
+  var m=(PERFIL.submaquinas_permitidas&&typeof PERFIL.submaquinas_permitidas==='object')?PERFIL.submaquinas_permitidas:{};
+  return m[grupo]||null;
+}
 // VOREY: sub-maquina que calcula por pagina (carreiras x repeticoes).
 function subEhPagina(grupo,nome){return (MAQUINAS_SUB_DB||[]).some(function(s){return s.grupo===grupo&&s.nome===nome&&s.por_pagina;});}
 function grupoTemPagina(grupo){return (MAQUINAS_SUB_DB||[]).some(function(s){return s.grupo===grupo&&s.por_pagina;});}
@@ -6360,11 +6365,15 @@ function apRenderOp(r,op,estado){
     fb=op.status==='finalizada'?'<div class="ap-est ap-hint">Validada.</div>':'<div class="ap-est ap-hint">Etapa de validação — sem tempo/metragem. Valide para avançar.</div>';
   } else if(op.status==='aguardando'){
     var subs=apSubs(op.grupo);
-    var sel = subs.length ? '<select class="ap-sel" id="ap-maq-'+op.id+'" onchange="apSetupMaqSel(\''+op.id+'\',this.value,'+jsAttr(op.grupo)+')"><option value="">— máquina —</option>'+subs.map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(op.maquina===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>' : '';
+    // Ajuste 1: operador fixado numa sub-máquina NÃO escolhe outra — o select trava na dele.
+    var subFixaOp=apSubFixaOperador(op.grupo);
+    if(subFixaOp) subs=subs.filter(function(s){return s.nome===subFixaOp;});
+    var maqIni=op.maquina||subFixaOp||''; // pré-seleção p/ o operador travado
+    var sel = subs.length ? '<select class="ap-sel" id="ap-maq-'+op.id+'" onchange="apSetupMaqSel(\''+op.id+'\',this.value,'+jsAttr(op.grupo)+')">'+(subFixaOp?'':'<option value="">— máquina —</option>')+subs.map(function(s){return '<option value="'+apEsc(s.nome)+'"'+(maqIni===s.nome?' selected':'')+'>'+apEsc(s.nome)+'</option>';}).join('')+'</select>' : '';
     // Carreiras × repetições: só p/ a máquina POR PÁGINA (ex.: VOREY) ou grupo em modo
     // unidade (batida). No CORTE, BROTECH roda em metro e NÃO mostra estes campos.
     // O bloco só aparece quando a sub selecionada é por página (alterna em apSetupMaqSel).
-    var mostraPag=grupoEhUnidade(op.grupo)||(!!op.maquina&&subEhPagina(op.grupo,op.maquina));
+    var mostraPag=grupoEhUnidade(op.grupo)||(!!maqIni&&subEhPagina(op.grupo,maqIni));
     var pagIn = setupPorImagens(op.grupo)
       ? '<span id="ap-pag-'+op.id+'" style="display:'+(mostraPag?'inline-flex':'none')+';gap:8px;align-items:center;flex-wrap:wrap">'+
         '<span class="ap-hint">Carreiras × repetições:</span>'+
