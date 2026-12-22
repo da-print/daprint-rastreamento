@@ -1755,10 +1755,10 @@ largura 214, 2 carreiras, **cada carreira com um SKU**); compartilham **setup e 
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
-**Status: IMPLEMENTADO na branch `feat/acoes-prioridade`, aguardando publicação (upload manual).** Só
-frontend (`app.html`); **sem schema** — a view `v_operacao_kpi`/`dur_apont`, OEE e Performance ficam
-**intactos** (seguem com dado FINALIZADO e determinístico). Camada B 83/83 (+9 novos); E2E de leitura
-(guard/login/KPIs gestor+operador) 7/7.
+**Status: EM PRODUÇÃO (2026-12-22).** `app.html` publicado pelo usuário (upload manual) e validado. Só
+frontend; **sem schema** — a view `v_operacao_kpi`/`dur_apont` fica **intacta** no banco. Camada B 83/83
+(+9 novos); E2E de leitura (guard/login/KPIs gestor+operador) 7/7. Commits `2691e7d` (1ª versão) →
+`5629077` (correção do negativo por log) → `eca46e8` (correção na fonte p/ as tabelas).
 
 **Problema:** o card **Tempo rodando** (e **Paradas**) só refletia blocos FECHADOS — `dur_apont` casa
 `inicio↔fim` (INNER JOIN), então produção/parada em curso não entrava até finalizar. O usuário quer que, no
