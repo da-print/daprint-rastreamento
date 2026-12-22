@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-07.
+Última atualização: 2026-12-22.
 
 ## 1. Visão geral
 
@@ -1690,3 +1690,54 @@ listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de s
 **Status: EM PRODUÇÃO (2026-12-09).** Só frontend. Grupo com sub-máquinas = **uma tabela** (`tabelaSubsHtml`): cabeçalho único e, por sub-máquina,
 um `<tbody>` aberto pela faixa `sub-band` (vermelho claro, cores do logo) com itens, tempo e m/l. Checkbox do
 cabeçalho seleciona o grupo; o da faixa, só a sub-máquina.
+
+## 36. Três ajustes: sub-máquina por operador, manual só gestor/editor, Lançar obrigatório (2026-12-22)
+
+**Status: IMPLEMENTADO na branch `feat/acoes-prioridade`, NÃO publicado.** Frontend em `app.html`;
+migrations `46_`/`47_` entregues como arquivo (aplicar com autorização). Validar em homologação antes de
+publicar. Testes Camada B 74/74. Não toca produção/apontamento legados; tudo aditivo e com degradação graciosa.
+
+### Ajuste 1 — sub-máquina específica por operador (migration `47_operador_submaquina.sql`)
+O operador (`visualizador_maquina`) pode ter uma **sub-máquina específica por grupo**. Sem sub indicada p/ um
+grupo = **vê o grupo inteiro** (comportamento antigo, inclusive todas as sub-máquinas). Com sub indicada = vê
+**só** os itens já atribuídos àquela sub (**opção B**, trava "dura" na exibição; a atribuição da sub é feita
+pelo gestor/editor, como hoje).
+- **Banco (`47_`, idempotente):** coluna `profiles.submaquinas_permitidas jsonb default '{}'` (mapa
+  `grupo → sub`; `{}` = sem restrição). `listar_usuarios()` **recriada** (DROP+CREATE, pois o `RETURNS TABLE`
+  é parte do tipo de retorno) para devolver a coluna nova. **Sem mudança de RLS:** a leitura do operador
+  segue por GRUPO (`minhas_maquinas()` continua devolvendo `maquinas_permitidas`); o recorte por sub-máquina
+  é aplicado **só na exibição do painel** (defesa: o operador só enxerga/abre os itens da sub dele). Rollback:
+  `47_..._rollback.sql`.
+- **Frontend:** probe `window._subMaqReady` (= coluna existe, no load do PERFIL; `select('*')` traz a coluna).
+  No **modal de Edição de usuário** (`ueRenderSubs`), p/ cada grupo selecionado que tenha sub-máquinas, um
+  select "Todas as máquinas do grupo" (default) ou uma sub específica; grava o mapa em `profiles`
+  (`salvarUsuarioEdit`, gate `_subMaqReady`). O **filtro do painel do operador** (em `renderPainel`) passou a,
+  além de recortar por grupo, filtrar `r.sub===subFixa` quando há sub indicada (`r.sub` = `ae.filas[0].maquina`
+  do apontamento ou `ov.sub` do override). **Limitação:** a **criação** de usuário passa pela Edge Function
+  `gerenciar-usuarios` (não mexida) — a sub-máquina é definida depois, no modal de Edição.
+
+### Ajuste 2 — lançamento manual só gestor/editor (migration `46_apontamento_manual_gestor.sql`)
+Antes a RPC `apontamento_manual` permitia ao **operador** lançar na própria máquina (limite 30 dias). Agora é
+**exclusivo de gestor/editor**.
+- **Banco (`46_`, `create or replace`):** `apontamento_manual` rejeita quem não é `posso_editar()`
+  (`raise exception`); removidas as ramificações de operador (limite fixo 365 dias; operador pode ser indicado
+  pelo gestor/editor). Mesma assinatura, mesma gravação de blocos, mesmo re-snapshot de velocidade. Rollback:
+  `46_..._rollback.sql` (restaura a regra anterior).
+- **Frontend:** `podeManual` (em `apRenderOp`) passou a exigir `window._podeEditar` — o operador não vê mais o
+  botão "Lançamento manual". A barreira real é a RPC.
+
+### Ajuste 3 — botão "Lançar" obrigatório p/ quantidade (só frontend)
+A quantidade (produção e setup) entra **exclusivamente pelo botão "Lançar"**. **Reverte** o atalho antigo
+(§15/§31) em que Finalizar/Parada "aproveitavam a metragem ainda digitada no campo".
+- `apParada`/`apFinalizarProducao` e `apSetupParada`/`apFinalizarSetup` **não consomem** mais o campo; se
+  houver valor digitado e **não lançado**, **bloqueiam** com aviso p/ clicar em "Lançar" antes (não perde o
+  valor silenciosamente). Mantida a confirmação de "ZERADA" (produção/setup sem lançamento — caso estoque).
+- **Setup:** removido o campo "final (opc.)" (`ap-qs-`) do render; o acerto entra só pelos trechos (`ap-sl-` +
+  "Lançar") e `apFinalizarSetup` soma só os trechos **lançados**. Assim o setup fica igual à produção.
+
+### Investigação em andamento — consolidar pedidos numa única produção (lote)
+Decidido seguir pela **opção 1 (lote de produção)**, com desenho antes do código. Escopo acordado
+(2026-12-22): consolida **produtos diferentes** que compartilham **mesmo substrato e mesma largura** (ex.:
+largura 214, 2 carreiras, **cada carreira com um SKU**); compartilham **setup e produção** e isso **se estende
+às demais fases** do roteiro (corte, revisão). **Montagem:** no **digital**, o **operador** pode montar; nos
+**demais grupos**, só **gestor/editor**. Ainda sem implementação — aguarda documento de desenho/aprovação.
