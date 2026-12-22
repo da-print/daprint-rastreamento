@@ -1752,3 +1752,43 @@ Decidido seguir pela **opção 1 (lote de produção)**, com desenho antes do c�
 largura 214, 2 carreiras, **cada carreira com um SKU**); compartilham **setup e produção** e isso **se estende
 às demais fases** do roteiro (corte, revisão). **Montagem:** no **digital**, o **operador** pode montar; nos
 **demais grupos**, só **gestor/editor**. Ainda sem implementação — aguarda documento de desenho/aprovação.
+
+## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
+
+**Status: IMPLEMENTADO na branch `feat/acoes-prioridade`, aguardando publicação (upload manual).** Só
+frontend (`app.html`); **sem schema** — a view `v_operacao_kpi`/`dur_apont`, OEE e Performance ficam
+**intactos** (seguem com dado FINALIZADO e determinístico). Camada B 85/85 (+11 novos); E2E de leitura
+(guard/login/KPIs gestor+operador) 7/7.
+
+**Problema:** o card **Tempo rodando** (e **Paradas**) só refletia blocos FECHADOS — `dur_apont` casa
+`inicio↔fim` (INNER JOIN), então produção/parada em curso não entrava até finalizar. O usuário quer que, no
+período **Hoje**, o painel reflita o que está acontecendo AGORA.
+
+**Decisão (caminho 2, escopado):** somar o bloco **em andamento** só no **frontend**, só no período **"Hoje"**
+(`kpi-periodo` value `'0'`), só nos dois cards **Tempo rodando** e **Paradas** (o **Aproveitamento de tempo**,
+derivado desses dois, acompanha). **Guarda de 12h:** bloco aberto há mais de 12h é tratado como *esquecido* e
+**não** entra (evita que uma finalização esquecida infle o número). A view e os demais KPIs não mudam.
+
+**Implementação (funções `kpi*Live*`, perto de `renderKPIs`):**
+- `kpiLiveAnchorFromEvents(ev)` (PURA, testada): deduz o estado atual pela **ordem dos eventos** (espelha
+  `aplicar_apontamento`: setup/prod/parada/reabertura; ignora lancamento/setup_lancamento/observacao/validada) e
+  devolve `{kind:'rodando'|'parada', since}` do bloco aberto, ou `null`. Robusta a status defasado: se o log já
+  tem `prod_fim`, resulta `null` mesmo que a view ainda diga `em_producao`.
+- `kpiCarregarLive()` (em `renderKPIs`, após `KPI_OPS`): 1 query a `apontamentos` só das ops com status aberto
+  (`em_producao/em_setup/parado`), monta `window._kpiLive[opId]=âncora`. Degrada em silêncio (try/catch).
+- `kpiLiveSoma(opIds)` (PURA, testada): soma `agora − since` (min) por op, **ignora** `≤0` ou `> 12h`
+  (`KPI_LIVE_CAP_MS`); devolve `{rodMin,parMin}`.
+- `renderKpiTabelas`: se "Hoje", soma o live dos opIds **das linhas filtradas** → entra em `rodando` e `sPar`
+  (logo em `pctPar`/aproveitamento/badge). Rótulo nos cards: "· +Xh em andamento". `kpiCard` ganhou `liveKey`
+  (data-attrs `data-livekey`/`data-livefoot`) p/ patch.
+- `kpiLiveTick()` + `setInterval(…,30000)` (1×): a cada 30s, só com a aba KPIs montada e período "Hoje",
+  estende o em-andamento **sem refazer consulta** (âncoras fixas, `agora` cresce) e faz **patch só dos 2 cards**
+  (não re-renderiza — não recolhe expansões).
+- Ajuda (`KPI_EXPLICA.c_tempo`/`c_paradas`) atualizada explicando o em-andamento e a guarda de 12h.
+
+**Escopo/limitações:** só a **visão do gestor/editor** (`renderKpiTabelas`); a **visão pessoal do operador**
+(`renderKpiOperador`) não recebeu o live. Fora de "Hoje" nada muda. As âncoras são buscadas na carga da aba e no
+tick só se estendem; uma OS finalizada/aberta por outro usuário entre cargas só é relida ao **reabrir a aba /
+Atualizar** (a aba KPIs não é realtime) — a guarda de 12h limita qualquer defasagem. Exportar/PDF de "Hoje"
+refletem o mesmo total do card. **Testes:** `tests/js/kpi_live.test.mjs` (11 — âncora por evento e soma/guarda);
+`load.mjs` ganhou `kpiLiveAnchorFromEvents`/`kpiLiveSoma` em `FN_NAMES` + globais `Date`/`window`.

@@ -18,6 +18,7 @@ export const FN_NAMES = [
   'rolosParaEtiq', 'rolosParaMetros', 'metrosParaRolos',
   'parseNum', 'metrosReais', 'mlOpManual', 'mlExibido', 'mlUnidadeExibida', 'totalPorUnidadeImpressao',
   'loteElegivel', 'loteRegistros',
+  'kpiLiveAnchorFromEvents', 'kpiLiveSoma',
   'normChave', 'getSetupMin', 'getDesperdicio', 'getVelocidade', 'tempoHoras', 'tempoExibido',
   'padItem3', 'linhaImpressaoHtml'
 ];
@@ -33,7 +34,8 @@ export function loadApp(overrides = {}) {
     MAQUINAS_GRUPOS_DB: [], MAQUINAS_SUB_DB: [],
     // builtins
     Math, Number, String, Array, Object, JSON, parseInt, parseFloat, isNaN,
-    console,
+    Date, console,
+    window: {},
     ...overrides
   };
   vm.createContext(ctx);
