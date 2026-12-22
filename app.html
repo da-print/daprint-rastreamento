@@ -3355,6 +3355,12 @@ async function renderKPIs(){
     // operador: visão pessoal — esconde os filtros de gestor, mantém o período
     ['kpi-grupo','kpi-maquina','kpi-operador','kpi-cliente','kpi-os'].forEach(function(id){ var el=document.getElementById(id); if(el)el.style.display=window._ehOperador?'none':''; });
     await kpiCarregarLive();
+    // Corrige NA FONTE o tempo dos itens com produção AINDA ABERTA: a view dá prod_real_min
+    // negativo (0 − paradas fechadas, sem prod_fim). Troca setup/produção/parada pelos valores
+    // reais do LOG até agora (≥0, guarda de 12h). Como `rows` reusa estes objetos, conserta de
+    // uma vez TODAS as tabelas (por máquina/OS/operador), popup e PDF. Os 2 cards do topo seguem
+    // ticando à parte (pulam o item aberto e somam kpiLiveSomaLog). Não altera a view no banco.
+    try{ var _agKpi=Date.now(); KPI_OPS.forEach(function(o){ var lv=window._kpiLive&&window._kpiLive[o.operacao_id]; if(!lv||!lv.events)return; var b=kpiLiveBuckets(lv.events,_agKpi); o.setup_real_min=b.setupMin; o.prod_real_min=b.prodMin; o.parada_min=b.parMin; }); }catch(e){}
     if(!window._kpiLiveTimer)window._kpiLiveTimer=setInterval(kpiLiveTick,30000);
     kpiPreencherFiltros();
     renderKpiTabelas();
