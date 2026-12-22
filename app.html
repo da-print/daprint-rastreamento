@@ -1012,7 +1012,10 @@ function setSidebarAtivo(key){ try{ document.querySelectorAll('#side-nav [data-a
       <div id="ue-bloco-vendedor" style="margin-bottom:10px;display:none"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Vendedor vinculado</label>
         <select id="ue-vendedor" class="sel-maquina" style="width:100%"></select></div>
       <div id="ue-bloco-maquinas" style="margin-bottom:10px;display:none"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Máquinas permitidas (segure Ctrl para várias)</label>
-        <select id="ue-maquinas" class="sel-maquina" style="width:100%;height:120px" multiple></select></div>
+        <select id="ue-maquinas" class="sel-maquina" style="width:100%;height:120px" multiple onchange="ueRenderSubs()"></select></div>
+      <div id="ue-bloco-sub" style="margin-bottom:10px;display:none"><label style="font-size:11px;color:var(--text3);text-transform:uppercase">Sub-máquina específica por grupo (opcional)</label>
+        <div id="ue-submaquinas"></div>
+        <div class="ap-hint" style="margin-top:4px">Deixe em "Todas" para o operador ver o grupo inteiro; escolha uma sub-máquina para limitá-lo só a ela.</div></div>
       <div class="ap-hint" style="margin-bottom:10px">O login/e-mail de acesso não é alterado aqui.</div>
       <div style="display:flex;gap:10px;align-items:center">
         <button class="btn-primary" onclick="salvarUsuarioEdit()">Salvar</button>
@@ -1731,6 +1734,8 @@ async function iniciar(){
     window.location.href='index.html'; return;
   }
   PERFIL=perfilResp.data;
+  // Ajuste 1: a coluna submaquinas_permitidas (47_) existe? Gate p/ degradar sem o SQL.
+  window._subMaqReady=!!(PERFIL&&Object.prototype.hasOwnProperty.call(PERFIL,'submaquinas_permitidas'));
   document.getElementById('usuario-info').textContent=PERFIL.nome+' ('+rotuloPapel(PERFIL.papel)+')';
 
   // 3) adaptar interface ao papel
@@ -4178,7 +4183,17 @@ function renderPainel(){
   // filtro garante que o painel exiba apenas os grupos dele (os demais ficam ocultos).
   if(window._ehOperador && PERFIL && Array.isArray(PERFIL.maquinas_permitidas) && PERFIL.maquinas_permitidas.length){
     var _permit={}; PERFIL.maquinas_permitidas.forEach(function(g){_permit[g]=true;});
-    Object.keys(porGrupo).forEach(function(g){ if(!_permit[g]) delete porGrupo[g]; });
+    // Ajuste 1: sub-máquina fixa por grupo. Se o operador tiver uma sub indicada no grupo,
+    // vê SÓ os itens já atribuídos a ela (opção B); sem sub indicada = grupo inteiro (todas).
+    var _subPermit=(PERFIL.submaquinas_permitidas&&typeof PERFIL.submaquinas_permitidas==='object')?PERFIL.submaquinas_permitidas:{};
+    Object.keys(porGrupo).forEach(function(g){
+      if(!_permit[g]){ delete porGrupo[g]; return; }
+      var subFixa=_subPermit[g];
+      if(subFixa){
+        porGrupo[g]=porGrupo[g].filter(function(r){return r.sub===subFixa;});
+        if(!porGrupo[g].length) delete porGrupo[g];
+      }
+    });
   }
   porGrupoAtual=porGrupo;
 
@@ -4987,6 +5002,7 @@ function ueAtualizarCampos(){
   var papel=document.getElementById('ue-papel').value, u=window._ueUser||{};
   document.getElementById('ue-bloco-vendedor').style.display=(papel==='representante')?'block':'none';
   document.getElementById('ue-bloco-maquinas').style.display=(papel==='visualizador_maquina')?'block':'none';
+  document.getElementById('ue-bloco-sub').style.display='none';
   if(papel==='representante'){
     var sv=document.getElementById('ue-vendedor'), vistos={}, opts='<option value="">- selecione -</option>';
     (RAW.clientes||[]).forEach(function(c){ if(c.codigo_vendedor&&!vistos[c.codigo_vendedor]){vistos[c.codigo_vendedor]=true;opts+='<option value="'+apEsc(c.codigo_vendedor)+'">'+apEsc(nomeVendedorExibicao(c.vendedor||c.codigo_vendedor))+'</option>';} });
@@ -4995,7 +5011,33 @@ function ueAtualizarCampos(){
   if(papel==='visualizador_maquina'){
     var cur={}; (u.maquinas_permitidas||[]).forEach(function(g){cur[g]=true;});
     document.getElementById('ue-maquinas').innerHTML=GRUPOS.map(function(g){return '<option value="'+apEsc(g.nome)+'"'+(cur[g.nome]?' selected':'')+'>'+apEsc(g.display||g.nome)+'</option>';}).join('');
+    ueRenderSubs();
   }
+}
+// Ajuste 1: p/ cada grupo selecionado que tenha sub-máquinas, um select "Todas" (= grupo
+// inteiro) ou uma sub-máquina específica. Só aparece com o 47_ aplicado (_subMaqReady).
+function ueRenderSubs(){
+  var box=document.getElementById('ue-bloco-sub'); if(!box)return;
+  if(!window._subMaqReady){ box.style.display='none'; return; }
+  var sel=document.getElementById('ue-maquinas');
+  var grupos=Array.prototype.slice.call(sel.selectedOptions).map(function(o){return o.value;});
+  var u=window._ueUser||{};
+  var subMap=(u.submaquinas_permitidas&&typeof u.submaquinas_permitidas==='object')?u.submaquinas_permitidas:{};
+  var html='';
+  grupos.forEach(function(g){
+    var gInfo=gInfoDe(g);
+    var subs=(gInfo&&gInfo.subs)?gInfo.subs:[];
+    if(!subs.length)return; // grupo sem sub-máquinas: nada a escolher (vê o grupo inteiro)
+    var atual=subMap[g]||'';
+    html+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'+
+      '<span style="min-width:150px;font-size:12px">'+apEsc(dispNome(g))+'</span>'+
+      '<select class="ue-sub-sel sel-maquina" data-grupo="'+apEsc(g)+'" style="flex:1">'+
+      '<option value="">Todas as máquinas do grupo</option>'+
+      subs.map(function(s){return '<option value="'+apEsc(s)+'"'+(atual===s?' selected':'')+'>'+apEsc(s)+'</option>';}).join('')+
+      '</select></div>';
+  });
+  document.getElementById('ue-submaquinas').innerHTML=html||'<div class="ap-hint">Os grupos selecionados não têm sub-máquinas — o operador vê o grupo inteiro.</div>';
+  box.style.display=grupos.length?'block':'none';
 }
 async function salvarUsuarioEdit(){
   var id=document.getElementById('ue-id').value, papel=document.getElementById('ue-papel').value;
@@ -5003,8 +5045,12 @@ async function salvarUsuarioEdit(){
   if(!nome){msg.textContent='Informe o nome.';return;}
   if(id===window._meuUid && papel!=='gestor' && !confirm('Você está alterando o SEU próprio papel para "'+rotuloPapel(papel)+'". Isso pode remover seu acesso de gestor. Continuar?'))return;
   var payload={nome:nome,papel:papel,codigo_vendedor:null,maquinas_permitidas:null};
+  if(window._subMaqReady) payload.submaquinas_permitidas={}; // limpa sub-máquina p/ não-operador
   if(papel==='representante'){ var cv=document.getElementById('ue-vendedor').value; if(!cv){msg.textContent='Selecione o vendedor.';return;} payload.codigo_vendedor=cv; }
-  if(papel==='visualizador_maquina'){ var ms=Array.prototype.slice.call(document.getElementById('ue-maquinas').selectedOptions).map(function(o){return o.value;}); if(!ms.length){msg.textContent='Selecione ao menos uma máquina.';return;} payload.maquinas_permitidas=ms; }
+  if(papel==='visualizador_maquina'){
+    var ms=Array.prototype.slice.call(document.getElementById('ue-maquinas').selectedOptions).map(function(o){return o.value;}); if(!ms.length){msg.textContent='Selecione ao menos uma máquina.';return;} payload.maquinas_permitidas=ms;
+    if(window._subMaqReady){ var subMap={}; document.querySelectorAll('#ue-submaquinas .ue-sub-sel').forEach(function(s){ var g=s.getAttribute('data-grupo'); if(g&&s.value&&ms.indexOf(g)>=0) subMap[g]=s.value; }); payload.submaquinas_permitidas=subMap; }
+  }
   msg.textContent='Salvando…';
   try{
     var r=await supabaseClient.from('profiles').update(payload).eq('id',id);
@@ -6336,7 +6382,7 @@ function apRenderOp(r,op,estado){
     var motS = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
     acoes = '<input class="ap-input" id="ap-sl-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho"><button class="ap-btn" onclick="apSetupLancar(\''+op.id+'\')">'+apIcon('plus')+' Lançar</button>'+
       vsep+motS+'<button class="ap-btn-sec" onclick="apSetupParada(\''+op.id+'\')">'+apIcon('pause')+' Parada</button>'+
-      '<input class="ap-input" id="ap-qs-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' final (opc.)"><button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')">'+apIcon('stop')+' Finalizar setup</button>';
+      '<button class="ap-btn" onclick="apFinalizarSetup(\''+op.id+'\')">'+apIcon('stop')+' Finalizar setup</button>';
   } else if(op.status==='setup_ok'){
     fb='<div class="apx-progress">'+apIcon('check')+'<span>Setup concluído: <b>'+fmtMin(apMsMin(setupMs))+'</b></span><span>desperdício <b>'+apFmt(setupMet)+' '+apEsc(unit||'m')+'</b></span></div>';
     acoes = '<button class="ap-btn" onclick="apAcao(\''+op.id+'\',\'prod_inicio\')">'+apIcon('play')+' Iniciar produção</button>';
@@ -6368,7 +6414,9 @@ function apRenderOp(r,op,estado){
   // Faixa de indicadores (não na validação, que não tem metragem/tempo).
   var metrics = (modo==='validacao') ? '' : apMetricsHtml(op,unit);
   var ehGestor=PERFIL&&PERFIL.papel==='gestor';
-  var podeManual=modo!=='validacao'&&((estado==='current')||(estado==='done'&&ehGestor));
+  // Lançamento manual: SÓ gestor/editor (window._podeEditar). O operador nunca vê o botão.
+  // (A RLS real é a RPC apontamento_manual, que rejeita quem não é gestor/editor — 46_.)
+  var podeManual=modo!=='validacao'&&window._podeEditar&&((estado==='current')||(estado==='done'&&ehGestor));
   var manual=podeManual
     ? '<div class="apx-aux"><button class="ap-btn-sec" onclick="apManualToggle(\''+op.id+'\')">'+apIcon('clockplus')+' Lançamento manual</button></div>'+apManualFormHtml(op)
     : '';
@@ -6413,21 +6461,23 @@ async function apLancar(opId){
   var q=apProdQtd(opId); if(!q||q<=0){alert(apRoloOnById(opId)?'Informe os rolos (ou as etiquetas do rolo parcial).':'Informe a metragem do trecho.');return;}
   await apAcao(opId,'lancamento',{qtd:q});
 }
+// Lançar é OBRIGATÓRIO p/ registrar quantidade: Parada/Finalizar NÃO consomem o campo.
+// Se houver valor digitado e não lançado, bloqueia e pede p/ clicar em "Lançar" antes
+// (evita perder a metragem silenciosamente e tira a dúvida sobre o botão).
 async function apParada(opId){
+  var q=apProdQtd(opId); if(q&&q>0){ alert('Você digitou uma quantidade que ainda não foi lançada.\n\nClique em "Lançar" antes de registrar a parada.'); return; }
   var el=document.getElementById('ap-mot-'+opId); var motivo=el?el.value:'';
-  var q=apProdQtd(opId); if(q&&q>0){ await apAcao(opId,'lancamento',{qtd:q},true); }
   await apAcao(opId,'parada_inicio',{motivo:motivo});
 }
-// Finalizar PRODUCAO: aproveita a metragem ainda digitada no campo (sem precisar clicar
-// "Lancar") e trava a producao ZERADA — so segue com confirmacao (caso de estoque).
+// Finalizar PRODUCAO: só fecha a etapa. A metragem entra exclusivamente pelo "Lançar".
+// Trava se houver valor digitado não lançado; e confirma a produção ZERADA (caso estoque).
 async function apFinalizarProducao(opId){
   var q=apProdQtd(opId);
+  if(q&&q>0){ alert('Você digitou uma quantidade que ainda não foi lançada.\n\nClique em "Lançar" antes de finalizar a produção.'); return; }
   var jaProd=apSomaLanc(apEventos(opId));
-  var total=jaProd+((q&&q>0)?q:0);
-  if(!(total>0)){
-    if(!confirm('A metragem produzida não foi lançada — a produção ficará ZERADA.\n\nFinalizar mesmo assim? (use apenas quando a produção foi atendida sem metragem, ex.: a partir de estoque.)'))return;
+  if(!(jaProd>0)){
+    if(!confirm('Nenhuma metragem foi lançada — a produção ficará ZERADA.\n\nFinalizar mesmo assim? (use apenas quando a produção foi atendida sem metragem, ex.: a partir de estoque.)'))return;
   }
-  if(q&&q>0){ await apAcao(opId,'lancamento',{qtd:q},true); }
   await apAcao(opId,'prod_fim');
 }
 // Lançar TRECHO de setup (setup_lancamento) — igual ao Lançar da produção.
@@ -6435,18 +6485,17 @@ async function apSetupLancar(opId){
   var q=apNum('ap-sl-'+opId); if(!q||q<=0){alert('Informe o valor do trecho de setup.');return;}
   await apAcao(opId,'setup_lancamento',{qtd:q});
 }
-// Parada DURANTE o setup: aproveita o trecho ainda digitado e marca parada.
+// Parada DURANTE o setup: NÃO consome o trecho digitado; bloqueia se houver valor não lançado.
 async function apSetupParada(opId){
+  var q=apNum('ap-sl-'+opId); if(q&&q>0){ alert('Você digitou um valor de acerto que ainda não foi lançado.\n\nClique em "Lançar" antes de registrar a parada.'); return; }
   var el=document.getElementById('ap-mot-'+opId); var motivo=el?el.value:'';
-  var q=apNum('ap-sl-'+opId); if(q&&q>0){ await apAcao(opId,'setup_lancamento',{qtd:q},true); }
   await apAcao(opId,'parada_inicio',{motivo:motivo});
 }
-// Finalizar SETUP: o desperdício de setup = SOMA dos trechos + o valor final digitado.
+// Finalizar SETUP: o desperdício = SOMA dos trechos LANÇADOS (o acerto entra só pelo "Lançar").
 // Grava esse TOTAL no setup_fim (a view de KPI continua lendo dele; sem mudança no banco).
 async function apFinalizarSetup(opId){
-  var q=apNum('ap-qs-'+opId);
-  var jaSetup=apSomaSetupLanc(apEventos(opId));
-  var total=jaSetup+((q&&q>0)?q:0);
+  var q=apNum('ap-sl-'+opId); if(q&&q>0){ alert('Você digitou um valor de acerto que ainda não foi lançado.\n\nClique em "Lançar" antes de finalizar o setup.'); return; }
+  var total=apSomaSetupLanc(apEventos(opId));
   if(!(total>0)){
     if(!confirm('O acerto de setup ficará ZERADO.\n\nFinalizar o setup mesmo assim?'))return;
   }
