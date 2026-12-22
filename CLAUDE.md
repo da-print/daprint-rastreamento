@@ -1693,9 +1693,10 @@ cabeçalho seleciona o grupo; o da faixa, só a sub-máquina.
 
 ## 36. Três ajustes: sub-máquina por operador, manual só gestor/editor, Lançar obrigatório (2026-12-22)
 
-**Status: IMPLEMENTADO na branch `feat/acoes-prioridade`, NÃO publicado.** Frontend em `app.html`;
-migrations `46_`/`47_` entregues como arquivo (aplicar com autorização). Validar em homologação antes de
-publicar. Testes Camada B 74/74. Não toca produção/apontamento legados; tudo aditivo e com degradação graciosa.
+**Status: EM PRODUÇÃO (2026-12-22).** `46_`/`47_` aplicadas (homolog validado; produção publicada pelo
+usuário) e `app.html` publicado. Validação em homologação: schema confirmado, RPC rejeita operador / libera
+gestor, E2E de leitura 8/8, Camada B 74/74. Não toca produção/apontamento legados; aditivo e com degradação
+graciosa. **Correções pós-publicação no mesmo dia — ver "Correções" ao final desta seção.**
 
 ### Ajuste 1 — sub-máquina específica por operador (migration `47_operador_submaquina.sql`)
 O operador (`visualizador_maquina`) pode ter uma **sub-máquina específica por grupo**. Sem sub indicada p/ um
@@ -1734,6 +1735,16 @@ A quantidade (produção e setup) entra **exclusivamente pelo botão "Lançar"**
   valor silenciosamente). Mantida a confirmação de "ZERADA" (produção/setup sem lançamento — caso estoque).
 - **Setup:** removido o campo "final (opc.)" (`ap-qs-`) do render; o acerto entra só pelos trechos (`ap-sl-` +
   "Lançar") e `apFinalizarSetup` soma só os trechos **lançados**. Assim o setup fica igual à produção.
+
+### Correções pós-publicação (2026-12-22) — só frontend
+Dois pontos observados pelo usuário após publicar, ambos ligados ao **operador fixado numa sub-máquina**:
+- **Select de máquina no apontamento travava na sub do operador:** no estado `aguardando`, o operador
+  com sub fixada ainda podia escolher outra máquina. Agora o select (`ap-maq-`) lista **só a sub dele**
+  (helper `apSubFixaOperador(grupo)`), pré-selecionada; gestor/editor seguem escolhendo livremente.
+- **Contador de "Em produção" do operador contava o grupo todo:** `renderStats` contava de `ITENS`
+  (tudo que o operador lê por RLS = grupo), ignorando a sub. Criado o predicado único
+  **`itemVisivelOperador(r)`** (grupo permitido + sub fixada) usado **tanto no `renderStats` quanto no
+  filtro do painel** (antes o filtro do painel tinha a lógica embutida; agora é fonte única). Camada B 74/74.
 
 ### Investigação em andamento — consolidar pedidos numa única produção (lote)
 Decidido seguir pela **opção 1 (lote de produção)**, com desenho antes do código. Escopo acordado
