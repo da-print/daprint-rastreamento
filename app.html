@@ -3265,33 +3265,37 @@ async function pdfRelatorioOperador(){
   pdfAbrir('Relatório de Desempenho — '+nome,'Avaliação do operador no período',corpo);
 }
 // ===== Tempo "EM ANDAMENTO" (período Hoje) — só cards Tempo rodando e Paradas =====
-// A view v_operacao_kpi só conta blocos FECHADOS (dur_apont casa inicio↔fim). Aqui somamos,
-// SÓ no frontend e SÓ no período "Hoje", o bloco ainda aberto (até agora). A view, OEE e
-// Performance ficam intactos (dado finalizado). Guarda: bloco aberto há >12h = esquecido, ignora.
+// A view v_operacao_kpi só conta blocos FECHADOS (dur_apont casa inicio↔fim). Para uma OS
+// com produção AINDA ABERTA (sem prod_fim) a view dá prod_real_min = 0 − paradas fechadas
+// (pode ser NEGATIVO). Então, SÓ no frontend e SÓ no período "Hoje", calculamos setup/produção/
+// parada dos itens abertos DIRETO do log (até agora, sempre ≥0) e usamos ISSO no lugar dos
+// minutos da view para esses itens. A view, OEE e Performance ficam intactos (dado finalizado).
+// Guarda: o SEGMENTO aberto atual com mais de 12h é tratado como esquecido e NÃO é somado.
 var KPI_LIVE_CAP_MS=12*3600*1000;
-// Deduz o estado atual pela ORDEM dos eventos (espelha aplicar_apontamento). Devolve o
-// instante em que o bloco aberto começou (openSince) e o tipo (rodando/parada), ou null.
-function kpiLiveAnchorFromEvents(ev){
-  var estado='aguardando', fase=null, since=null;
-  ev.forEach(function(a){
-    var t=new Date(a.ts).getTime();
-    switch(a.tipo){
-      case 'setup_inicio': estado='em_setup'; fase='setup'; since=t; break;
-      case 'setup_fim': estado='setup_ok'; since=null; break;
-      case 'prod_inicio': estado='em_producao'; fase='prod'; since=t; break;
-      case 'prod_fim': estado='finalizada'; since=null; break;
-      case 'parada_inicio': estado='parado'; since=t; break;
-      case 'parada_fim': estado=(fase==='prod')?'em_producao':'em_setup'; since=t; break;
-      case 'reabertura': estado='aguardando'; fase=null; since=null; break;
-      default: break; // lancamento/setup_lancamento/observacao/validada: não mexem no estado
+// Percorre o log (espelha aplicar_apontamento) e acumula minutos por fase até 'nowMs'.
+// Devolve {aberto, setupMin, prodMin, parMin}. Fecha o estado aberto em nowMs (com a guarda).
+function kpiLiveBuckets(events, nowMs){
+  var estado='aguardando', fase=null, since=null, setup=0, prod=0, par=0;
+  function soma(t){ if(since==null)return; var d=t-since; if(d<0)d=0;
+    if(estado==='em_setup')setup+=d; else if(estado==='em_producao')prod+=d; else if(estado==='parado')par+=d; }
+  (events||[]).forEach(function(e){ var t=e.ts;
+    switch(e.tipo){
+      case 'setup_inicio': soma(t); estado='em_setup'; fase='setup'; since=t; break;
+      case 'setup_fim': soma(t); estado='setup_ok'; since=null; break;
+      case 'prod_inicio': soma(t); estado='em_producao'; fase='prod'; since=t; break;
+      case 'prod_fim': soma(t); estado='finalizada'; since=null; break;
+      case 'parada_inicio': soma(t); estado='parado'; since=t; break;
+      case 'parada_fim': soma(t); estado=(fase==='prod')?'em_producao':'em_setup'; since=t; break;
+      case 'reabertura': soma(t); estado='aguardando'; fase=null; since=null; break;
+      default: break; // lancamento/setup_lancamento/observacao/validada: não mudam o estado
     }
   });
-  if(since==null)return null;
-  if(estado==='em_producao'||estado==='em_setup')return {kind:'rodando',since:since};
-  if(estado==='parado')return {kind:'parada',since:since};
-  return null;
+  var aberto=(estado==='em_setup'||estado==='em_producao'||estado==='parado');
+  if(aberto && since!=null){ var d=nowMs-since; if(d>0 && d<=KPI_LIVE_CAP_MS)soma(nowMs); } // >12h: não soma o segmento aberto
+  return {aberto:aberto, setupMin:setup/60000, prodMin:prod/60000, parMin:par/60000};
 }
-// Carrega as âncoras dos itens com bloco possivelmente aberto (status da view) — 1 query.
+// Carrega os eventos dos itens com bloco (possivelmente) aberto e guarda só os que o LOG diz
+// abertos agora — 1 query. Robusto a status defasado da view (deduz do log).
 async function kpiCarregarLive(){
   window._kpiLive={};
   try{
@@ -3300,31 +3304,32 @@ async function kpiCarregarLive(){
     if(!ids.length)return;
     var r=await supabaseClient.from('apontamentos').select('operacao_id,tipo,ts').in('operacao_id',ids).order('ts',{ascending:true});
     if(r.error||!r.data)return;
-    var byOp={}; r.data.forEach(function(a){(byOp[a.operacao_id]=byOp[a.operacao_id]||[]).push(a);});
-    Object.keys(byOp).forEach(function(id){ var an=kpiLiveAnchorFromEvents(byOp[id]); if(an)window._kpiLive[id]=an; });
+    var byOp={}; r.data.forEach(function(a){(byOp[a.operacao_id]=byOp[a.operacao_id]||[]).push({tipo:a.tipo,ts:new Date(a.ts).getTime()});});
+    var agora=Date.now();
+    Object.keys(byOp).forEach(function(id){ var b=kpiLiveBuckets(byOp[id],agora); if(b.aberto)window._kpiLive[id]={events:byOp[id]}; });
   }catch(e){}
 }
-// Soma o em-andamento (min) dos opIds dados, com a guarda de 12h.
-function kpiLiveSoma(opIds){
-  var agora=Date.now(), rod=0, par=0;
+// Soma (min) os buckets de log dos opIds abertos, recalculando até nowMs.
+function kpiLiveSomaLog(opIds, nowMs){
+  var s={setupMin:0,prodMin:0,parMin:0};
   (opIds||[]).forEach(function(id){
-    var a=window._kpiLive&&window._kpiLive[id]; if(!a)return;
-    var el=agora-a.since; if(el<=0||el>KPI_LIVE_CAP_MS)return; // negativo ou esquecido: ignora
-    if(a.kind==='rodando')rod+=el; else if(a.kind==='parada')par+=el;
+    var o=window._kpiLive&&window._kpiLive[id]; if(!o||!o.events)return;
+    var b=kpiLiveBuckets(o.events, nowMs);
+    s.setupMin+=b.setupMin; s.prodMin+=b.prodMin; s.parMin+=b.parMin;
   });
-  return {rodMin:rod/60000, parMin:par/60000};
+  return s;
 }
-// Tick: estende o em-andamento a cada 30s sem refazer consulta (âncoras fixas, agora cresce).
-// Só atua no período Hoje, com a aba KPIs montada. Faz patch só dos 2 cards (não re-renderiza).
+// Tick: recalcula o log dos itens abertos a cada 30s (eventos fixos, agora cresce) e faz
+// patch SÓ dos 2 cards. Só com a aba KPIs montada e período "Hoje".
 function kpiLiveTick(){
   var ctx=window._kpiLiveCtx; if(!ctx||!ctx.on)return;
   if((document.getElementById('kpi-periodo')||{}).value!=='0')return;
   var cards=document.getElementById('kpi-cards'); if(!cards)return;
-  var lv=kpiLiveSoma(ctx.oIds);
-  var rod=ctx.baseRod+lv.rodMin, par=ctx.basePar+lv.parMin;
-  var pct=(rod+par)>0?(par/(rod+par)*100):0;
+  var lv=kpiLiveSomaLog(ctx.oIds, Date.now());
+  var setup=ctx.baseSetup+lv.setupMin, prod=ctx.baseProd+lv.prodMin, rod=setup+prod, par=ctx.basePar+lv.parMin;
+  var pct=(rod+par)>0?(par/(rod+par)*100):0, liveRod=lv.setupMin+lv.prodMin;
   var vRod=cards.querySelector('[data-livekey="rod"]'); if(vRod)vRod.innerHTML=kHM(rod);
-  var fRod=cards.querySelector('[data-livefoot="rod"]'); if(fRod)fRod.textContent='Setup '+kHM(ctx.baseSetup)+' + produção '+kHM(ctx.baseProd)+(lv.rodMin>0?' · +'+kHM(lv.rodMin)+' em andamento':'');
+  var fRod=cards.querySelector('[data-livefoot="rod"]'); if(fRod)fRod.textContent='Setup '+kHM(setup)+' + produção '+kHM(prod)+(liveRod>0?' · +'+kHM(liveRod)+' em andamento':'');
   var vPar=cards.querySelector('[data-livekey="par"]'); if(vPar)vPar.innerHTML=kHM(par);
   var fPar=cards.querySelector('[data-livefoot="par"]'); if(fPar)fPar.textContent=kFmt(pct)+'% do tempo'+(lv.parMin>0?' · +'+kHM(lv.parMin)+' em andamento':'');
 }
@@ -3484,17 +3489,21 @@ function renderKpiTabelas(){
   // que ela entrega a seguinte = kBase, isolando-a). Assim filtrar 1 maquina mostra
   // SO a perda dela, e sem filtro a soma = perda da OS inteira. Metros "produzidos"
   // (1a etapa) e tempo seguem as regras proprias (nao somam / somam).
+  // Período "Hoje": itens com produção AINDA ABERTA têm o tempo (setup/produção/parada)
+  // calculado do LOG até agora — a view daria prod_real_min negativo p/ eles (ver topo). Só
+  // p/ os cards Tempo rodando e Paradas; metros/desvio/desp. seguem da view, como antes.
+  var _liveOn=(document.getElementById('kpi-periodo')||{}).value==='0';
+  var _aberto=function(o){ return _liveOn && window._kpiLive && window._kpiLive[o.operacao_id]; };
   var sSetup=0,sProd=0,sPar=0,sDespS=0,sDespSEst=0,sProdEst=0,sRodadoAll=0,sRodarAll=0,sKBase=0;
-  rows.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); sDespS+=kNum(o.desp_setup_real); sDespSEst+=kNum(o.desp_setup_est); sProdEst+=kNum(o.prod_est_min); sRodadoAll+=kNum(o.qtd_real); sRodarAll+=kRodar(o); sKBase+=kBase(o); });
+  rows.forEach(function(o){ if(!_aberto(o)){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); } sDespS+=kNum(o.desp_setup_real); sDespSEst+=kNum(o.desp_setup_est); sProdEst+=kNum(o.prod_est_min); sRodadoAll+=kNum(o.qtd_real); sRodarAll+=kRodar(o); sKBase+=kBase(o); });
   var opsByOs={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; (opsByOs[k]=opsByOs[k]||[]).push(o); });
   var sQtd=0,sRodar=0,sBase=0,nOs=0; Object.keys(opsByOs).forEach(function(k){ var o=kOsMetros(opsByOs[k]); if(!o)return; sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); sBase+=kNum(o.qtd_est); nOs++; });
-  // Período "Hoje": soma o tempo EM ANDAMENTO (bloco aberto até agora; guarda de 12h). Só p/ Tempo rodando e Paradas.
-  var _liveOn=(document.getElementById('kpi-periodo')||{}).value==='0';
-  var _oIds=_liveOn?rows.filter(function(o){return window._kpiLive&&window._kpiLive[o.operacao_id];}).map(function(o){return o.operacao_id;}):[];
-  var _live=_liveOn?kpiLiveSoma(_oIds):{rodMin:0,parMin:0};
-  sPar+=_live.parMin; // paradas em andamento entram no total/%/aproveitamento
-  window._kpiLiveCtx={on:_liveOn, oIds:_oIds, baseSetup:sSetup, baseProd:sProd, baseRod:sSetup+sProd, basePar:sPar-_live.parMin};
-  var rodando=sSetup+sProd+_live.rodMin, desvio=sProd-sProdEst, pctPar=(rodando+sPar)>0?(sPar/(rodando+sPar)*100):0;
+  var _oIds=_liveOn?rows.filter(_aberto).map(function(o){return o.operacao_id;}):[];
+  window._kpiLiveCtx={on:_liveOn, oIds:_oIds, baseSetup:sSetup, baseProd:sProd, basePar:sPar};
+  var _live=_liveOn?kpiLiveSomaLog(_oIds, Date.now()):{setupMin:0,prodMin:0,parMin:0};
+  sSetup+=_live.setupMin; sProd+=_live.prodMin; sPar+=_live.parMin; // em andamento (log) dos itens abertos
+  var _liveRod=_live.setupMin+_live.prodMin;
+  var rodando=sSetup+sProd, desvio=sProd-sProdEst, pctPar=(rodando+sPar)>0?(sPar/(rodando+sPar)*100):0;
   var dReal=sRodadoAll-sKBase, dPrev=sRodadoAll-sRodarAll; // refugo de producao por etapa (por maquina)
   var dRealFis=sQtd-sBase; // DESPERDICIO REAL no nivel-OS = material fisico = rodado da 1a etapa - liquido (NAO soma etapas: mesmo substrato nos 2 passes)
   var dPrevFis=sQtd-sRodar; // DESP. VS PREVISTO no nivel-OS = rodado da 1a etapa - previsto a rodar da 1a etapa (o plano ja embute a cascata; NAO soma etapas)
@@ -3509,7 +3518,7 @@ function renderKpiTabelas(){
   // atualiza subtítulo com o período
   var subEl=document.getElementById('kpi-subtitulo'); if(subEl){ var pl=document.getElementById('kpi-periodo'); var ptxt=pl?pl.options[pl.selectedIndex].text:''; subEl.textContent='Desempenho, produtividade e desvios · '+ptxt.toLowerCase(); }
   document.getElementById('kpi-cards').innerHTML=[
-    kpiCard({lbl:'Tempo rodando',icon:'play',tone:'ok',val:kHM(rodando),foot:'Setup '+kHM(sSetup)+' + produção '+kHM(sProd)+(_live.rodMin>0?' · +'+kHM(_live.rodMin)+' em andamento':''),
+    kpiCard({lbl:'Tempo rodando',icon:'play',tone:'ok',val:kHM(rodando),foot:'Setup '+kHM(sSetup)+' + produção '+kHM(sProd)+(_liveRod>0?' · +'+kHM(_liveRod)+' em andamento':''),
       helpKey:'c_tempo',liveKey:'rod',
       badge:kpiCompBadge(rodando,pa?pa.rodando:0,temAnt,false)}),
     kpiCard({lbl:'Paradas',icon:'pause',tone:'danger',val:kHM(sPar),foot:kFmt(pctPar)+'% do tempo'+(_live.parMin>0?' · +'+kHM(_live.parMin)+' em andamento':''),

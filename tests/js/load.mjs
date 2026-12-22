@@ -18,7 +18,7 @@ export const FN_NAMES = [
   'rolosParaEtiq', 'rolosParaMetros', 'metrosParaRolos',
   'parseNum', 'metrosReais', 'mlOpManual', 'mlExibido', 'mlUnidadeExibida', 'totalPorUnidadeImpressao',
   'loteElegivel', 'loteRegistros',
-  'kpiLiveAnchorFromEvents', 'kpiLiveSoma',
+  'kpiLiveBuckets', 'kpiLiveSomaLog',
   'normChave', 'getSetupMin', 'getDesperdicio', 'getVelocidade', 'tempoHoras', 'tempoExibido',
   'padItem3', 'linhaImpressaoHtml'
 ];

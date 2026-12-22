@@ -1,78 +1,92 @@
 // Camada B — tempo "EM ANDAMENTO" dos cards Tempo rodando / Paradas (período Hoje).
-// Testa as funções REAIS do app.html: kpiLiveAnchorFromEvents (estado pelo log) e
-// kpiLiveSoma (soma até agora, com guarda de 12h). NÃO toca produção/view.
-// Obs.: objetos retornados nascem no realm do vm; compara-se por CAMPO (não deepEqual).
+// Testa as funções REAIS do app.html: kpiLiveBuckets (minutos por fase a partir do LOG,
+// até "agora") e kpiLiveSomaLog (soma dos itens abertos). Para item com produção aberta,
+// a view daria prod_real_min negativo; aqui o cálculo é pelo log e sempre ≥ 0.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp } from './load.mjs';
 
 const CAP = 12 * 3600 * 1000;
+const MIN = 60 * 1000;
 function app() { return loadApp({ KPI_LIVE_CAP_MS: CAP }); }
-const ev = (tipo, ts) => ({ tipo, ts }); // ts em epoch ms
-function eqAnchor(a, kind, since) { assert.ok(a, 'âncora não-nula'); assert.equal(a.kind, kind); assert.equal(a.since, since); }
+// Eventos com ts em epoch ms (kpiCarregarLive já converte com new Date(ts).getTime()).
+const ev = (tipo, ts) => ({ tipo, ts });
+const near = (a, b, tol = 0.05) => Math.abs(a - b) < tol;
 
-test('anchor: produção aberta (termina em prod_inicio) -> rodando desde o prod_inicio', () => {
+test('buckets: produção finalizada (fechada) -> aberto=false, prodMin = fim-inicio', () => {
   const ctx = app();
-  eqAnchor(ctx.kpiLiveAnchorFromEvents([ev('setup_inicio', 1000), ev('setup_fim', 2000), ev('prod_inicio', 3000)]), 'rodando', 3000);
+  const b = ctx.kpiLiveBuckets([ev('setup_inicio', 0), ev('setup_fim', 60 * 1000), ev('prod_inicio', 2 * MIN), ev('prod_fim', 12 * MIN)], 99 * MIN);
+  assert.equal(b.aberto, false);
+  assert.ok(near(b.setupMin, 1), 'setup 1min: ' + b.setupMin);
+  assert.ok(near(b.prodMin, 10), 'prod 10min: ' + b.prodMin);
+  assert.ok(near(b.parMin, 0));
 });
 
-test('anchor: produção finalizada (prod_fim depois) -> null', () => {
+test('buckets: produção ABERTA com parada fechada -> prod positivo (caso que dava negativo na view)', () => {
   const ctx = app();
-  assert.equal(ctx.kpiLiveAnchorFromEvents([ev('prod_inicio', 3000), ev('prod_fim', 9000)]), null);
+  // prod_inicio@0; roda 20min; parada 20->23min (fechada); volta; agora=25min.
+  const events = [ev('prod_inicio', 0), ev('parada_inicio', 20 * MIN), ev('parada_fim', 23 * MIN)];
+  const b = ctx.kpiLiveBuckets(events, 25 * MIN);
+  assert.equal(b.aberto, true);
+  assert.ok(near(b.prodMin, 22), 'prod = 20 (antes da parada) + 2 (após retomar) = 22: ' + b.prodMin);
+  assert.ok(near(b.parMin, 3), 'parada fechada 3min: ' + b.parMin);
+  assert.ok(b.prodMin > 0, 'nunca negativo');
 });
 
-test('anchor: setup aberto -> rodando desde o setup_inicio', () => {
+test('buckets: setup aberto -> setupMin cresce até agora, aberto=true', () => {
   const ctx = app();
-  eqAnchor(ctx.kpiLiveAnchorFromEvents([ev('setup_inicio', 5000)]), 'rodando', 5000);
+  const b = ctx.kpiLiveBuckets([ev('setup_inicio', 0)], 5 * MIN);
+  assert.equal(b.aberto, true);
+  assert.ok(near(b.setupMin, 5), 'setup 5min: ' + b.setupMin);
 });
 
-test('anchor: parada em curso -> parada desde o parada_inicio', () => {
+test('buckets: parado -> produção até a parada + parada aberta até agora', () => {
   const ctx = app();
-  eqAnchor(ctx.kpiLiveAnchorFromEvents([ev('prod_inicio', 3000), ev('lancamento', 4000), ev('parada_inicio', 6000)]), 'parada', 6000);
+  const b = ctx.kpiLiveBuckets([ev('prod_inicio', 0), ev('parada_inicio', 10 * MIN)], 15 * MIN);
+  assert.equal(b.aberto, true);
+  assert.ok(near(b.prodMin, 10), 'prod 10min: ' + b.prodMin);
+  assert.ok(near(b.parMin, 5), 'parada aberta 5min: ' + b.parMin);
 });
 
-test('anchor: parada encerrada na fase produção volta a rodando desde o parada_fim', () => {
+test('buckets: segmento aberto há >12h = esquecido (não soma o segmento aberto)', () => {
   const ctx = app();
-  eqAnchor(ctx.kpiLiveAnchorFromEvents([ev('prod_inicio', 3000), ev('parada_inicio', 6000), ev('parada_fim', 8000)]), 'rodando', 8000);
+  const b = ctx.kpiLiveBuckets([ev('prod_inicio', 0)], 13 * 3600 * 1000);
+  assert.equal(b.aberto, true);
+  assert.equal(b.prodMin, 0, 'segmento aberto >12h ignorado');
 });
 
-test('anchor: parada encerrada na fase setup volta a em_setup (rodando)', () => {
+test('buckets: reabertura zera o estado (sem bloco aberto depois dela)', () => {
   const ctx = app();
-  eqAnchor(ctx.kpiLiveAnchorFromEvents([ev('setup_inicio', 1000), ev('parada_inicio', 2000), ev('parada_fim', 3000)]), 'rodando', 3000);
+  const b = ctx.kpiLiveBuckets([ev('prod_inicio', 0), ev('prod_fim', 10 * MIN), ev('reabertura', 11 * MIN)], 20 * MIN);
+  assert.equal(b.aberto, false);
+  assert.ok(near(b.prodMin, 10));
 });
 
-test('anchor: reabertura zera o estado -> null (sem bloco aberto)', () => {
+test('buckets: lancamento/observacao não mudam o estado (produção segue aberta)', () => {
   const ctx = app();
-  assert.equal(ctx.kpiLiveAnchorFromEvents([ev('prod_inicio', 3000), ev('prod_fim', 9000), ev('reabertura', 10000)]), null);
+  const b = ctx.kpiLiveBuckets([ev('prod_inicio', 0), ev('lancamento', 2 * MIN), ev('observacao', 3 * MIN), ev('setup_lancamento', 4 * MIN)], 10 * MIN);
+  assert.equal(b.aberto, true);
+  assert.ok(near(b.prodMin, 10), 'prod 10min: ' + b.prodMin);
 });
 
-test('anchor: lancamento/observacao não mexem no estado (segue rodando)', () => {
+test('somaLog: soma os itens abertos de window._kpiLive (até nowMs)', () => {
   const ctx = app();
-  eqAnchor(ctx.kpiLiveAnchorFromEvents([ev('prod_inicio', 3000), ev('setup_lancamento', 3500), ev('lancamento', 4000), ev('observacao', 4500)]), 'rodando', 3000);
-});
-
-test('soma: rodando há ~2h -> ~120 min; parada há ~30min -> ~30 min', () => {
-  const ctx = app();
-  const now = Date.now();
+  const now = 30 * MIN;
   ctx.window._kpiLive = {
-    A: { kind: 'rodando', since: now - 2 * 3600 * 1000 },
-    B: { kind: 'parada', since: now - 30 * 60 * 1000 }
+    A: { events: [ev('prod_inicio', 0)] },                 // 30min prod
+    B: { events: [ev('setup_inicio', 0), ev('setup_fim', 5 * MIN), ev('prod_inicio', 5 * MIN), ev('parada_inicio', 20 * MIN)] } // 5 setup, 15 prod, 10 par
   };
-  const r = ctx.kpiLiveSoma(['A', 'B']);
-  assert.ok(Math.abs(r.rodMin - 120) < 0.5, 'rodMin ~120: ' + r.rodMin);
-  assert.ok(Math.abs(r.parMin - 30) < 0.5, 'parMin ~30: ' + r.parMin);
+  const s = ctx.kpiLiveSomaLog(['A', 'B'], now);
+  assert.ok(near(s.setupMin, 5), 'setup 5: ' + s.setupMin);
+  assert.ok(near(s.prodMin, 45), 'prod 30+15=45: ' + s.prodMin);
+  assert.ok(near(s.parMin, 10), 'par 10: ' + s.parMin);
 });
 
-test('soma: bloco aberto há >12h é esquecido (não entra)', () => {
-  const ctx = app();
-  const now = Date.now();
-  ctx.window._kpiLive = { A: { kind: 'rodando', since: now - 13 * 3600 * 1000 } };
-  assert.equal(ctx.kpiLiveSoma(['A']).rodMin, 0);
-});
-
-test('soma: opId sem âncora e lista vazia -> zero', () => {
+test('somaLog: id sem âncora e lista vazia -> zero', () => {
   const ctx = app();
   ctx.window._kpiLive = {};
-  let r = ctx.kpiLiveSoma(['X']); assert.equal(r.rodMin, 0); assert.equal(r.parMin, 0);
-  r = ctx.kpiLiveSoma([]); assert.equal(r.rodMin, 0); assert.equal(r.parMin, 0);
+  let s = ctx.kpiLiveSomaLog(['X'], 10 * MIN);
+  assert.equal(s.setupMin, 0); assert.equal(s.prodMin, 0); assert.equal(s.parMin, 0);
+  s = ctx.kpiLiveSomaLog([], 10 * MIN);
+  assert.equal(s.prodMin, 0);
 });
