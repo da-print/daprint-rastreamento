@@ -6739,6 +6739,14 @@ async function apManualRegistrar(opId){
   try{
     var res=await supabaseClient.rpc('apontamento_manual',{p_operacao:opId,p_bloco:bloco,p_ini:ini.toISOString(),p_fim:fim.toISOString(),p_metros:m,p_operador:oper,p_motivo:null});
     if(res.error)throw res.error;
+    // Lote: o lançamento manual de PRODUÇÃO fecha só a op da LÍDER; oferecer finalizar o lote inteiro
+    // (fecha os membros com a metragem da teia), igual ao "Finalizar lote" do fluxo ao vivo. §36
+    if(bloco==='producao' && opM && opM.lote_id && opM.lote_lider){
+      if(confirm('Este é o item LÍDER de um lote.\n\nFinalizar o LOTE inteiro agora? Os outros itens serão fechados com a metragem da teia e cada um segue sozinho para a próxima fase.')){
+        try{ var rl=await supabaseClient.rpc('finalizar_lote',{p_lote:opM.lote_id}); if(rl&&rl.error)throw rl.error; }
+        catch(e2){ var m2=(e2.message||e2)+''; if(/finalizar_lote|PGRST202|function|does not exist/i.test(m2)) alert('Precisa aplicar o 49_producao_lotes_apontamento.sql (função finalizar_lote).'); else alert('O lançamento foi gravado, mas não foi possível finalizar o lote.\n'+m2); }
+      }
+    }
     var r=ITENS.find(function(x){return x.key===AP_KEY;}); await apCarregar(r);
   }catch(e){
     var msg=(e.message||e)+'';
