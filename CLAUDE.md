@@ -1770,8 +1770,14 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   arredondamento, N<itens, zero) e `rjElegivel`/`rjGrupoOperadorMonta`. Suíte **93/93**; 4 scripts inline parseiam.
 - **VALIDADO em homologação (2026-12-27):** `48_` aplicado em homolog + seed de 3 itens compatíveis
   (`seed_lote_homolog.sql`, fora do Git, grupo `HOMOLOG-IMP`). Gestor **montou um lote** de 3 itens pela tela
-  (RPC `montar_lote` OK, `producao_lotes`/`lote_itens`/`lote_id` gravados, líder marcado). Falta só a
-  conferência visual do **desfazer/remover** (botão recém-adicionado). **Produção: nada aplicado nem publicado.**
+  (RPC `montar_lote` OK), o badge **🔗 clicável** apareceu nos 3, o popup **Gerenciar lote** (remover/desfazer)
+  abre, e a **caixa de seleção some** no item já em lote (correto: item em lote não é oferecido p/ "Rodar junto"
+  nem p/ Mover/Finalizar §34; gerencia-se pelo 🔗). **Produção: nada aplicado nem publicado.**
+- **Correções pós-revisão (2026-12-27):** (1) **fail-open** — a trava "depois de iniciado só gestor" dependia de
+  `producao_lotes.status` (que só muda na fase 2); agora `cancelar_lote`/`remover_item_lote` (no `48_`) travam as
+  ops e recusam o não-gestor se **alguma op-membro já saiu de `aguardando`**, e a UI (`rjGerenciar`) deriva
+  `iniciado` do estado real das ops. **Reaplicar o `48_` em homolog** (idempotente). (2) **badge não aparecia** —
+  `processarTudo` remontava `r.opAtual` sem `loteId` e `mkEntry` não copiava `lote_id`/`lote_lider`; corrigido.
 - **Fase 2** = apontamento do lote (conduz setup+produção, atribui aos membros ao finalizar).
   **Fase 3** = KPI/custo rateado (sensível — adaptar as views com testes antes).
 
