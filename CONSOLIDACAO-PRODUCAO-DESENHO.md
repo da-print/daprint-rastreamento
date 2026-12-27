@@ -203,3 +203,57 @@ aceita:** a **cadeia parcial para membros** (passo 4 do fluxo: abrir a próxima 
 **ficou de fora** — exige lógica cross-OS no `APONT_ESTADO`, de maior risco. Hoje os membros avançam **ao
 finalizar o lote** (cada op membro → finalizada → próxima fase individual). Se quiser a cadeia parcial, vira uma
 fase 2b. KPI/custo rateado = fase 3.
+
+---
+
+## 11. Fase 3 — KPI / custo / margem rateados no lote (DESENHO, 2026-12-27)
+
+**Status: só desenho. Nada aplicado/publicado.** Decisões abaixo travadas com o usuário.
+
+### 11.0 O problema (como a `v_operacao_kpi` lê o lote hoje)
+A **líder** carrega o apontamento real da teia (setup/produção/paradas/metros); os **membros** recebem só
+`lancamento` (metros da teia) + `prod_fim` **sem `prod_inicio`**. Logo, por op:
+- **Tempo** (setup/prod/parada): 100% na líder, **0** nos membros (`dur_apont` precisa do par início/fim).
+- **`qtd_real`** (= Σ `lancamento`): a teia aparece em **cada** op do lote (líder e membros) → somar as N OS
+  **triplica** o substrato físico (que foi uma passada).
+- **`desp_setup_real`** (= Σ `setup_fim`): só na líder.
+- Efeito: tempo concentrado na OS da líder; substrato contado N×; **custo/margem por OS errados** (líder paga
+  N× o substrato p/ 1× a receita; membros pagam ~0).
+
+### 11.1 Decisão — rateio por CARREIRAS (travado)
+Fração do item `i`: **`f_i = carreiras_item_i / Σ carreiras_item`** (de `lote_itens`). Reflete a ocupação física
+da bobina; quem ocupou 1 carreira paga 1 carreira cheia da teia mesmo produzindo menos (a sobreprodução do item
+curto vira **desperdício dele** — coerente com a decisão 7 da fase 1, "sobra fica com o item"). Rejeitado: rateio
+por etiquetas (subcusteia o item curto e esconde a sobreprodução).
+
+### 11.2 Modelo — redistribuir a passada da líder entre TODOS os itens do lote (líder incluída)
+Pegar os valores REAIS da passada (na líder) e multiplicar por `f_i`, de forma que a **soma reconcilie**:
+- **Por máquina**: Σ = a passada real **uma vez** (a máquina rodou uma vez).
+- **Por OS**: cada OS recebe a **sua fatia**.
+
+Por métrica (real):
+- **Tempo** setup/prod/parada do membro `i` = `f_i × total_da_líder`.
+- **Metros reais** (`qtd_real`) = `f_i × metros_da_teia` (Σ = teia, uma vez; substitui a teia-em-cada-op).
+- **Desp. setup real** = `f_i × desp_setup_da_líder`.
+- **Estimados** (`qtd_est`, `prod_est_min`, `vel_est`, `qtd_rodar_est`, `desp_*_est`): **mantém o de cada op**
+  (já individuais). O lote tende a aparecer mais eficiente que a estimativa solo (setup compartilhado) — correto.
+- **Custo real** (`custoRealOS`): herda — hora-máquina usa o tempo rateado; materiais escalam pelos metros
+  rateados (Σ substrato = a teia, uma vez).
+- **Desperdício/ m² / MP**: usam a `qtd_real` já rateada (a 1ª etapa em metro via `kOsMetros`); o item curto
+  mostra desperdício maior (sua sobra).
+
+### 11.3 Onde implementar (recomendação, a confirmar na implementação)
+Espelhar a §37 ("correção na fonte"), **sem mexer na lógica da `v_operacao_kpi`**:
+1. **Aditivo no banco** (migration nova, idempotente): expor **`lote_id`/`lote_lider`** na `v_operacao_kpi`
+   (2 colunas de `ordem_operacoes`; nenhum cálculo da view muda).
+2. **Frontend**: carregar `lote_itens` (`carreiras_item`) junto do KPI + helper **puro**
+   `kpiRateioLote(ops, loteItens)` que reescreve os campos reais das ops do lote por `f_i` logo após montar
+   `KPI_OPS`. Todos os consumidores (cards, por máquina/operador/OS, popup, PDF, `custoRealOS`, OEE,
+   "Por matéria-prima") passam a ler os valores já rateados — ponto único. OS **sem lote**: inalteradas.
+
+### 11.4 Riscos / testes
+- Não regredir OS fora de lote (o helper só toca ops com `lote_id`).
+- Reconciliação: Σ por máquina = passada real uma vez; Σ substrato = a teia.
+- Testes Camada B do `kpiRateioLote` (fração, soma, N itens, carreiras desiguais, lote de 1, sem `lote_itens`)
+  antes de publicar; a view só ganha colunas (checar com os testes de estrutura A/B).
+- `custoRealOS` e "Por matéria-prima" devem usar a `qtd_real` já rateada (conferir os pontos de consumo).
