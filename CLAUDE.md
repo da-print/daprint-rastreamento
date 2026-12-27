@@ -1763,12 +1763,17 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
 - **`app.html`:** botão **"Rodar junto"** na barra de seleção do painel (§34), popup de montagem (largura,
   carreiras total, distribuição sugerida ∝ qtd e editável, sobra por item visível), validação de
   compatibilidade (mesma MP + passo + grupo + etapa aguardando + em metros), chama `montar_lote`. Badge 🔗
-  no item em lote. Probe `window._loteReady`. Funções puras `loteDistribuiCarreiras`/`loteMetros`/`loteApropria`.
+  **clicável** no item em lote → popup **"Gerenciar lote"** (`rjGerenciar`): remover item (`remover_item_lote`)
+  ou desfazer o lote inteiro (`cancelar_lote`) — decisão 7.7 (antes do setup livre; depois só gestor; a RPC é a
+  barreira real). Probe `window._loteReady`. Puras `loteDistribuiCarreiras`/`loteMetros`/`loteApropria`.
 - **Testes:** `tests/js/lote.test.mjs` (Camada B, 10) cobre a apropriação (exemplo 214/3 carreiras, sobra,
   arredondamento, N<itens, zero) e `rjElegivel`/`rjGrupoOperadorMonta`. Suíte **93/93**; 4 scripts inline parseiam.
-- **PENDENTE fase 1:** aplicar o `48_` em homologação + validação visual/E2E da montagem (não exercível por
-  unit test). **Fase 2** = apontamento do lote (conduz setup+produção, atribui aos membros ao finalizar).
-  **Fase 3** = KPI/custo rateado (sensível — adaptar as views com testes antes). Nada aplicado no banco ainda.
+- **VALIDADO em homologação (2026-12-27):** `48_` aplicado em homolog + seed de 3 itens compatíveis
+  (`seed_lote_homolog.sql`, fora do Git, grupo `HOMOLOG-IMP`). Gestor **montou um lote** de 3 itens pela tela
+  (RPC `montar_lote` OK, `producao_lotes`/`lote_itens`/`lote_id` gravados, líder marcado). Falta só a
+  conferência visual do **desfazer/remover** (botão recém-adicionado). **Produção: nada aplicado nem publicado.**
+- **Fase 2** = apontamento do lote (conduz setup+produção, atribui aos membros ao finalizar).
+  **Fase 3** = KPI/custo rateado (sensível — adaptar as views com testes antes).
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
