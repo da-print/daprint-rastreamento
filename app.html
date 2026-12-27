@@ -4723,7 +4723,8 @@ async function rjGerenciar(loteId){
     if(ir.error)throw ir.error;
     var itens=ir.data||[];
     var podeGer=!!window._podeEditar||rjGrupoOperadorMonta(lote.grupo);
-    var iniciado=(lote.status!=='aberto');
+    // "iniciado" pelo estado REAL das ops (o lote.status pode seguir 'aberto' até a fase 2) — espelha a RPC.
+    var iniciado=(lote.status!=='aberto')||itens.some(function(it){return (((it.ordem_operacoes||{}).status)||'aguardando')!=='aguardando';});
     var info='<div style="font-size:12px;color:var(--text3);margin-bottom:8px">'+apEsc(dispNome?dispNome(lote.grupo):lote.grupo)+' · status <b>'+apEsc(lote.status)+'</b> · '+apFmt(lote.largura_mm)+' mm · '+lote.carreiras+' carreiras · passo '+apFmt(lote.passo_mm)+' mm</div>';
     var linhas=itens.map(function(it){
       var od=it.ordens||{}, oo=it.ordem_operacoes||{};
