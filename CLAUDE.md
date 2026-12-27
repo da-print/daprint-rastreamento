@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-22.
+Última atualização: 2026-12-27.
 
 ## 1. Visão geral
 
@@ -1746,12 +1746,29 @@ Dois pontos observados pelo usuário após publicar, ambos ligados ao **operador
   **`itemVisivelOperador(r)`** (grupo permitido + sub fixada) usado **tanto no `renderStats` quanto no
   filtro do painel** (antes o filtro do painel tinha a lógica embutida; agora é fonte única). Camada B 74/74.
 
-### Investigação em andamento — consolidar pedidos numa única produção (lote)
-Decidido seguir pela **opção 1 (lote de produção)**, com desenho antes do código. Escopo acordado
-(2026-12-22): consolida **produtos diferentes** que compartilham **mesmo substrato e mesma largura** (ex.:
-largura 214, 2 carreiras, **cada carreira com um SKU**); compartilham **setup e produção** e isso **se estende
-às demais fases** do roteiro (corte, revisão). **Montagem:** no **digital**, o **operador** pode montar; nos
-**demais grupos**, só **gestor/editor**. Ainda sem implementação — aguarda documento de desenho/aprovação.
+### Consolidar pedidos numa única produção (lote) — FASE 1 construída (2026-12-27)
+Decidido seguir pela **opção 1 (lote de produção)**. Desenho completo e aprovado em
+`CONSOLIDACAO-PRODUCAO-DESENHO.md` (7 decisões travadas). Decisões-chave: consolida itens de **mesma MP,
+mesma largura e MESMO PASSO**; **apropriação "somar e distribuir nas carreiras"** (o item pode ocupar >1
+carreira; metros da teia = o item mais apertado; sobra = sobreprodução do menor); **consolidação POR FASE**
+(ao finalizar a etapa os itens voltam a individuais; remonta na fase seguinte); **montagem:** digital →
+operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais grupos → só gestor/editor.
+
+**Fase 1 (modelo + montagem, SEM apontamento) — construída na branch, NÃO aplicada/publicada:**
+- **`48_producao_lotes.sql`** (+ rollback): tabelas `producao_lotes`/`lote_itens`, colunas
+  `ordem_operacoes.lote_id`/`lote_lider` (nullable → `NULL` = fluxo de hoje, intocado), flag
+  `maquinas_grupos.operador_monta_lote` (seed DIGITAL na 1ª aplicação), RLS, e RPCs SECURITY DEFINER
+  `montar_lote`/`cancelar_lote`/`remover_item_lote` (autz própria: operador só no digital com a flag).
+  Idempotente. **Não re-estima ops nem aponta** (fase 2 fará isso).
+- **`app.html`:** botão **"Rodar junto"** na barra de seleção do painel (§34), popup de montagem (largura,
+  carreiras total, distribuição sugerida ∝ qtd e editável, sobra por item visível), validação de
+  compatibilidade (mesma MP + passo + grupo + etapa aguardando + em metros), chama `montar_lote`. Badge 🔗
+  no item em lote. Probe `window._loteReady`. Funções puras `loteDistribuiCarreiras`/`loteMetros`/`loteApropria`.
+- **Testes:** `tests/js/lote.test.mjs` (Camada B, 10) cobre a apropriação (exemplo 214/3 carreiras, sobra,
+  arredondamento, N<itens, zero) e `rjElegivel`/`rjGrupoOperadorMonta`. Suíte **93/93**; 4 scripts inline parseiam.
+- **PENDENTE fase 1:** aplicar o `48_` em homologação + validação visual/E2E da montagem (não exercível por
+  unit test). **Fase 2** = apontamento do lote (conduz setup+produção, atribui aos membros ao finalizar).
+  **Fase 3** = KPI/custo rateado (sensível — adaptar as views com testes antes). Nada aplicado no banco ainda.
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
