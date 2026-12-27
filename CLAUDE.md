@@ -1788,6 +1788,12 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   lote. `app.html`: item **líder** mostra "Apontamento do lote" e, em produção, **"Finalizar lote"** (`apFinalizarLote`
   → RPC, mesmas travas de metragem/zerada do Finalizar normal) + banner; item **membro** no painel mostra "🔗 em
   lote" (sem botão) e no modal um aviso "conduzido pela líder". Decisões 10.1–10.4 (§desenho). Suíte 93/93.
+  **Lançamento manual na líder (2026-12-27):** o `apManualRegistrar`, após um bloco de **produção** na op
+  **líder** de um lote, pergunta "Finalizar o LOTE inteiro?" e chama `finalizar_lote` (o manual fecha só a op da
+  líder; sem isso os membros ficavam abertos e o painel "quebrava" — líder avança sozinha, sobra 'lote de N-1').
+  **`finalizar_lote` ficou resiliente:** NÃO retorna cedo quando `producao_lotes.status='finalizado'` — os guards
+  por-op garantem a idempotência e uma nova chamada fecha **membros atrasados** (antes, uma líder fechada por fora
+  deixava os membros presos). **Reaplicar o `49_` em homolog.**
   **Pendente:** validar em homolog com o seed (aplicar `49_`); a **cadeia parcial para membros** (abrir a próxima
   fase de cada membro já ao lançar, antes de finalizar) ficou de fora — hoje os membros avançam **ao finalizar o
   lote** (cada op membro → finalizada → próxima fase individual). **Produção: nada aplicado nem publicado.**
