@@ -1791,6 +1791,13 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   **Pendente:** validar em homolog com o seed (aplicar `49_`); a **cadeia parcial para membros** (abrir a próxima
   fase de cada membro já ao lançar, antes de finalizar) ficou de fora — hoje os membros avançam **ao finalizar o
   lote** (cada op membro → finalizada → próxima fase individual). **Produção: nada aplicado nem publicado.**
+- **Linha combinada do lote no painel (2026-12-27, só frontend):** um lote de ≥2 itens vira **UMA linha** com os
+  itens empilhados por coluna (pedido-item, cliente, produto, entrega, saldo, M/L) e colunas de nível-lote uma vez
+  (MP, status "… · lote de N", máquina, tempo), com **um** "Apontamento do lote" + **um** "Ações". Funções
+  `mapLinhasPainel`/`linhaLoteHtml`/`abrirAcoesLote` (painel) e `mapLinhasImpressao`/`linhaLoteImpressaoHtml`
+  (impressão/PDF). Para os membros ficarem na mesma fila, o `renderPainel` faz os membros **herdarem a
+  sub-máquina/grupo da líder** (visual; não grava). "Ações" do lote abre submenu por item (reusa `abrirAcoes`) +
+  Gerenciar lote (`rjGerenciar`). Totais da barra de carga seguem por item (b.lista intacto). Suíte 93/93.
 - **Fase 3** = KPI/custo rateado (sensível — adaptar as views para dividir tempo/metros/substrato da líder entre os
   membros pela fração de carreiras, lendo `lote_itens`, sem duplicar; testes antes).
 

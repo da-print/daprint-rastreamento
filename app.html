@@ -3987,6 +3987,35 @@ function linhaImpressaoHtml(r){
   partes.push('</tr>');
   return partes.join('');
 }
+// LOTE na impressão: uma linha com os itens empilhados (§36), espelhando o painel.
+function linhaLoteImpressaoHtml(membros){
+  function col(arr){return arr.join('<div style="border-top:1px dashed #ccc;margin:2px 0"></div>');}
+  var lider=membros.filter(function(x){return x.opAtual&&x.opAtual.loteLider;})[0]||membros[0];
+  var pedCol=col(membros.map(function(x){return apEsc(''+x.pedido);}));
+  var itCol=col(membros.map(function(x){return padItem3(x.item);}));
+  var paCol=col(membros.map(function(x){return apEsc(x.produto||'');}));
+  var cliCol=col(membros.map(function(x){return apEsc(x.clienteNome||'');}));
+  var descCol=col(membros.map(function(x){return apEsc((x.produtoDesc||'').split(' - ').slice(1).join(' - '));}));
+  var mpCol=apEsc(MP_NOME_POR_PA[lider.produto]||'');
+  var qtdCol=col(membros.map(function(x){return fmtQtd(x.saldo);}));
+  var unCol=col(membros.map(function(x){return apEsc(x.um||'');}));
+  var entCol=col(membros.map(function(x){return fmtData(x.entrega);}));
+  var pendAll=[]; membros.forEach(function(x){var p=PEND[x.pedido+'|'+x.item]||[]; if(p.length)pendAll=pendAll.concat(p);});
+  var obs=pendAll.length?apEsc(pendAll.map(function(p){return p.tipo;}).join(', ')):'-';
+  return '<tr class="lote-print"><td>🔗 '+pedCol+'</td><td>'+itCol+'</td><td>'+paCol+'</td>'+
+    '<td class="cli-trunc">'+cliCol+'</td><td>'+descCol+'</td><td>'+mpCol+'</td>'+
+    '<td style="text-align:right">'+qtdCol+'</td><td>'+unCol+'</td><td>'+entCol+'</td><td>'+obs+'</td></tr>';
+}
+function mapLinhasImpressao(lista){
+  var out=[],done={};
+  lista.forEach(function(r){
+    var lid=r.opAtual&&r.opAtual.loteId;
+    if(lid&&!done[lid]){ var membros=lista.filter(function(x){return x.opAtual&&x.opAtual.loteId===lid;}); if(membros.length>=2){done[lid]=true; out.push(linhaLoteImpressaoHtml(membros)); return;} }
+    if(lid&&done[lid]) return;
+    out.push(linhaImpressaoHtml(r));
+  });
+  return out.join('');
+}
 
 function blocoGrupoImpressaoHtml(g,itensGrupo,gInfo){
   var dataEmissao=new Date().toLocaleDateString('pt-BR');
@@ -4011,11 +4040,11 @@ function blocoGrupoImpressaoHtml(g,itensGrupo,gInfo){
     chaves.forEach(function(s){
       var lista=porSub[s].slice().sort(ordComparePainel);
       out.push('<tr class="sub-row"><td colspan="10">&gt; '+s+' - '+lista.length+' pedido(s)</td></tr>');
-      out.push(lista.map(linhaImpressaoHtml).join(''));
+      out.push(mapLinhasImpressao(lista));
     });
   }else{
     var lista2=itensGrupo.slice().sort(ordComparePainel);
-    out.push(lista2.map(linhaImpressaoHtml).join(''));
+    out.push(mapLinhasImpressao(lista2));
   }
   out.push('</tbody></table>');
   out.push('<div class="rodape-impressao"><span>Total: '+totalPorUnidadeImpressao(itensGrupo)+'</span><span>PCP - '+dataEmissao+'</span></div>');
@@ -4250,6 +4279,79 @@ function linhaHtml(r,draggable){
     '</tr>';
 }
 
+// ===== LOTE: uma única linha com os N itens empilhados por coluna (visual; §36) =====
+// Colapsa os membros de um lote numa linha combinada; mantém o render normal p/ o resto.
+function mapLinhasPainel(lista,draggable){
+  var out=[], done={};
+  lista.forEach(function(r){
+    var lid=r.opAtual&&r.opAtual.loteId;
+    if(lid&&!done[lid]){
+      var membros=lista.filter(function(x){return x.opAtual&&x.opAtual.loteId===lid;});
+      if(membros.length>=2){ done[lid]=true; out.push(linhaLoteHtml(membros,draggable)); return; }
+    }
+    if(lid&&done[lid]) return; // membro já incluído na linha combinada
+    out.push(linhaHtml(r,draggable));
+  });
+  return out.join('');
+}
+function linhaLoteHtml(membros,draggable){
+  var lider=membros.filter(function(x){return x.opAtual&&x.opAtual.loteLider;})[0]||membros[0];
+  var lid=lider.opAtual.loteId, lent=lider.apEntry||null;
+  function col(arr){return arr.join('<div style="border-top:1px dashed var(--border);margin:3px 0"></div>');}
+  var ger=(window._podeEditar||rjGrupoOperadorMonta(lider.grupo))
+    ? '<span role="button" tabindex="0" title="Gerenciar lote (desfazer / remover item)" style="cursor:pointer;color:var(--accent)" onclick="rjGerenciar('+jsAttr(lid)+')">🔗</span> '
+    : '<span title="Lote de produção" style="color:var(--accent)">🔗</span> ';
+  var pedCol=ger+col(membros.map(function(x){return (x.prioridade?'<span title="Prioridade" style="color:var(--accent);font-weight:800;margin-right:3px">❗</span>':'')+apEsc(x.pedido+'-'+x.item);}));
+  var cliCol=col(membros.map(function(x){return apEsc(x.clienteNome||'');}));
+  var prodCol=col(membros.map(function(x){return apEsc(x.produto||'')+'<div class="desc">'+apEsc((x.produtoDesc||'').split(' - ').slice(1).join(' - '))+'</div>';}));
+  var mpCol=apEsc(MP_NOME_POR_PA[lider.produto]||'');
+  var entCol=col(membros.map(function(x){return apEsc(fmtData(x.entrega));}));
+  var saldoCol=col(membros.map(function(x){return (x.saldo!=null?apEsc(fmtQtd(x.saldo)+' '+(x.um||'')):'');}));
+  var mlCol=col(membros.map(function(x){var u=(x.apEntry&&x.apEntry.unidadeEst==='un')?'un':'m/l';var v=(typeof mlExibido==='function')?mlExibido(x):null;return v!=null?(apEsc(fmtQtd(v))+' '+u):'—';}));
+  var tempo=(lider.status==='EM_PRODUCAO'&&typeof tempoExibido==='function')?formatarTempo(tempoExibido(lider)):null;
+  var tempoCell=tempo?'<span class="tempo-tag">'+tempo+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
+  var lstatus=lent?(AP_STATUS_LABEL[lent.status]||lent.status):'Aguardando';
+  var statusCell='<span class="ap-badge '+((lent&&AP_SUB_CLASS[lent.status])||'ap-b-aguard')+'" style="font-size:10px;white-space:nowrap">'+apEsc(lstatus)+' · lote de '+membros.length+'</span>';
+  var btns='';
+  if(lider.status==='EM_PRODUCAO'&&grupoApontamentoOn(lider.grupo)&&(typeof perm!=='function'||perm('acao_apontar'))){
+    btns+='<button class="btn-apontar" onclick="abrirApontamento(\''+lider.key+'\')"><i class="ti ti-stopwatch"></i> Apontamento do lote</button>';
+  }
+  btns+='<button class="btn-carr" title="Ações" onclick="abrirAcoesLote('+jsAttr(lid)+')" style="width:auto;gap:5px;padding:6px 10px">'+
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span style="font-size:12px">Ações</span></button>';
+  var maqCell=(lider.sub?'<div class="campo-leitura" style="margin-bottom:4px">'+apEsc(lider.sub)+'</div>':'')+btns;
+  var pendAll=[]; membros.forEach(function(x){var p=(typeof PEND!=='undefined'&&PEND)?(PEND[x.pedido+'|'+x.item]||[]):[]; if(p&&p.length)pendAll=pendAll.concat(p);});
+  var obsCell=pendAll.length?apEsc(pendAll.map(function(p){return p.tipo;}).join(', ')):'sem observação';
+  return '<tr class="lote-row" style="background:rgba(197,46,53,.045)" title="Lote de '+membros.length+' itens rodando juntos">'+
+    '<td style="vertical-align:top">'+pedCol+'</td>'+
+    '<td style="vertical-align:top">'+cliCol+'</td>'+
+    '<td style="vertical-align:top">'+prodCol+'</td>'+
+    '<td style="vertical-align:top">'+mpCol+'</td>'+
+    '<td style="vertical-align:top">'+entCol+'</td>'+
+    '<td style="vertical-align:top">'+saldoCol+'</td>'+
+    '<td style="vertical-align:top">'+mlCol+'</td>'+
+    '<td style="vertical-align:top"><span style="color:var(--text3);font-size:10px">—</span></td>'+
+    '<td style="vertical-align:top">'+tempoCell+'</td>'+
+    '<td style="vertical-align:top">'+statusCell+'</td>'+
+    '<td style="vertical-align:top">'+maqCell+'</td>'+
+    '<td style="vertical-align:top" class="'+(pendAll.length?'pcp-obs-pend':'pcp-obs-vazio')+'">'+obsCell+'</td>'+
+    '</tr>';
+}
+// Ações do lote: submenu por item (reusa abrirAcoes) + Gerenciar lote (rjGerenciar).
+function abrirAcoesLote(loteId){
+  var membros=ITENS.filter(function(x){return x.opAtual&&x.opAtual.loteId===loteId;});
+  var o=document.getElementById('modal-acoes-lote');
+  if(!o){o=document.createElement('div');o.id='modal-acoes-lote';o.className='modal-overlay';o.style.display='none';o.onclick=function(e){if(e.target===o)o.style.display='none';};document.body.appendChild(o);}
+  var linhas=membros.map(function(x){
+    return '<tr><td>'+apEsc(x.pedido+'-'+x.item)+'</td><td>'+apEsc(x.produto||'')+'</td>'+
+      '<td style="text-align:right"><button class="btn-sec" style="width:auto;margin:0;padding:4px 10px" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\';abrirAcoes(\''+x.key+'\')">Ações</button></td></tr>';
+  }).join('');
+  o.innerHTML='<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;font-size:16px">Ações do lote</h3><button class="carr-x" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\'">✕</button></div>'+
+    '<div class="ap-hint" style="margin-bottom:8px">Ações por item do lote (ficha, configurações da OS, pendência, prioridade):</div>'+
+    '<table class="tbl" style="width:100%;font-size:12.5px"><tbody>'+linhas+'</tbody></table>'+
+    '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px"><button class="btn-sec" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\'">Fechar</button>'+
+    '<button class="btn-primary" style="background:var(--accent)" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\';rjGerenciar('+jsAttr(loteId)+')">Gerenciar lote</button></div></div>';
+  o.style.display='flex';
+}
 function theadPainelHtml(itens){
   return '<thead><tr>'+
     '<th>'+(itens.some(loteElegivel)?'<input type="checkbox" class="lote-todos" title="Selecionar todos desta lista" onchange="loteMarcarTodos(this)">':'')+'Pedido-Item</th><th>Cliente</th><th>Produto</th><th>Matéria-prima</th><th>Entrega</th><th>Saldo</th><th>M/L</th><th>M/L rest.</th><th>Tempo rest.</th><th>Status</th><th>Máquina</th><th>Obs</th>'+
@@ -4257,7 +4359,7 @@ function theadPainelHtml(itens){
 }
 function tabelaHtml(itens,draggable){
   if(!itens.length)return'<div class="vazio">Nenhum item nesta categoria.</div>';
-  return '<table>'+theadPainelHtml(itens)+'<tbody>'+itens.map(function(r){return linhaHtml(r,draggable);}).join('')+'</tbody></table>';
+  return '<table>'+theadPainelHtml(itens)+'<tbody>'+mapLinhasPainel(itens,draggable)+'</tbody></table>';
 }
 // Um cabecalho por grupo; cada sub-maquina e um <tbody> aberto por uma faixa.
 function tabelaSubsHtml(blocos){
@@ -4266,11 +4368,17 @@ function tabelaSubsHtml(blocos){
     return '<tbody><tr class="sub-band"><td colspan="12">'+
       (b.lista.some(loteElegivel)?'<input type="checkbox" class="lote-sub" title="Selecionar todos desta máquina" onchange="loteMarcarTodos(this)">':'')+
       apEsc(b.nome)+'<span class="sub-qtd">'+b.lista.length+' itens</span>'+barraCargaHtml(b.horas,b.ml)+'</td></tr>'+
-      b.lista.map(function(r){return linhaHtml(r,true);}).join('')+'</tbody>';
+      mapLinhasPainel(b.lista,true)+'</tbody>';
   }).join('')+'</table>';
 }
 
 function renderPainel(){
+  // Lote (§36): membros herdam a sub-máquina/grupo da LÍDER (rodam juntos) — caem na mesma
+  // fila e são renderizados como UMA linha combinada (linhaLoteHtml). Visual; não grava nada.
+  (function(){ if(typeof ITENS==='undefined'||!ITENS)return; var byLote={};
+    ITENS.forEach(function(r){var l=r.opAtual&&r.opAtual.loteId; if(l)(byLote[l]=byLote[l]||[]).push(r);});
+    Object.keys(byLote).forEach(function(l){var ms=byLote[l]; var ld=ms.filter(function(x){return x.opAtual.loteLider;})[0]||ms[0];
+      ms.forEach(function(x){ if(x!==ld){ x.sub=ld.sub; x.grupo=ld.grupo; } }); }); })();
   renderStats();
   atualizarOpcoesMaquina();
   atualizarOpcoesSubmaquina();
