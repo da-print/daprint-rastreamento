@@ -4314,7 +4314,7 @@ function linhaLoteHtml(membros,draggable){
   var statusCell='<span class="ap-badge '+((lent&&AP_SUB_CLASS[lent.status])||'ap-b-aguard')+'" style="font-size:10px;white-space:nowrap">'+apEsc(lstatus)+' · lote de '+membros.length+'</span>';
   var btns='';
   if(lider.status==='EM_PRODUCAO'&&grupoApontamentoOn(lider.grupo)&&(typeof perm!=='function'||perm('acao_apontar'))){
-    btns+='<button class="btn-apontar" onclick="abrirApontamento(\''+lider.key+'\')"><i class="ti ti-stopwatch"></i> Apontamento do lote</button>';
+    btns+='<button class="btn-apontar" onclick="abrirApontamento('+jsAttr(lider.key)+')"><i class="ti ti-stopwatch"></i> Apontamento do lote</button>';
   }
   btns+='<button class="btn-carr" title="Ações" onclick="abrirAcoesLote('+jsAttr(lid)+')" style="width:auto;gap:5px;padding:6px 10px">'+
     '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span style="font-size:12px">Ações</span></button>';
@@ -4343,7 +4343,7 @@ function abrirAcoesLote(loteId){
   if(!o){o=document.createElement('div');o.id='modal-acoes-lote';o.className='modal-overlay';o.style.display='none';o.onclick=function(e){if(e.target===o)o.style.display='none';};document.body.appendChild(o);}
   var linhas=membros.map(function(x){
     return '<tr><td>'+apEsc(x.pedido+'-'+x.item)+'</td><td>'+apEsc(x.produto||'')+'</td>'+
-      '<td style="text-align:right"><button class="btn-sec" style="width:auto;margin:0;padding:4px 10px" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\';abrirAcoes(\''+x.key+'\')">Ações</button></td></tr>';
+      '<td style="text-align:right"><button class="btn-sec" style="width:auto;margin:0;padding:4px 10px" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\';abrirAcoes('+jsAttr(x.key)+')">Ações</button></td></tr>';
   }).join('');
   o.innerHTML='<div class="modal-box" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0;font-size:16px">Ações do lote</h3><button class="carr-x" onclick="document.getElementById(\'modal-acoes-lote\').style.display=\'none\'">✕</button></div>'+
     '<div class="ap-hint" style="margin-bottom:8px">Ações por item do lote (ficha, configurações da OS, pendência, prioridade):</div>'+
