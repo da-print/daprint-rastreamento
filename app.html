@@ -4197,7 +4197,13 @@ function linhaHtml(r,draggable){
     maquinaCell='<button class="btn-reabrir" onclick="'+_reab+'"><i class="ti ti-arrow-back-up"></i> Reabrir</button>';
   }
   if(r.status==='EM_PRODUCAO'&&grupoApontamentoOn(r.grupo)&&(typeof perm!=='function'||perm('acao_apontar'))){
-    maquinaCell+='<button class="btn-apontar" onclick="abrirApontamento(\''+r.key+'\')"><i class="ti ti-stopwatch"></i> Apontamento</button>';
+    // Lote (§36 fase 2): o membro NÃO aponta sozinho — o apontamento é conduzido pela op líder.
+    var _emLote=!!(r.opAtual&&r.opAtual.loteId), _ehLider=_emLote&&!!r.opAtual.loteLider;
+    if(_emLote&&!_ehLider){
+      maquinaCell+='<span class="campo-leitura" title="Este item roda em lote — aponte pela op líder" style="color:var(--accent)">🔗 em lote</span>';
+    }else{
+      maquinaCell+='<button class="btn-apontar" onclick="abrirApontamento(\''+r.key+'\')"><i class="ti ti-stopwatch"></i> Apontamento'+(_ehLider?' do lote':'')+'</button>';
+    }
   }
   // Botao unico "Ações": junta Ver ficha, Configurações da OS, Pendência e Prioridade
   // (o Apontamento fica a parte). Mostra para EM_PRODUCAO/EM_CARTEIRA quando ha alguma
@@ -6644,6 +6650,8 @@ function apMetricsHtml(op,unit){
 function apRenderOp(r,op,estado){
   var modo=AP_MODOS[op.grupo]||'fixo';
   var disp=(typeof dispNome==='function'&&dispNome(op.grupo))||op.grupo;
+  // Lote (§36 fase 2): a LÍDER conduz; o membro não aponta sozinho.
+  var ehLiderLote=!!(op.lote_id&&op.lote_lider), ehMembroLote=!!(op.lote_id&&!op.lote_lider);
   function head(badgeHtml,extraChip){
     return '<div class="apx-ophead"><span class="apx-rail"></span>'+
       '<span class="apx-opname">'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</span>'+
@@ -6663,6 +6671,10 @@ function apRenderOp(r,op,estado){
   if(!grupoApontamentoOn(op.grupo)){
     return '<div class="ap-op">'+head('<span class="apx-badge apx-b-aguard" style="margin-left:auto">Programação manual</span>')+
       '<div class="apx-opbody"><div class="ap-est ap-hint">Grupo com apontamento <b>desligado</b> — produção programada manualmente pelo gestor, sem apontamento. Ligue em <b>Máquinas → Apontamento ativo</b> quando o operador estiver pronto.</div></div></div>';
+  }
+  if(ehMembroLote){
+    return '<div class="ap-op">'+head('<span class="apx-badge apx-b-aguard" style="margin-left:auto">Em lote</span>')+
+      '<div class="apx-opbody"><div class="ap-est ap-hint">🔗 Este item roda em <b>lote de produção</b>, conduzido pela op <b>líder</b>. Aponte o setup/produção pela líder; ao <b>Finalizar lote</b>, este item recebe a sua parte automaticamente e segue sozinho para a próxima fase.</div></div></div>';
   }
   var ev=apEventos(op.id);
   var unit=apUnidadeLabel(op);
@@ -6712,6 +6724,7 @@ function apRenderOp(r,op,estado){
     var _roloSemEpr=apRoloOn(op)&&!(AP_EPR>0);
     fb='<div class="apx-progress">'+apIcon('play')+'<span>Produzido: <b>'+apFmt(somaL)+' '+apEsc(unit)+'</b>'+apRolosSuf(somaL,op)+' <span style="opacity:.75">(meta a rodar '+apFmt(op.qtd_rodar_est!=null?op.qtd_rodar_est:op.qtd_est)+')</span></span><span>Tempo produtivo: <b>'+apTimerSpan(apUltTs(ev,'prod_inicio'),apParadasRodada(ev))+'</b></span></div>'+
       (_roloSemEpr?'<div class="ap-est ap-hint" style="color:var(--warn)">Produto sem “etiquetas por rolo” cadastrado — apontando em metros. Cadastre na ficha para apontar em rolos.</div>':'')+
+      (ehLiderLote?'<div class="ap-est ap-hint" style="color:var(--accent)">🔗 Lote de produção — os metros lançados valem para a <b>teia inteira</b>; ao <b>Finalizar lote</b>, cada item recebe a sua parte e segue sozinho para a próxima fase.</div>':'')+
       (lancChips?'<div class="ap-est">'+lancChips+'</div>':'');
     var mot = '<select class="ap-sel" id="ap-mot-'+op.id+'">'+AP_MOTIVOS.map(function(m){return '<option>'+apEsc(m)+'</option>';}).join('')+'</select>';
     var lancIn = _roloProd
@@ -6721,7 +6734,9 @@ function apRenderOp(r,op,estado){
       : '<input class="ap-input" id="ap-lq-'+op.id+'" type="number" min="0" placeholder="'+apEsc(unit)+' deste trecho">';
     acoes = lancIn+'<button class="ap-btn" onclick="apLancar(\''+op.id+'\')">'+apIcon('play')+' Lançar</button>'+
       vsep+mot+'<button class="ap-btn-sec" onclick="apParada(\''+op.id+'\')">'+apIcon('pause')+' Parada</button>'+
-      '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')">'+apIcon('stop')+' Finalizar</button>';
+      (ehLiderLote
+        ? '<button class="ap-btn" onclick="apFinalizarLote('+jsAttr(op.lote_id)+')">'+apIcon('stop')+' Finalizar lote</button>'
+        : '<button class="ap-btn" onclick="apFinalizarProducao(\''+op.id+'\')">'+apIcon('stop')+' Finalizar</button>');
   } else if(op.status==='parado'){
     var emSetupPar=!apTemProdInicio(ev);  // sem prod_inicio -> parada durante o SETUP
     var ultPar=ev.filter(function(x){return x.tipo==='parada_inicio';}).slice(-1)[0];
@@ -6800,6 +6815,26 @@ async function apFinalizarProducao(opId){
     if(!confirm('Nenhuma metragem foi lançada — a produção ficará ZERADA.\n\nFinalizar mesmo assim? (use apenas quando a produção foi atendida sem metragem, ex.: a partir de estoque.)'))return;
   }
   await apAcao(opId,'prod_fim');
+}
+// Finalizar o LOTE inteiro (líder + membros) numa transação (RPC finalizar_lote, 49_).
+// Mesmas travas do Finalizar normal: metragem não lançada bloqueia; produção zerada confirma.
+// Ao fim, fecha o modal e recarrega (os itens saem de produção e seguem individuais na próxima fase).
+async function apFinalizarLote(loteId){
+  var op=AP_OPS.find(function(o){return o.lote_id===loteId&&o.lote_lider;})||AP_OPS.find(function(o){return o.lote_id===loteId;});
+  if(op){
+    var q=apProdQtd(op.id);
+    if(q&&q>0){ alert('Você digitou uma quantidade que ainda não foi lançada.\n\nClique em "Lançar" antes de finalizar o lote.'); return; }
+    var jaProd=apSomaLanc(apEventos(op.id));
+    if(!(jaProd>0)){
+      if(!confirm('Nenhuma metragem foi lançada — a produção do lote ficará ZERADA.\n\nFinalizar o lote mesmo assim? (use apenas quando a produção foi atendida sem metragem, ex.: a partir de estoque.)'))return;
+    }
+  }
+  if(!confirm('Finalizar o LOTE inteiro? Todos os itens serão finalizados, cada um recebe a sua parte e segue sozinho para a próxima fase.'))return;
+  try{
+    var res=await supabaseClient.rpc('finalizar_lote',{p_lote:loteId});
+    if(res&&res.error)throw res.error;
+    fecharApontamento();
+  }catch(e){ var m=(e.message||e)+''; if(/finalizar_lote|PGRST202|function|does not exist/i.test(m)) alert('Precisa aplicar o 49_producao_lotes_apontamento.sql (função finalizar_lote).'); else alert('Não foi possível finalizar o lote.\n'+m); }
 }
 // Lançar TRECHO de setup (setup_lancamento) — igual ao Lançar da produção.
 async function apSetupLancar(opId){

@@ -1778,8 +1778,21 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   ops e recusam o não-gestor se **alguma op-membro já saiu de `aguardando`**, e a UI (`rjGerenciar`) deriva
   `iniciado` do estado real das ops. **Reaplicar o `48_` em homolog** (idempotente). (2) **badge não aparecia** —
   `processarTudo` remontava `r.opAtual` sem `loteId` e `mkEntry` não copiava `lote_id`/`lote_lider`; corrigido.
-- **Fase 2** = apontamento do lote (conduz setup+produção, atribui aos membros ao finalizar).
-  **Fase 3** = KPI/custo rateado (sensível — adaptar as views com testes antes).
+- **Fase 2 construída (2026-12-27) — branch, NÃO aplicada/publicada:** apontamento do lote conduzido pela
+  op **líder**; membros não apontam sozinhos. **`49_producao_lotes_apontamento.sql`** (+ rollback): RPC
+  `finalizar_lote(p_lote)` SECURITY DEFINER (gate gestor/editor OU operador do grupo com `operador_monta_lote`;
+  idempotente) — fecha a produção real na líder (`prod_fim` + `status_operacao_log`) e, para cada membro, grava
+  `lancamento` (metros da teia) + `prod_fim` **sem `prod_inicio`** (tempo de produção 0 → não duplica tempo de
+  máquina), recalcula status e marca `producao_lotes.status='finalizado'`. Usa a GUC `app.apont_manual='1'`
+  (padrão do `apontamento_manual`); **NÃO** altera `aplicar_apontamento`/`status_operacao_log` nem o fluxo fora de
+  lote. `app.html`: item **líder** mostra "Apontamento do lote" e, em produção, **"Finalizar lote"** (`apFinalizarLote`
+  → RPC, mesmas travas de metragem/zerada do Finalizar normal) + banner; item **membro** no painel mostra "🔗 em
+  lote" (sem botão) e no modal um aviso "conduzido pela líder". Decisões 10.1–10.4 (§desenho). Suíte 93/93.
+  **Pendente:** validar em homolog com o seed (aplicar `49_`); a **cadeia parcial para membros** (abrir a próxima
+  fase de cada membro já ao lançar, antes de finalizar) ficou de fora — hoje os membros avançam **ao finalizar o
+  lote** (cada op membro → finalizada → próxima fase individual). **Produção: nada aplicado nem publicado.**
+- **Fase 3** = KPI/custo rateado (sensível — adaptar as views para dividir tempo/metros/substrato da líder entre os
+  membros pela fração de carreiras, lendo `lote_itens`, sem duplicar; testes antes).
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 

@@ -192,6 +192,14 @@ Views passam a ratear tempo/metros/substrato da líder entre os membros pela fra
 sem duplicar, e sem regredir OS fora de lote. Testes antes de publicar.
 
 ### Riscos específicos da fase 2
-- Não duplicar tempo de máquina: membros recebem só `lancamento` (quantidade), nunca `prod_inicio/fim`.
+- Não duplicar tempo de máquina: membros recebem `lancamento` (quantidade) + `prod_fim` para finalizar, **sem `prod_inicio`** (sem par → tempo de produção 0).
 - Finalizar lote deve ser atômico (RPC, em transação) e idempotente.
 - A líder carrega o consumo até a fase 3 — deixar explícito no modal/KPI ("lote conduzido pela líder").
+
+### Estado da implementação da fase 2 (2026-12-27)
+Construída na branch `feat/acoes-prioridade` (NÃO aplicada/publicada): `49_producao_lotes_apontamento.sql`
+(RPC `finalizar_lote`) + frontend (líder "Finalizar lote", membro em leitura "🔗 em lote"). **Mudança de escopo
+aceita:** a **cadeia parcial para membros** (passo 4 do fluxo: abrir a próxima fase de cada membro já ao lançar)
+**ficou de fora** — exige lógica cross-OS no `APONT_ESTADO`, de maior risco. Hoje os membros avançam **ao
+finalizar o lote** (cada op membro → finalizada → próxima fase individual). Se quiser a cadeia parcial, vira uma
+fase 2b. KPI/custo rateado = fase 3.
