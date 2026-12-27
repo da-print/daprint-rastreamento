@@ -2010,6 +2010,7 @@ async function recarregarDoBanco(silencioso, light){
           var produzido=ev.filter(function(e){return e.tipo==='lancamento';}).reduce(function(s,e){return s+(Number(e.qtd)||0);},0);
           return {opId:op.id,grupo:op.grupo,maquina:op.maquina||null,status:op.status,carreiras:op.carreiras,
             qtdEst:op.qtd_est,qtdRodar:op.qtd_rodar_est,unidadeEst:op.unidade_est,setupEst:op.setup_est_min,setupDesp:op.desp_setup_est,prodEst:op.prod_est_min,produzido:produzido,
+            loteId:op.lote_id||null,loteLider:!!op.lote_lider,
             timerSince:since,timerSub:sub,paradaMotivo:motivo,parcial:!!parcial};
         }
         function nLancOp(id){ return (evByOp[id]||[]).filter(function(e){return e.tipo==='lancamento';}).length; }
@@ -2563,7 +2564,7 @@ function processarTudo(){
       apManual:apManual,
       temApontFin:!!(ae&&ae.gruposFinalizados&&ae.gruposFinalizados.length),
       apFinalizado:!!(ae&&ae.temOps&&ae.todasFinalizadas),
-      opAtual:(apEntryMain?{opId:apEntryMain.opId,carreiras:apEntryMain.carreiras,unidadeEst:apEntryMain.unidadeEst,status:apEntryMain.status}:((ae&&ae.opAtual)||null)),
+      opAtual:(apEntryMain?{opId:apEntryMain.opId,carreiras:apEntryMain.carreiras,unidadeEst:apEntryMain.unidadeEst,status:apEntryMain.status,loteId:apEntryMain.loteId||null,loteLider:!!apEntryMain.loteLider}:((ae&&ae.opAtual)||null)),
       estPorGrupo:(ae&&ae.estPorGrupo)||null,
       pedidoCliente:calc.pedidoCliente||it.pedidoClienteAberto||null
     }));
@@ -2577,7 +2578,7 @@ function processarTudo(){
           clienteCnpj:cli.cnpj||null, vendedor:cli.vendedor||null,
           status:'EM_PRODUCAO', grupo:pe.grupo, grupoOriginal:pe.grupo, sub:pe.maquina||'',
           ordem:null, prioridade:!!(ov&&ov.prioridade), imagens:null, hasOverride:false, obs:'', finalizadoManual:false,
-          apEntry:pe, opAtual:{opId:pe.opId,carreiras:pe.carreiras,unidadeEst:pe.unidadeEst,status:pe.status},
+          apEntry:pe, opAtual:{opId:pe.opId,carreiras:pe.carreiras,unidadeEst:pe.unidadeEst,status:pe.status,loteId:pe.loteId||null,loteLider:!!pe.loteLider},
           pedidoCliente:calc.pedidoCliente||it.pedidoClienteAberto||null
         }));
       }
