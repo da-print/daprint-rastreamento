@@ -142,3 +142,56 @@ Tabelas novas (migration dedicada, ex.: `48_producao_lotes.sql`, idempotente):
 - Atribuição tempo/metros consistente entre painel, KPI e custo (fonte única).
 - Produção/apontamento legados intocados (`lote_id` nulo = fluxo de hoje).
 - Arredondamento de carreiras inteiras sempre gera alguma sobreprodução — tornar visível, não esconder.
+
+## 10. Fase 2 — apontamento do lote (desenho detalhado, 2026-12-27)
+
+Decisões travadas (recomendadas, aprovadas pelo usuário):
+
+| # | Tema | Decisão |
+|---|------|---------|
+| 10.1 | Registro do apontamento | **Líder conduz**: setup/produção/paradas reais ficam na op **líder**; rateio por item = **fase 3**. |
+| 10.2 | Finalização | **Lote inteiro de uma vez** (a teia roda junta); cada item segue sozinho na próxima fase. |
+| 10.3 | Sobreprodução | **Fica com o item**, sem realocar (produziu − pedido = sobra registrada, não re-locada). |
+| 10.4 | UX | **Líder conduz** (botão Apontamento, lista de membros no modal); membros em leitura com 🔗. |
+
+### Princípio
+Reaproveitar o apontamento atual **sem reescrevê-lo**. Tudo é dirigido pela op `lote_lider`.
+Os membros não têm apontamento próprio enquanto no lote — "seguem a líder". `lote_id` nulo = fluxo de hoje.
+
+### Fluxo
+1. **Iniciar setup** (líder): escolhe a sub-máquina → re-snapshot da velocidade na líder (como hoje). Lote → `em_producao`.
+2. **Trechos de setup / parada** (líder): igual ao apontamento atual.
+3. **Iniciar produção** (líder).
+4. **Lançar metros da TEIA** (uma vez, na líder). Isso abre em **parcial** a próxima fase de **cada** item do lote (cadeia, por item).
+5. **Parada/Retomar** (líder): paradas são do conjunto.
+6. **Finalizar lote** → RPC `finalizar_lote(p_lote)`: marca cada membro `finalizada` com a sua quantidade; marca o lote `finalizado`. Cada item volta a individual para a próxima fase (remontar é opcional lá).
+
+### Apropriação no finalizar
+- `linhas = metros_lançados ÷ passo`; etiquetas do item *i* = `carreiras_item_i × linhas`.
+- cada item fica com as suas etiquetas; a **sobra** (etiquetas − pedido) é sobreprodução dele, não re-locada.
+- setup e paradas ficam na líder (consumo concentrado até a fase 3 ratear).
+
+### Banco (aditivo, idempotente — provável `49_`)
+- RPC **`finalizar_lote(p_lote uuid)`** SECURITY DEFINER, gate = `posso_editar() OR (grupo_na_minha_maquina AND operador_monta_lote)`:
+  valida lote `em_producao`/`aberto`, lê o apontamento real da líder, para **cada membro** grava a quantidade
+  (`lancamento` com as etiquetas→metros do item, **sem** `prod_inicio/fim` → não duplica tempo) e marca `finalizada`;
+  marca `producao_lotes.status='finalizado'`. Idempotente (se já finalizado, no-op).
+- **`producao_lotes.status` → `em_producao`** no 1º `setup_inicio`/`prod_inicio` da líder (fecha o fail-open da fase 1 de forma positiva, além da trava por estado real já aplicada).
+- Sem mudar `aplicar_apontamento`/`status_operacao_log` para o caso **não-lote**; o caminho de lote só acrescenta a transição de status do lote.
+
+### Frontend (`app.html`)
+- Modal de apontamento da **líder**: cabeçalho "Lote de N itens" (pedido-item, carreiras, etiquetas previstas, sobra).
+- **Lançar metros** = metros da teia; prévia converte para etiquetas por item.
+- Botão **Finalizar lote** (no lugar do Finalizar normal quando a op é líder) → `finalizar_lote`.
+- Itens **membros** no painel: badge 🔗 + "conduzido pela líder «ped-item»", **sem** botão Apontamento próprio
+  (a etapa parcial da próxima fase aparece normalmente quando a líder lança).
+- Degradação: se a RPC `finalizar_lote` não existir, avisa p/ aplicar o `49_` (como nos demais).
+
+### KPI/custo = fase 3
+Views passam a ratear tempo/metros/substrato da líder entre os membros pela fração de carreiras (lendo `lote_itens`),
+sem duplicar, e sem regredir OS fora de lote. Testes antes de publicar.
+
+### Riscos específicos da fase 2
+- Não duplicar tempo de máquina: membros recebem só `lancamento` (quantidade), nunca `prod_inicio/fim`.
+- Finalizar lote deve ser atômico (RPC, em transação) e idempotente.
+- A líder carrega o consumo até a fase 3 — deixar explícito no modal/KPI ("lote conduzido pela líder").
