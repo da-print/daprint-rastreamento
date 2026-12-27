@@ -3958,9 +3958,18 @@ function totalPorUnidadeImpressao(itens){
     if(!isNaN(n)){var u=r.um||'?';tots[u]=(tots[u]||0)+n;}
   });
   var partes=Object.keys(tots).map(function(u){return fmtQtd(tots[u])+' '+u;});
-  // mesmo M/L exibido no painel (respeita Configuracoes da OS), nao o da planilha
-  var ml=0,un=0;
-  itens.forEach(function(r){var v=mlExibido(r)||0; if(mlUnidadeExibida(r)==='un')un+=v; else ml+=v;});
+  // mesmo M/L exibido no painel (respeita Configuracoes da OS), nao o da planilha.
+  // Lote: todos rodam a MESMA teia -> conta UMA vez pelo maior (nao soma os membros).
+  var ml=0,un=0,seenL={};
+  itens.forEach(function(r){
+    var lid=r.opAtual&&r.opAtual.loteId;
+    if(lid){ if(seenL[lid])return; seenL[lid]=true;
+      var ms=itens.filter(function(x){return x.opAtual&&x.opAtual.loteId===lid;});
+      var mm=0,mu='m'; ms.forEach(function(x){var v=mlExibido(x)||0; if(v>mm){mm=v; mu=mlUnidadeExibida(x);}});
+      if(mu==='un')un+=mm; else ml+=mm; return;
+    }
+    var v=mlExibido(r)||0; if(mlUnidadeExibida(r)==='un')un+=v; else ml+=v;
+  });
   if(ml>0)partes.push(fmtQtd(ml)+' M/L');
   if(un>0)partes.push(fmtQtd(un)+' batidas/páginas');
   return partes.join(' | ')||'-';
@@ -4280,6 +4289,22 @@ function linhaHtml(r,draggable){
 }
 
 // ===== LOTE: uma única linha com os N itens empilhados por coluna (visual; §36) =====
+// Carga da fila: no lote os itens rodam a MESMA teia (uma passada), então NÃO soma o M/L
+// nem o tempo dos membros — conta o lote UMA vez pelo MAIOR (a teia = o item mais longo).
+function cargaFila(lista){
+  var ml=0,horas=0,seen={};
+  lista.forEach(function(r){
+    var lid=r.opAtual&&r.opAtual.loteId;
+    if(lid){
+      if(seen[lid])return; seen[lid]=true;
+      var ms=lista.filter(function(x){return x.opAtual&&x.opAtual.loteId===lid;});
+      var mMl=0,mH=0; ms.forEach(function(x){var v=mlExibido(x)||0; if(v>mMl)mMl=v; var t=tempoExibido(x)||0; if(t>mH)mH=t;});
+      ml+=mMl; horas+=mH; return;
+    }
+    ml+=mlExibido(r)||0; horas+=(tempoExibido(r)||0);
+  });
+  return {ml:ml,horas:horas};
+}
 // Colapsa os membros de um lote numa linha combinada; mantém o render normal p/ o resto.
 function mapLinhasPainel(lista,draggable){
   var out=[], done={};
@@ -4307,7 +4332,10 @@ function linhaLoteHtml(membros,draggable){
   var mpCol=apEsc(MP_NOME_POR_PA[lider.produto]||'');
   var entCol=col(membros.map(function(x){return apEsc(fmtData(x.entrega));}));
   var saldoCol=col(membros.map(function(x){return (x.saldo!=null?apEsc(fmtQtd(x.saldo)+' '+(x.um||'')):'');}));
-  var mlCol=col(membros.map(function(x){var u=(x.apEntry&&x.apEntry.unidadeEst==='un')?'un':'m/l';var v=(typeof mlExibido==='function')?mlExibido(x):null;return v!=null?(apEsc(fmtQtd(v))+' '+u):'—';}));
+  // No lote todos rodam a MESMA teia (uma passada) — mostra UM valor (o maior = teia), não soma.
+  var _ulL=(lider.apEntry&&lider.apEntry.unidadeEst==='un')?'un':'m/l';
+  var _teia=0; membros.forEach(function(x){var v=(typeof mlExibido==='function')?(mlExibido(x)||0):0; if(v>_teia)_teia=v;});
+  var mlCol=apEsc(fmtQtd(_teia))+' '+_ulL+'<div style="color:var(--text3);font-size:10px">teia (todos juntos)</div>';
   var tempo=(lider.status==='EM_PRODUCAO'&&typeof tempoExibido==='function')?formatarTempo(tempoExibido(lider)):null;
   var tempoCell=tempo?'<span class="tempo-tag">'+tempo+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
   var lstatus=lent?(AP_STATUS_LABEL[lent.status]||lent.status):'Aguardando';
@@ -4412,8 +4440,7 @@ function renderPainel(){
     var itens=porGrupo[g];
     var gInfo=gInfoDe(g);
     var recolhido=gruposRecolhidos[g]?' recolhido':'';
-    var horasTotal=itens.reduce(function(a,r){return a+(tempoExibido(r)||0);},0);
-    var mlTotalGrupo=itens.reduce(function(a,r){return a+mlExibido(r);},0);
+    var _cgG=cargaFila(itens); var horasTotal=_cgG.horas, mlTotalGrupo=_cgG.ml;
 
     html+='<div class="grupo-card'+recolhido+'">'+
       '<div class="grupo-header" onclick="toggleGrupo(\''+g+'\')">'+
@@ -4434,9 +4461,8 @@ function renderPainel(){
       html+=barraCargaHtml(horasTotal,mlTotalGrupo,' · '+gInfo.subs.length+' máquinas no grupo');
       var blocos=chavesSub.map(function(s){
         var lista=porSub[s].slice().sort(ordComparePainel);
-        return {nome:s,lista:lista,
-          horas:lista.reduce(function(a,r){return a+(tempoExibido(r)||0);},0),
-          ml:lista.reduce(function(a,r){return a+mlExibido(r);},0)};
+        var cg=cargaFila(lista);
+        return {nome:s,lista:lista,horas:cg.horas,ml:cg.ml};
       });
       html+='<div class="table-wrap">'+tabelaSubsHtml(blocos)+'</div>';
     }else{

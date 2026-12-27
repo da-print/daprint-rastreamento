@@ -1797,7 +1797,10 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   `mapLinhasPainel`/`linhaLoteHtml`/`abrirAcoesLote` (painel) e `mapLinhasImpressao`/`linhaLoteImpressaoHtml`
   (impressão/PDF). Para os membros ficarem na mesma fila, o `renderPainel` faz os membros **herdarem a
   sub-máquina/grupo da líder** (visual; não grava). "Ações" do lote abre submenu por item (reusa `abrirAcoes`) +
-  Gerenciar lote (`rjGerenciar`). Totais da barra de carga seguem por item (b.lista intacto). Suíte 93/93.
+  Gerenciar lote (`rjGerenciar`). **M/L do lote = a TEIA (um valor só = o maior membro), não a soma** — os
+  itens rodam juntos numa passada; o total da barra de carga/impressão conta o lote **uma vez** pelo maior
+  (M/L e tempo), via helper `cargaFila` (painel) e colapso em `totalPorUnidadeImpressao` (o **saldo** por item
+  continua somando — são pedidos distintos). Suíte 93/93.
 - **Fase 3** = KPI/custo rateado (sensível — adaptar as views para dividir tempo/metros/substrato da líder entre os
   membros pela fração de carreiras, lendo `lote_itens`, sem duplicar; testes antes).
 
