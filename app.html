@@ -1992,7 +1992,7 @@ async function recarregarDoBanco(silencioso, light){
     // Estado do APONTAMENTO por pedido|item: a etapa atual dirige a fila do item.
     // (try/catch: se a camada de apontamento ainda nao existir, nao quebra o load.)
     APONT_ESTADO={};
-    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={};
+    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={}; window.LOTE_FRAC={};
     try{
       var aOrd=await _pOrdens;
       var aOps=await _pOps;
@@ -2005,14 +2005,17 @@ async function recarregarDoBanco(silencioso, light){
         var _li=await _pLoteItens, _pl=await _pLotes;
         if(_li&&!_li.error&&_pl&&!_pl.error){
           var _passoLote={}; (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;});
+          var _carrSoma={};  // Σ carreiras do lote (p/ a fração de ocupação f_i = carreiras_item ÷ Σ)
+          (_li.data||[]).forEach(function(it){ _carrSoma[it.lote_id]=(_carrSoma[it.lote_id]||0)+(Number(it.carreiras_item)||0); });
           (_li.data||[]).forEach(function(it){
             var pm=_passoLote[it.lote_id]||0, c=Number(it.carreiras_item)||1, out=Number(it.qtd_est)||0;
             if(pm>0&&c>0){ var need=out*pm/c; if(LOTE_TEIA[it.lote_id]==null)LOTE_TEIA[it.lote_id]=0; if(need>LOTE_TEIA[it.lote_id])LOTE_TEIA[it.lote_id]=need; }
-            if(it.operacao_id!=null){ LOTE_OF_OP[it.operacao_id]=it.lote_id; LOTE_CARR[it.operacao_id]=Number(it.carreiras_item)||0; }
+            if(it.operacao_id!=null){ LOTE_OF_OP[it.operacao_id]=it.lote_id; LOTE_CARR[it.operacao_id]=Number(it.carreiras_item)||0;
+              var soma=_carrSoma[it.lote_id]||0; LOTE_FRAC[it.operacao_id]=soma>0?((Number(it.carreiras_item)||0)/soma):0; }
           });
           (aOps.data||[]).forEach(function(o){ if(o.lote_id&&o.lote_lider)LOTE_LIDER_OP[o.lote_id]=o.id; });
         }
-      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; }
+      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.LOTE_FRAC={}; }
       if(!aOrd.error&&!aOps.error){
         var opsPorOrdem={};
         (aOps.data||[]).forEach(function(o){(opsPorOrdem[o.ordem_id]=opsPorOrdem[o.ordem_id]||[]).push(o);});
@@ -3388,6 +3391,31 @@ function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByO
         o.qtd_est=num(o.qtd_est)*s; o.qtd_rodar_est=num(o.qtd_rodar_est)*s;
         o.prod_est_min=num(o.prod_est_min)*s; o.desp_prod_est=num(o.desp_prod_est)*s;
       }
+      o._lote=lid; o._loteLider=(o.operacao_id===liderId);
+    });
+  });
+  return ops;
+}
+// Lote — CUSTO/MARGEM real (decisão do usuário "Ratear o custo", 2026-12-28): ao contrário do KPI de
+// DESEMPENHO (apropriação, que mostra a passada INTEIRA em cada item), o CUSTO de máquina/substrato da
+// passada é RATEADO entre os produtos pela OCUPAÇÃO DE CARREIRAS f_i = carreiras_item ÷ Σ carreiras. Assim
+// cada OS do lote paga só a SUA fração do tempo/metros reais, e a soma das N OS = a passada UMA vez (sem
+// cobrar N×). Reescreve o REAL de cada op do lote (líder incluído) = f_i × real do líder; o estimado da
+// ficha (via custoProduto no custoRealOS) não é tocado. PURA p/ teste. Degrada sem os mapas/líder.
+function kpiLoteRatearCusto(ops, loteByOp, liderByLote, fracByOp){
+  if(!ops||!ops.length)return ops;
+  var num=function(x){return Number(x)||0;};
+  var byId={}; ops.forEach(function(o){ if(o&&o.operacao_id!=null)byId[o.operacao_id]=o; });
+  var grupos={};
+  ops.forEach(function(o){ var lid=o&&loteByOp?loteByOp[o.operacao_id]:null; if(lid!=null)(grupos[lid]=grupos[lid]||[]).push(o); });
+  Object.keys(grupos).forEach(function(lid){
+    var liderId=liderByLote?liderByLote[lid]:null, lider=(liderId!=null)?byId[liderId]:null;
+    if(!lider)return;                              // líder fora do período → não rateia (degrada)
+    var rl={setup:num(lider.setup_real_min),prod:num(lider.prod_real_min),par:num(lider.parada_min),qr:num(lider.qtd_real),ds:num(lider.desp_setup_real)};
+    grupos[lid].forEach(function(o){
+      var f=num(fracByOp?fracByOp[o.operacao_id]:0); if(f<=0)return;   // sem fração → não mexe
+      o.setup_real_min=rl.setup*f; o.prod_real_min=rl.prod*f; o.parada_min=rl.par*f;
+      o.qtd_real=rl.qr*f; o.desp_setup_real=rl.ds*f;
       o._lote=lid; o._loteLider=(o.operacao_id===liderId);
     });
   });
@@ -8203,7 +8231,7 @@ async function mrCarregar(){
   var precoMap={}; precos.forEach(function(p){precoMap[p.pedido+'|'+p.item]=p;});
   // apontamento (custo REAL): linhas de v_operacao_kpi agrupadas por pedido+item
   var kpiByOs={}; try{ var kr=(await lerTabelaCompleta('v_operacao_kpi','*',['pedido','item'])).data||[];
-    try{ kpiLoteApropriar(kr, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_CARR, window.OP_CARR); }catch(e){} // lote: real inteiro do líder + estimado nas carreiras do lote (igual ao KPI)
+    try{ kpiLoteRatearCusto(kr, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_FRAC); }catch(e){} // lote: CUSTO rateado por ocupação de carreiras (cada OS paga a SUA fração da passada; soma = 1 passada)
     kr.forEach(function(o){ var k=o.pedido+'|'+o.item; (kpiByOs[k]=kpiByOs[k]||[]).push(o); }); }catch(e){}
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){

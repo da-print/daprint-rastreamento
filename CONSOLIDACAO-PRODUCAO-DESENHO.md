@@ -228,8 +228,8 @@ aconteceu na passada, **não** com uma fatia dividida:
 - **ESTIMADO** reapropriado às **carreiras do LOTE** (metros ∝ 1/carreiras): o item de 1000 et rodando em
   1 carreira estima 33 m "seco"; em 2 carreiras, metade. Assim rodado × estimado compara cada item com o plano
   NAS carreiras do lote. Setup e velocidade não escalam com carreiras.
-(A ideia anterior de **rateio por `f_i = carreiras_item/Σ`** foi **abandonada** para a exibição do KPI. `f_i`
-pode voltar só p/ o **custo de máquina** no futuro — ver 11.4.)
+(A ideia de **rateio por `f_i = carreiras_item/Σ`** foi **abandonada para a exibição do KPI** de desempenho,
+mas é exatamente a regra do **CUSTO/MARGEM real** — decisão "Ratear o custo", 2026-12-28, ver 11.5.)
 
 ### 11.2 Modelo por métrica
 - **Tempo** (setup/prod/parada) de cada item = o do líder (inteiro).
@@ -250,10 +250,24 @@ Espelha a §37 ("correção na fonte"), **sem tocar na `v_operacao_kpi`** e **se
    e na margem real (`mrCarregar`, `kpiByOs`). Dedupe pelo líder (`rowsA`) nos agregados do `renderKpiTabelas`/
    `renderKpiOperador`; a tabela por OS usa `rows` (todos). OS **sem lote**: inalteradas.
 
-### 11.4 Riscos / testes / pendências
-- Não regredir OS fora de lote (o helper só toca ops com `lote_id`).
-- `tests/js/lote_kpi.test.mjs` (6): real inteiro por item, estimado por carreiras do lote, desvio coerente,
-  setup/vel inalterados, ops fora de lote intactas, degradação. Suíte 99/99.
-- **PENDENTE (custo/margem):** o `custoRealOS` cobra o tempo INTEIRO da passada em CADA OS do lote (sem rateio),
-  então o custo de máquina do lote fica N× nos N produtos. O correto p/ **custo** (≠ do KPI de desempenho) é
-  **ratear o tempo/substrato por `f_i`** (ocupação de carreiras). Decidir e implementar à parte.
+### 11.4 Riscos / testes
+- Não regredir OS fora de lote (os helpers só tocam ops com `lote_id`).
+- `tests/js/lote_kpi.test.mjs`: KPI (real inteiro por item, estimado por carreiras do lote, desvio coerente,
+  setup/vel inalterados, ops fora de lote intactas, degradação) + CUSTO (rateio por fração, soma=1 passada,
+  estimado intacto, degradação). Suíte 103/103.
+
+### 11.5 Custo/margem do lote — RATEIO por carreiras (decisão "Ratear o custo", 2026-12-28)
+Enquanto o **KPI de desempenho** mostra a passada INTEIRA em cada item (apropriação, 11.1–11.3), o **CUSTO** de
+máquina/substrato da passada é **RATEADO** entre os produtos pela **ocupação de carreiras**:
+- `f_i = carreiras_item ÷ Σ carreiras do lote`. Ex.: carreiras 1/2/3 → `f = 1/6, 1/3, 1/2`.
+- Cada OS do lote paga `f_i ×` o real do líder (tempo de máquina e metros/substrato), então a **soma das N OS =
+  a passada UMA vez** (sem cobrar N× o mesmo tempo de máquina). O **líder também rateia** (é 1 dos produtos).
+- O **estimado** da ficha (via `custoProduto` dentro de `custoRealOS`) **não é tocado** — o rateio só mexe nos
+  campos reais que o `custoRealOS` lê (`setup_real_min`/`prod_real_min`/`parada_min`/`qtd_real`/`desp_setup_real`);
+  os materiais escalam naturalmente por `metros reais ÷ estimados`, agora com os metros reais já rateados.
+- **Implementação (SÓ FRONTEND):** mapa `LOTE_FRAC[op]` (`carreiras_item ÷ Σ`, de `lote_itens`) no
+  `recarregarDoBanco`; helper puro `kpiLoteRatearCusto(ops, loteByOp, liderByLote, fracByOp)` aplicado **só** na
+  margem/custo real (`mrCarregar`, `kpiByOs`). O KPI de desempenho segue com `kpiLoteApropriar`. O **popup de KPI
+  por OS** usa custo **estimado**, logo não é afetado.
+- **Limitação remanescente:** materiais do custo real seguem proporcionais aos metros (não consumo medido de
+  insumo); margem por faturamento parcial segue a pendência da §19.
