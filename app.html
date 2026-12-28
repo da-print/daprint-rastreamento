@@ -5299,6 +5299,7 @@ function renderMaquinas(){
         '<div class="maq-topline"><span class="ap-hint">Modo</span>'+modoSel+
           '<label class="maq-apont-lbl" title="Liga o fluxo de apontamento neste grupo; desligado = programação manual"><input type="checkbox" '+(g.apontamento_ativo?'checked':'')+' onchange="toggleApontamentoGrupo('+gi+',this.checked)"> Apontamento ativo</label>'+
           (window._roloReady?('<label class="maq-apont-lbl" title="Operador aponta a PRODUÇÃO deste grupo em rolos (o setup segue em metros). A conversão rolo→metros usa as etiquetas/rolo da ficha."><input type="checkbox" '+(g.aponta_rolo?'checked':'')+' onchange="setParamGrupoBool('+gi+',\'aponta_rolo\',this.checked)"> Apontar produção em rolo</label>'):'')+
+          (window._loteReady?('<label class="maq-apont-lbl" title="Permite que o OPERADOR deste grupo monte lote (Rodar junto). Gestor/editor montam lote em qualquer grupo, independente disto."><input type="checkbox" '+(g.operador_monta_lote?'checked':'')+' onchange="setParamGrupoBool('+gi+',\'operador_monta_lote\',this.checked)"> Operador pode montar lote</label>'):'')+
           '<button class="btn-sec" style="margin-left:auto" onclick="removerGrupoMaquina(\''+g.nome.replace(/\'/g,"")+'\')">Remover grupo</button></div>'+
         params+subsHtml+
       '</div>'):'';

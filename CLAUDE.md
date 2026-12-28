@@ -1757,8 +1757,9 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
 **Fase 1 (modelo + montagem, SEM apontamento) — construída na branch, NÃO aplicada/publicada:**
 - **`48_producao_lotes.sql`** (+ rollback): tabelas `producao_lotes`/`lote_itens`, colunas
   `ordem_operacoes.lote_id`/`lote_lider` (nullable → `NULL` = fluxo de hoje, intocado), flag
-  `maquinas_grupos.operador_monta_lote` (seed DIGITAL na 1ª aplicação), RLS, e RPCs SECURITY DEFINER
-  `montar_lote`/`cancelar_lote`/`remover_item_lote` (autz própria: operador só no digital com a flag).
+  `maquinas_grupos.operador_monta_lote` (começa DESLIGADA em todos os grupos — sem seed automático;
+  gestor liga pelo toggle "Operador pode montar lote" na aba Máquinas), RLS, e RPCs SECURITY DEFINER
+  `montar_lote`/`cancelar_lote`/`remover_item_lote` (autz própria: operador só no grupo com a flag).
   Idempotente. **Não re-estima ops nem aponta** (fase 2 fará isso).
 - **`app.html`:** botão **"Rodar junto"** na barra de seleção do painel (§34), popup de montagem (largura,
   carreiras total, distribuição sugerida ∝ qtd e editável, sobra por item visível), validação de
