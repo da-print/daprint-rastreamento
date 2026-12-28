@@ -2,9 +2,10 @@
 // No lote os itens rodam JUNTOS a mesma passada. DOIS tratamentos:
 //  • KPI de DESEMPENHO (kpiLoteApropriar): cada item mostra o REAL inteiro do líder (tempo + metros)
 //    e o ESTIMADO reapropriado às CARREIRAS DO LOTE (metros ∝ 1/carreiras). Totais deduplicam o líder.
-//  • CUSTO/MARGEM real (kpiLoteRatearCusto): o custo da passada é RATEADO por ocupação de carreiras
-//    f_i = carreiras_item ÷ Σ carreiras, para a soma das N OS = 1 passada (não cobrar N×).
-// Ambas PURAS (mapas por argumento).
+//  • CUSTO/MARGEM real (loteCustoReal): o custo da passada é APROPRIADO por ocupação de carreiras
+//    f_i = carreiras_item ÷ Σ carreiras (setup, tempo, substrato rateiam; clichê por produto fica cheio),
+//    para a soma das N OS = 1 passada (não cobrar N×).
+// Ambas PURAS.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp } from './load.mjs';
@@ -92,59 +93,50 @@ test('kpiLoteApropriar: degrada (líder fora do período) mantém os valores', (
   assert.equal(semLider[0]._lote, undefined);
 });
 
-// ===== CUSTO/MARGEM real: RATEIO por ocupação de carreiras (kpiLoteRatearCusto) =====
-// Ao contrário do KPI de desempenho, o CUSTO da passada é dividido entre os produtos por
-// f_i = carreiras_item ÷ Σ carreiras. Carreiras 1/2/3 → Σ=6 → f = 1/6, 1/3, 1/2.
-const fracFix = { a: 1/6, b: 1/3, c: 1/2 };
+// ===== CUSTO/MARGEM real: APROPRIAÇÃO por carreiras (loteCustoReal) =====
+// Pura (números). O custo real de cada item do lote é montado a partir do LÍDER, rateando por
+// f_i = carreiras_item ÷ Σ carreiras. Setup (tempo+metros), tempo de produção e SUBSTRATO (da teia
+// do lote) rateiam por f_i; os METROS DE PRODUÇÃO exibidos continuam os da teia (cheios). O clichê
+// (por produto nas carreiras do lote) e os demais materiais/faca são tratados em custoRealOSLote.
+// Líder: setup 0, prod 10 min, 35 m, desp_setup 0. Teia 660 mm, substrato R$2,00/m².
+function liderFix() { return { setup_real_min: 0, prod_real_min: 10, parada_min: 0, qtd_real: 35, desp_setup_real: 0 }; }
 
-test('kpiLoteRatearCusto: cada OS paga a SUA fração do real (tempo + metros)', () => {
+test('loteCustoReal: tempo de produção rateado por f_i (10 min → 1/6, 1/3, 1/2)', () => {
   const a = app();
-  const { ops, lote, lider } = fixture();
-  a.kpiLoteRatearCusto(ops, lote, lider, fracFix);
-  const byId = Object.fromEntries(ops.map(o => [o.operacao_id, o]));
-  near(byId.a.setup_real_min, 12 * 1/6); near(byId.a.prod_real_min, 20 * 1/6);
-  near(byId.a.parada_min, 5 * 1/6); near(byId.a.qtd_real, 35 * 1/6); near(byId.a.desp_setup_real, 3 * 1/6);
-  near(byId.b.prod_real_min, 20 * 1/3); near(byId.b.qtd_real, 35 * 1/3);
-  near(byId.c.prod_real_min, 20 * 1/2); near(byId.c.qtd_real, 35 * 1/2);  // líder também rateia (é 1 dos produtos)
+  near(a.loteCustoReal(liderFix(), 1/6, 660, 2, 0).prodMin, 10 * 1/6);
+  near(a.loteCustoReal(liderFix(), 1/3, 660, 2, 0).prodMin, 10 * 1/3);
+  near(a.loteCustoReal(liderFix(), 1/2, 660, 2, 0).prodMin, 10 * 1/2);
 });
 
-test('kpiLoteRatearCusto: a soma das OS do lote = UMA passada (não cobra N×)', () => {
+test('loteCustoReal: substrato = fatia da teia (soma dos 3 = 1 passada = R$46,20)', () => {
   const a = app();
-  const { ops, lote, lider } = fixture();
-  a.kpiLoteRatearCusto(ops, lote, lider, fracFix);
-  const soma = (f) => ops.reduce((s, o) => s + (o[f] || 0), 0);
-  near(soma('setup_real_min'), 12); near(soma('prod_real_min'), 20);
-  near(soma('parada_min'), 5); near(soma('qtd_real'), 35); near(soma('desp_setup_real'), 3);
+  const A = a.loteCustoReal(liderFix(), 1/6, 660, 2, 0);
+  const B = a.loteCustoReal(liderFix(), 1/3, 660, 2, 0);
+  const C = a.loteCustoReal(liderFix(), 1/2, 660, 2, 0);
+  near(A.subTotal, 7.70); near(B.subTotal, 15.40); near(C.subTotal, 23.10);
+  near(A.subTotal + B.subTotal + C.subTotal, 46.20);  // 35 m × 660 mm × R$2,00 = 1 teia
+  near(A.subM2 + B.subM2 + C.subM2, 35 * 0.66);        // m² reconcilia à teia
 });
 
-test('kpiLoteRatearCusto: não toca o estimado da ficha (só os campos reais)', () => {
+test('loteCustoReal: metros de PRODUÇÃO exibidos = teia (cheios, não a fatia)', () => {
   const a = app();
-  const { ops, lote, lider } = fixture();
-  const byId0 = Object.fromEntries(fixture().ops.map(o => [o.operacao_id, o]));
-  a.kpiLoteRatearCusto(ops, lote, lider, fracFix);
-  const byId = Object.fromEntries(ops.map(o => [o.operacao_id, o]));
-  assert.equal(byId.c.qtd_est, byId0.c.qtd_est);           // estimado intacto (custoRealOS usa a ficha)
-  assert.equal(byId.c.qtd_rodar_est, byId0.c.qtd_rodar_est);
-  assert.equal(byId.c.prod_est_min, byId0.c.prod_est_min);
-  ops.forEach(o => assert.equal(o._lote, 'L1'));
-  assert.equal(byId.c._loteLider, true);
+  near(a.loteCustoReal(liderFix(), 1/6, 660, 2, 0).teiaProd, 35);
+  near(a.loteCustoReal(liderFix(), 1/2, 660, 2, 0).teiaProd, 35);
 });
 
-test('kpiLoteRatearCusto: ops fora de lote intactas; degrada sem líder e sem fração', () => {
+test('loteCustoReal: setup (tempo+metros) rateado; ICMS do substrato acompanha', () => {
   const a = app();
-  const { ops, lote, lider } = fixture();
-  const solo = { operacao_id: 'z', prod_real_min: 99, qtd_real: 500 };
-  a.kpiLoteRatearCusto(ops.concat([solo]), lote, lider, fracFix);
-  assert.equal(solo.prod_real_min, 99); assert.equal(solo._lote, undefined);
-  // sem líder no conjunto → não rateia
-  const f2 = fixture();
-  const semLider = f2.ops.filter(o => o.operacao_id !== 'c');
-  a.kpiLoteRatearCusto(semLider, f2.lote, f2.lider, fracFix);
-  assert.equal(semLider[0].qtd_real, 370);
-  // fração ausente (0) → op não é mexida mesmo com líder presente
-  const f3 = fixture();
-  a.kpiLoteRatearCusto(f3.ops, f3.lote, f3.lider, { c: 1 });
-  const byId3 = Object.fromEntries(f3.ops.map(o => [o.operacao_id, o]));
-  assert.equal(byId3.a.qtd_real, 370);  // sem fração → intacta
-  near(byId3.c.qtd_real, 35 * 1);       // líder com f=1 → a passada inteira
+  const lider = { setup_real_min: 6, prod_real_min: 10, parada_min: 2, qtd_real: 35, desp_setup_real: 3 };
+  const r = a.loteCustoReal(lider, 1/2, 660, 2, 18);
+  near(r.setupMin, 3); near(r.setupMetros, 1.5); near(r.parada, 1);
+  near(r.subM2, 1/2 * (35 + 3) * 0.66);          // substrato consome produção + acerto da teia
+  near(r.subIcms, r.subTotal * 18 / 100);
+});
+
+test('loteCustoReal: f_i=0 ou líder vazio não quebra (zera)', () => {
+  const a = app();
+  const z = a.loteCustoReal(liderFix(), 0, 660, 2, 0);
+  near(z.prodMin, 0); near(z.subTotal, 0);
+  const e = a.loteCustoReal({}, 1/2, 660, 2, 0);
+  near(e.prodMin, 0); near(e.teiaProd, 0); near(e.subTotal, 0);
 });

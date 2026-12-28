@@ -253,21 +253,26 @@ Espelha a §37 ("correção na fonte"), **sem tocar na `v_operacao_kpi`** e **se
 ### 11.4 Riscos / testes
 - Não regredir OS fora de lote (os helpers só tocam ops com `lote_id`).
 - `tests/js/lote_kpi.test.mjs`: KPI (real inteiro por item, estimado por carreiras do lote, desvio coerente,
-  setup/vel inalterados, ops fora de lote intactas, degradação) + CUSTO (rateio por fração, soma=1 passada,
-  estimado intacto, degradação). Suíte 103/103.
+  setup/vel inalterados, ops fora de lote intactas, degradação) + CUSTO (`loteCustoReal`: rateio por fração,
+  reconciliação=1 passada, metros de produção = teia, ICMS, degradação). Suíte 104/104.
 
-### 11.5 Custo/margem do lote — RATEIO por carreiras (decisão "Ratear o custo", 2026-12-28)
-Enquanto o **KPI de desempenho** mostra a passada INTEIRA em cada item (apropriação, 11.1–11.3), o **CUSTO** de
-máquina/substrato da passada é **RATEADO** entre os produtos pela **ocupação de carreiras**:
-- `f_i = carreiras_item ÷ Σ carreiras do lote`. Ex.: carreiras 1/2/3 → `f = 1/6, 1/3, 1/2`.
-- Cada OS do lote paga `f_i ×` o real do líder (tempo de máquina e metros/substrato), então a **soma das N OS =
-  a passada UMA vez** (sem cobrar N× o mesmo tempo de máquina). O **líder também rateia** (é 1 dos produtos).
-- O **estimado** da ficha (via `custoProduto` dentro de `custoRealOS`) **não é tocado** — o rateio só mexe nos
-  campos reais que o `custoRealOS` lê (`setup_real_min`/`prod_real_min`/`parada_min`/`qtd_real`/`desp_setup_real`);
-  os materiais escalam naturalmente por `metros reais ÷ estimados`, agora com os metros reais já rateados.
-- **Implementação (SÓ FRONTEND):** mapa `LOTE_FRAC[op]` (`carreiras_item ÷ Σ`, de `lote_itens`) no
-  `recarregarDoBanco`; helper puro `kpiLoteRatearCusto(ops, loteByOp, liderByLote, fracByOp)` aplicado **só** na
-  margem/custo real (`mrCarregar`, `kpiByOs`). O KPI de desempenho segue com `kpiLoteApropriar`. O **popup de KPI
-  por OS** usa custo **estimado**, logo não é afetado.
-- **Limitação remanescente:** materiais do custo real seguem proporcionais aos metros (não consumo medido de
-  insumo); margem por faturamento parcial segue a pendência da §19.
+### 11.5 Custo/margem do lote — APROPRIAÇÃO por carreiras (modelo final validado, 2026-12-28)
+Enquanto o **KPI de desempenho** mostra a passada INTEIRA em cada item (11.1–11.3), o **CUSTO real** de cada item
+do lote é montado a partir do **LÍDER** (`custoRealOSLote`):
+- **Clichê = por produto, nas CARREIRAS DO LOTE** (`carreiras_item`): a área cresce com as carreiras (A 1 carr <
+  C 3 carr). **NÃO rateia** (cada produto tem o seu clichê, do seu tamanho). Corrige o bug de clichês iguais.
+- **Setup (tempo + metros), tempo de produção, substrato, demais materiais e faca/zinco = RATEADOS** por
+  `f_i = carreiras_item ÷ Σ carreiras` (ex.: carreiras 1/2/3 → `f = 1/6, 1/3, 1/2`). A **soma das N OS = 1 passada**.
+- **Metros de PRODUÇÃO exibidos = a TEIA** (o item rodou a teia inteira); metros de setup e tempos = fatia.
+- **Substrato vem da TEIA DO LOTE** (`producao_lotes.largura_mm` + MP do lote), não da ficha (cujo `larg_substrato`
+  não reflete as carreiras do lote): `m² da fatia = f_i × metros_teia × largura_lote/1000 × valor_m2_do_lote`.
+- **Implementação (SÓ FRONTEND):** `loteCustoReal(lider, fi, largMm, mpValor, mpIcms)` (puro) + `custoRealOSLote`
+  (monta as linhas; reusa `custoProduto` com `carreiras=carrItem` p/ o clichê). `custoRealOS` ganhou o param
+  opcional `lote`; `mrCarregar`/`mrDetalhe` montam o contexto por OS de `LOTE_OF_OP`/`LOTE_LIDER_OP`/`LOTE_FRAC`/
+  `LOTE_CARR`/`LOTE_INFO` + a MP do substrato do lote. KPI de desempenho segue com `kpiLoteApropriar`; o popup de
+  KPI por OS usa custo **estimado**, logo não é afetado.
+- **Exemplo (seed A/B/C, teia 35 m / 10 min, R$100/h, 660 mm, R$2/m²):** máquina 2,78/5,56/8,33 (Σ 16,67 = 1
+  passada); substrato 7,70/15,40/23,10 (Σ 46,20 = 1 teia); clichê 15,47/26,18/38,08 (por produto, não soma).
+- **Limitações:** OS de lote com mais de uma fase (lote + fases individuais depois) — hoje cobre a fase do lote;
+  fases individuais posteriores precisariam somar o caminho normal (não feito; caso atual = 1 fase). Ribbon/
+  stamping (por etiqueta) seguem rateados por `f_i`. Margem por faturamento parcial segue a pendência da §19.

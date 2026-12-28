@@ -1931,7 +1931,7 @@ async function recarregarDoBanco(silencioso, light){
     // Lote: carreiras do lote (lote_itens) + passo (producao_lotes) p/ a TEIA do painel
     // (M/L do lote = a teia, não a soma nem a estimativa individual). Degrada se ausente.
     var _pLoteItens = supabaseClient.from('lote_itens').select('lote_id,operacao_id,carreiras_item,qtd_est').then(function(r){return r;});
-    var _pLotes = supabaseClient.from('producao_lotes').select('id,passo_mm').then(function(r){return r;});
+    var _pLotes = supabaseClient.from('producao_lotes').select('id,passo_mm,largura_mm,carreiras,substrato_mp_id').then(function(r){return r;});
     // tabelas pequenas/que mudam nas acoes: sempre relidas
     var base=await Promise.all([
       lerTabelaCompleta('overrides','*',['pedido','item','entrega_key']),
@@ -1992,7 +1992,7 @@ async function recarregarDoBanco(silencioso, light){
     // Estado do APONTAMENTO por pedido|item: a etapa atual dirige a fila do item.
     // (try/catch: se a camada de apontamento ainda nao existir, nao quebra o load.)
     APONT_ESTADO={};
-    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={}; window.LOTE_FRAC={};
+    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={}; window.LOTE_FRAC={}; window.LOTE_INFO={};
     try{
       var aOrd=await _pOrdens;
       var aOps=await _pOps;
@@ -2004,7 +2004,8 @@ async function recarregarDoBanco(silencioso, light){
       try{
         var _li=await _pLoteItens, _pl=await _pLotes;
         if(_li&&!_li.error&&_pl&&!_pl.error){
-          var _passoLote={}; (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;});
+          var _passoLote={}; (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;
+            LOTE_INFO[p.id]={passo:Number(p.passo_mm)||0,largMm:Number(p.largura_mm)||0,loteCarr:Number(p.carreiras)||0,subMpId:p.substrato_mp_id};});
           var _carrSoma={};  // Σ carreiras do lote (p/ a fração de ocupação f_i = carreiras_item ÷ Σ)
           (_li.data||[]).forEach(function(it){ _carrSoma[it.lote_id]=(_carrSoma[it.lote_id]||0)+(Number(it.carreiras_item)||0); });
           (_li.data||[]).forEach(function(it){
@@ -2015,7 +2016,7 @@ async function recarregarDoBanco(silencioso, light){
           });
           (aOps.data||[]).forEach(function(o){ if(o.lote_id&&o.lote_lider)LOTE_LIDER_OP[o.lote_id]=o.id; });
         }
-      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.LOTE_FRAC={}; }
+      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.LOTE_FRAC={}; window.LOTE_INFO={}; }
       if(!aOrd.error&&!aOps.error){
         var opsPorOrdem={};
         (aOps.data||[]).forEach(function(o){(opsPorOrdem[o.ordem_id]=opsPorOrdem[o.ordem_id]||[]).push(o);});
@@ -3396,31 +3397,24 @@ function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByO
   });
   return ops;
 }
-// Lote — CUSTO/MARGEM real (decisão do usuário "Ratear o custo", 2026-12-28): ao contrário do KPI de
-// DESEMPENHO (apropriação, que mostra a passada INTEIRA em cada item), o CUSTO de máquina/substrato da
-// passada é RATEADO entre os produtos pela OCUPAÇÃO DE CARREIRAS f_i = carreiras_item ÷ Σ carreiras. Assim
-// cada OS do lote paga só a SUA fração do tempo/metros reais, e a soma das N OS = a passada UMA vez (sem
-// cobrar N×). Reescreve o REAL de cada op do lote (líder incluído) = f_i × real do líder; o estimado da
-// ficha (via custoProduto no custoRealOS) não é tocado. PURA p/ teste. Degrada sem os mapas/líder.
-function kpiLoteRatearCusto(ops, loteByOp, liderByLote, fracByOp){
-  if(!ops||!ops.length)return ops;
-  var num=function(x){return Number(x)||0;};
-  var byId={}; ops.forEach(function(o){ if(o&&o.operacao_id!=null)byId[o.operacao_id]=o; });
-  var grupos={};
-  ops.forEach(function(o){ var lid=o&&loteByOp?loteByOp[o.operacao_id]:null; if(lid!=null)(grupos[lid]=grupos[lid]||[]).push(o); });
-  Object.keys(grupos).forEach(function(lid){
-    var liderId=liderByLote?liderByLote[lid]:null, lider=(liderId!=null)?byId[liderId]:null;
-    if(!lider)return;                              // líder fora do período → não rateia (degrada)
-    var rl={setup:num(lider.setup_real_min),prod:num(lider.prod_real_min),par:num(lider.parada_min),qr:num(lider.qtd_real),ds:num(lider.desp_setup_real)};
-    grupos[lid].forEach(function(o){
-      var f=num(fracByOp?fracByOp[o.operacao_id]:0); if(f<=0)return;   // sem fração → não mexe
-      o.setup_real_min=rl.setup*f; o.prod_real_min=rl.prod*f; o.parada_min=rl.par*f;
-      o.qtd_real=rl.qr*f; o.desp_setup_real=rl.ds*f;
-      o._lote=lid; o._loteLider=(o.operacao_id===liderId);
-    });
-  });
-  return ops;
+// Lote — CUSTO/MARGEM real (decisão do usuário, 2026-12-28). A passada é COMPARTILHADA. Regra:
+//  • CLICHÊ = por produto, nas CARREIRAS DO LOTE (carreiras_item) — área cresce com as carreiras; NÃO rateia.
+//  • SETUP (tempo + metros), TEMPO de produção, SUBSTRATO, demais materiais e FACA/ZINCO = RATEADOS por
+//    f_i = carreiras_item ÷ Σ carreiras (cada produto paga a SUA fatia; a soma das N OS = 1 passada).
+//  • METROS DE PRODUÇÃO exibidos = a TEIA (o item rodou a teia inteira); metros de SETUP e tempos = fatia.
+// loteCustoReal é PURA (números) — custoRealOSLote monta as linhas. Substrato vem da TEIA DO LOTE
+// (largura/MP do lote), não da ficha (cujo larg_substrato não reflete as carreiras do lote).
+function loteCustoReal(lider, fi, largMm, mpValor, mpIcms){
+  var n=function(x){return Number(x)||0;}; fi=n(fi); lider=lider||{};
+  var setupMetros=fi*n(lider.desp_setup_real);        // metros de acerto rateados
+  var teiaProd=n(lider.qtd_real);                      // metros de PRODUÇÃO da teia (exibidos cheios)
+  var teiaTot=teiaProd+n(lider.desp_setup_real);       // substrato consumido = produção + acerto da teia
+  var subM2=fi*teiaTot*(n(largMm)/1000);               // m² da FATIA do item (por carreiras)
+  var subTotal=subM2*n(mpValor);
+  return {setupMin:fi*n(lider.setup_real_min),prodMin:fi*n(lider.prod_real_min),parada:fi*n(lider.parada_min),
+    setupMetros:setupMetros,teiaProd:teiaProd,subM2:subM2,subTotal:subTotal,subIcms:subTotal*n(mpIcms)/100};
 }
+function loteFracLabel(fi){ return 'fatia '+apFmt((Number(fi)||0)*100)+'%'; }
 async function renderKPIs(){
   var cont=document.getElementById('kpi-conteudo');
   cont.innerHTML=loadingHtml();
@@ -7829,7 +7823,48 @@ function custoRhDaMaquina(maqNome,grupo){
 // mesmo custoResumoHtml — mesmo nível de detalhe do estimado. Fabricação = tempo real × R$/h
 // da sub que rodou (acerto/execução por máquina); materiais = linhas da ficha escaladas pelos
 // metros reais; fixos (clichê/faca/zinco) = da ficha.
-function custoRealOS(prod,etapas,conv,acabs,opsKpi,saldo,um){
+// Custo REAL de um item que rodou em LOTE (ver loteCustoReal). Clichê por carreiras do lote (cheio);
+// setup/tempo/substrato/materiais/faca rateados por f_i. Substrato = teia do lote (não a ficha).
+function custoRealOSLote(prod,etapas,conv,acabs,saldo,um,lote){
+  var prodL=Object.assign({},prod,{carreiras:Math.max(1,Number(lote.carrItem)||1)});
+  var rEst=custoProduto(prodL,etapas,conv,acabs,saldo,um);
+  var fi=Number(lote.fi)||0, lider=lote.lider||{};
+  var L=loteCustoReal(lider,fi,lote.largMm,lote.mpValor,lote.mpIcms);
+  var rh=custoRhDaMaquina(lider.maquina,lider.grupo);
+  var gmap={}; (MAQUINAS_GRUPOS_DB||[]).forEach(function(g){gmap[g.nome]=g;});
+  var gLabel=(gmap[lider.grupo]&&gmap[lider.grupo].display)||lider.grupo||'', maqNome=lider.maquina||('média '+gLabel);
+  var uL=(lider.unidade_est==='un'?'un':'m'), frac=loteFracLabel(fi);
+  var fabLinhas=[], horaReal=0, temReal=false;
+  if(rh>0){
+    if(L.setupMin>0){ var hS=L.setupMin/60, cS=hS*rh; horaReal+=cS; temReal=true;
+      fabLinhas.push({g:'fab',label:'Acerto · '+gLabel+' ('+maqNome+') · '+apFmt(L.setupMetros)+' '+uL+' · '+fmtMin(L.setupMin)+' · '+frac,tipo:'F',unid:'h',qtd:hS,custo:rh,total:cS}); }
+    if(L.prodMin>0){ var hP=L.prodMin/60, cP=hP*rh, vel=(Number(lider.prod_real_min)>0)?(L.teiaProd/(Number(lider.prod_real_min)/60)):0; horaReal+=cP; temReal=true;
+      fabLinhas.push({g:'fab',label:'Execução · '+gLabel+' ('+maqNome+') · '+apFmt(L.teiaProd)+' '+uL+' (teia) · '+fmtMin(L.prodMin)+' · '+apFmt(vel)+' '+uL+'/h · '+frac,tipo:'V',unid:'h',qtd:hP,custo:rh,total:cP}); }
+  }
+  var matLinhas=[];
+  if(L.subTotal>0){ matLinhas.push({g:'mat',label:'Substrato (teia do lote)'+(lote.mpNome?(' · '+lote.mpNome):'')+' · '+frac,tipo:'V',unid:'m²',qtd:L.subM2,custo:Number(lote.mpValor)||0,total:L.subTotal,icms:L.subIcms}); }
+  (rEst.linhas||[]).filter(function(x){return x.g==='mat'&&!/^Substrato/.test(x.label);}).forEach(function(x){
+    matLinhas.push({g:'mat',label:x.label+' · '+frac,tipo:x.tipo,unid:x.unid,qtd:(x.qtd||0)*fi,custo:x.custo,total:(x.total||0)*fi,icms:(x.icms||0)*fi}); });
+  var fixoLinhas=[];
+  (rEst.linhas||[]).filter(function(x){return x.g==='fix';}).forEach(function(x){
+    if(/^Clichê/.test(x.label)) fixoLinhas.push(x);           // clichê por produto, nas carreiras do lote (CHEIO)
+    else fixoLinhas.push({g:'fix',label:x.label+' · rateado '+frac,tipo:x.tipo,unid:x.unid,qtd:x.qtd,custo:x.custo,total:(x.total||0)*fi}); });
+  var linhas=fabLinhas.concat(matLinhas).concat(fixoLinhas);
+  var totalPedido=linhas.reduce(function(s,x){return s+(x.total||0);},0);
+  var creditoICMS=linhas.reduce(function(s,x){return s+(x.icms||0);},0);
+  var fixoTot=fixoLinhas.reduce(function(s,x){return s+(x.total||0);},0);
+  var matReal=matLinhas.reduce(function(s,x){return s+(x.total||0);},0);
+  var dEst=rEst.detalhes||{}, liqMetros=Number(dEst.liqMetros)||0, metrosReal=L.teiaProd;
+  var et=rEst.etiquetas||0;
+  var detalhes={liqMetros:liqMetros,metrosRodar:metrosReal,m2Liq:Number(dEst.m2Liq)||0,m2:L.subM2,
+    perdaM:Math.max(0,metrosReal-liqMetros),perdaPct:metrosReal>0?((metrosReal-liqMetros)/metrosReal*100):0};
+  return {disponivel:(temReal||L.subTotal>0),etiquetas:et,linhas:linhas,detalhes:detalhes,totalPedido:totalPedido,
+    fixo:{total:fixoTot},variavel:{total:totalPedido-fixoTot},varUnit:et>0?((totalPedido-fixoTot)/et):0,
+    unitComFixo:et>0?(totalPedido/et):0,creditoICMS:creditoICMS,liq:totalPedido-creditoICMS,
+    horaReal:horaReal,matReal:matReal,metrosReal:metrosReal,metrosEst:Number(rEst.metrosRodar)||0,ratio:1,rEst:rEst,lote:true};
+}
+function custoRealOS(prod,etapas,conv,acabs,opsKpi,saldo,um,lote){
+  if(lote&&lote.lider){ return custoRealOSLote(prod,etapas,conv,acabs,saldo,um,lote); }
   var rEst=custoProduto(prod,etapas,conv,acabs,saldo,um);
   var fixoLinhas=(rEst.linhas||[]).filter(function(x){return x.g==='fix';});
   var matLinhasEst=(rEst.linhas||[]).filter(function(x){return x.g==='mat';});
@@ -8230,9 +8265,22 @@ async function mrCarregar(){
   var precos=(await lerTabelaCompleta('pedidos_precos','*',['pedido','item'])).data||[];
   var precoMap={}; precos.forEach(function(p){precoMap[p.pedido+'|'+p.item]=p;});
   // apontamento (custo REAL): linhas de v_operacao_kpi agrupadas por pedido+item
-  var kpiByOs={}; try{ var kr=(await lerTabelaCompleta('v_operacao_kpi','*',['pedido','item'])).data||[];
-    try{ kpiLoteRatearCusto(kr, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_FRAC); }catch(e){} // lote: CUSTO rateado por ocupação de carreiras (cada OS paga a SUA fração da passada; soma = 1 passada)
-    kr.forEach(function(o){ var k=o.pedido+'|'+o.item; (kpiByOs[k]=kpiByOs[k]||[]).push(o); }); }catch(e){}
+  var kpiByOs={}, krById={}; try{ var kr=(await lerTabelaCompleta('v_operacao_kpi','*',['pedido','item'])).data||[];
+    kr.forEach(function(o){ var k=o.pedido+'|'+o.item; (kpiByOs[k]=kpiByOs[k]||[]).push(o); if(o.operacao_id!=null)krById[o.operacao_id]=o; }); }catch(e){}
+  // LOTE: contexto de custo por OS (fração f_i, carreiras do lote, líder da passada e substrato da TEIA).
+  // O custo real do item do lote é montado a partir do LÍDER (custoRealOSLote), rateado por carreiras.
+  var loteCtxByKey={};
+  try{ var LOF=window.LOTE_OF_OP||{}, LLD=window.LOTE_LIDER_OP||{}, LFR=window.LOTE_FRAC||{}, LCA=window.LOTE_CARR||{}, LIN=window.LOTE_INFO||{};
+    var subIds={}; Object.keys(kpiByOs).forEach(function(k){ (kpiByOs[k]||[]).forEach(function(o){ var lid=LOF[o.operacao_id]; if(lid!=null&&LIN[lid]&&LIN[lid].subMpId!=null)subIds[LIN[lid].subMpId]=1; }); });
+    var mpMap={}, sids=Object.keys(subIds);
+    if(sids.length){ try{ var rm=await supabaseClient.from('materias_primas').select('id,nome,valor_m2,icms_pct').in('id',sids); (rm&&!rm.error&&rm.data||[]).forEach(function(m){mpMap[String(m.id)]=m;}); }catch(e){} }
+    Object.keys(kpiByOs).forEach(function(k){
+      var op=(kpiByOs[k]||[]).filter(function(o){return LOF[o.operacao_id]!=null;})[0]; if(!op)return;
+      var lid=LOF[op.operacao_id], lider=krById[LLD[lid]]; if(!lider)return;
+      var info=LIN[lid]||{}, mp=mpMap[String(info.subMpId)]||{};
+      loteCtxByKey[k]={fi:Number(LFR[op.operacao_id])||0,carrItem:Number(LCA[op.operacao_id])||0,largMm:Number(info.largMm)||0,
+        mpValor:Number(mp.valor_m2)||0,mpIcms:Number(mp.icms_pct)||0,mpNome:mp.nome||'',lider:lider}; });
+  }catch(e){}
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){
     var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];
@@ -8259,7 +8307,7 @@ async function mrCarregar(){
     var nome=(cli.nome_reduzido||cli.nome||mrCliNomeLimpo(a.cliente_nome_origem)||a.cliente_codigo||'');
     var em=emissao?String(emissao).slice(0,10):'', mesKey=em?em.slice(0,7):'—';
     // custo/margem REAL (apontamento), quando houver
-    var real=custoRealOS(prod,etapas,conv,acab,kpiByOs[k]||[],a.saldo,a.um);
+    var real=custoRealOS(prod,etapas,conv,acab,kpiByOs[k]||[],a.saldo,a.um,loteCtxByKey[k]||null);
     var mReal=null,mRealPct=null,resultadoReal=null,custoRealLiq=null;
     if(real.disponivel){ var MR2=margemCalcNum(real.liq,receita,true,comissao_pct,uf); mReal=MR2.margem; mRealPct=MR2.margemPct; resultadoReal=MR2.resultado; custoRealLiq=real.liq; }
     items.push({pedido:a.pedido,item:a.item,pa:a.pa,descricao:a.descricao||(prod.descricao||''),um:a.um,saldo:a.saldo,
@@ -8269,7 +8317,7 @@ async function mrCarregar(){
       realDisp:real.disponivel,custoRealLiq:custoRealLiq,resultadoReal:resultadoReal,margemReal:mReal,margemRealPct:mRealPct,
       realHora:real.horaReal,realMat:real.matReal,realMetros:real.metrosReal});
   });
-  MR={items:items,loaded:true,skipped:skipped,maps:{prodMap:prodMap,etpMap:etpMap,convMap:convMap,acabMap:acabMap,cliMap:cliMap},kpiByOs:kpiByOs};
+  MR={items:items,loaded:true,skipped:skipped,maps:{prodMap:prodMap,etpMap:etpMap,convMap:convMap,acabMap:acabMap,cliMap:cliMap},kpiByOs:kpiByOs,loteCtx:loteCtxByKey};
 }
 function fecharMrDet(){ var o=document.getElementById('modal-mrdet'); if(o)o.style.display='none'; }
 function mrDetalhe(id){
@@ -8285,9 +8333,11 @@ function mrDetalhe(id){
   var custoLiq=(r.totalPedido||0)-(r.linhas||[]).reduce(function(s,x){return s+(x.icms||0);},0);
   var lbl=cBRL(it.preco_un)+' / '+apEsc(it.um)+' × '+apFmt(it.saldo)+' '+apEsc(it.um);
   // custo/margem REAL (apontamento) desta OS
-  var rk=(MR.kpiByOs||{})[it.pedido+'|'+it.item]||[], real=custoRealOS(prod,etapas,conv,acab,rk,it.saldo,it.um);
+  var rk=(MR.kpiByOs||{})[it.pedido+'|'+it.item]||[], loteCtx=(MR.loteCtx||{})[it.pedido+'|'+it.item]||null;
+  var real=custoRealOS(prod,etapas,conv,acab,rk,it.saldo,it.um,loteCtx);
+  var realNota=real.lote?'Item em LOTE: clichê por produto nas carreiras do lote; setup (tempo+metros), tempo de produção, substrato (da teia do lote) e faca rateados pela ocupação de carreiras — a soma dos itens do lote = 1 passada.':('Fabricação pelo tempo real × R$/h da sub que rodou; materiais escalados pelos metros reais ('+apFmt(real.metrosReal)+' m vs '+apFmt(real.metrosEst)+' m estimado); fixos iguais à ficha.');
   var realHtml=real.disponivel?(
-    '<div class="ap-hint" style="margin-bottom:6px">Fabricação pelo tempo real × R$/h da sub que rodou; materiais escalados pelos metros reais ('+apFmt(real.metrosReal)+' m vs '+apFmt(real.metrosEst)+' m estimado); fixos iguais à ficha.</div>'+
+    '<div class="ap-hint" style="margin-bottom:6px">'+realNota+'</div>'+
     custoResumoHtml(real,'Custo real (apontamento) · '+apEsc(it.pa))+
     '<div class="f-sub" style="margin-top:12px">Impostos e margem (real)</div>'+
     margemTabelaHtml(real.liq,it.receita,true,it.comissao_pct,it.uf,lbl,(real.fixo&&real.fixo.total)||0)

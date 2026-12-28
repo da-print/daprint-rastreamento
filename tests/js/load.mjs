@@ -20,7 +20,7 @@ export const FN_NAMES = [
   'loteElegivel', 'loteRegistros',
   'rjElegivel', 'rjPodeSelecionar', 'rjGrupoOperadorMonta',
   'loteDistribuiCarreiras', 'loteMetros', 'loteApropria',
-  'kpiLiveBuckets', 'kpiLiveSomaLog', 'kpiLoteApropriar', 'kpiLoteRatearCusto',
+  'kpiLiveBuckets', 'kpiLiveSomaLog', 'kpiLoteApropriar', 'loteCustoReal',
   'normChave', 'getSetupMin', 'getDesperdicio', 'getVelocidade', 'tempoHoras', 'tempoExibido',
   'padItem3', 'linhaImpressaoHtml'
 ];

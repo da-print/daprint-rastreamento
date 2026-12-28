@@ -1826,21 +1826,31 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   **`LOTE_OF_OP[op]`** (op→lote), **`LOTE_LIDER_OP[lote]`** (lote→op líder), **`LOTE_CARR[op]`** (carreiras do lote),
   **`OP_CARR[op]`** (carreiras de ficha, de `ordem_operacoes` — a view `v_operacao_kpi` NÃO tem `carreiras`). Ligado
   em `renderKPIs` (após a correção live §37) **só no KPI de desempenho**. Testes
-  `tests/js/lote_kpi.test.mjs`. **CUSTO/MARGEM real = RATEIO (decisão "Ratear o custo", 2026-12-28, ver abaixo).**
-  **Limitação remanescente:** materiais do custo real seguem escalados por metros reais÷est; margem por
-  faturamento parcial segue a pendência da §19. **Produção: nada aplicado nem publicado.**
-- **Fase 3 — custo/margem do lote RATEADO por carreiras (2026-12-28, branch, SÓ FRONTEND):** decisão do usuário
-  **"Ratear o custo"** — enquanto o KPI de DESEMPENHO mostra a passada INTEIRA em cada item (apropriação, acima),
-  o **CUSTO** de máquina/substrato da passada é **RATEADO** entre os produtos pela **ocupação de carreiras**
-  `f_i = carreiras_item ÷ Σ carreiras`, para a soma das N OS do lote = **1 passada** (sem cobrar N×). Helper **puro**
-  `kpiLoteRatearCusto(ops, loteByOp, liderByLote, fracByOp)` reescreve só os campos REAIS de cada op do lote (líder
-  incluído) = `f_i × real do líder` (`setup_real_min`/`prod_real_min`/`parada_min`/`qtd_real`/`desp_setup_real`); o
-  **estimado** da ficha (via `custoProduto` no `custoRealOS`) **não é tocado**. Aplicado **só no caminho de margem/
-  custo real** (`mrCarregar`, no `kpiByOs`) — NÃO no KPI de desempenho (lá segue `kpiLoteApropriar`). O **popup de KPI
-  por OS** usa custo **estimado** (não `custoRealOS`), então o rateio não o afeta. Mapa novo **`LOTE_FRAC[op]`**
-  (`carreiras_item ÷ Σ carreiras do lote`, de `lote_itens`) no `recarregarDoBanco` junto do `LOTE_TEIA`. Testes
-  `tests/js/lote_kpi.test.mjs` (rateio por fração, soma=1 passada, estimado intacto, degradação). Suíte **103/103**.
+  `tests/js/lote_kpi.test.mjs`. **CUSTO/MARGEM real = APROPRIAÇÃO por carreiras (2026-12-28, ver abaixo).**
+  **Limitação remanescente:** margem por faturamento parcial segue a pendência da §19.
   **Produção: nada aplicado nem publicado.**
+- **Fase 3 — custo/margem do lote APROPRIADO por carreiras (2026-12-28, branch, SÓ FRONTEND):** modelo final
+  validado com o usuário. A passada é COMPARTILHADA; a soma dos itens do lote = **1 passada**. O **CUSTO real** de
+  cada item do lote é montado do **LÍDER** (`custoRealOSLote`):
+  - **Clichê = por produto, nas CARREIRAS DO LOTE** (`carreiras_item`, não as da ficha) → a área cresce com as
+    carreiras; **NÃO rateia**. Corrige o bug de clichês iguais p/ 1 e 3 carreiras.
+  - **Setup (tempo + metros), tempo de produção, substrato, demais materiais e faca/zinco = RATEADOS** por
+    `f_i = carreiras_item ÷ Σ carreiras` (soma das N OS = 1 passada, sem cobrar N×).
+  - **Metros de PRODUÇÃO exibidos = a TEIA**; metros de setup e tempos aparecem como fatia.
+  - **Substrato vem da TEIA DO LOTE** (`producao_lotes.largura_mm` + MP do lote), não da ficha (cujo
+    `larg_substrato` não reflete as carreiras do lote): `m² da fatia = f_i × metros_teia × largura_lote/1000`.
+  Helper **puro** `loteCustoReal(lider, fi, largMm, mpValor, mpIcms)` + `custoRealOSLote` (monta as linhas; reusa
+  `custoProduto` com `carreiras=carrItem` p/ o clichê). `custoRealOS` ganhou o param opcional `lote`;
+  `mrCarregar`/`mrDetalhe` montam o contexto por OS (de `LOTE_OF_OP`/`LOTE_LIDER_OP`/`LOTE_FRAC`/`LOTE_CARR`/
+  `LOTE_INFO` + a MP do substrato do lote). O **KPI de desempenho** segue por `kpiLoteApropriar`; o **popup de KPI
+  por OS** usa custo **estimado**, logo não muda. Mapas novos no `recarregarDoBanco`: **`LOTE_FRAC[op]`** e
+  **`LOTE_INFO[lote]`** (passo/largura/carreiras/substrato_mp_id). **Exemplo validado (seed A/B/C, teia 35 m / 10
+  min, R$100/h, 660 mm, substrato R$2/m²):** máquina 2,78/5,56/8,33 (Σ=16,67 = 1 passada); substrato
+  7,70/15,40/23,10 (Σ=46,20 = 1 teia); clichê 15,47/26,18/38,08 (por produto, não soma). Testes
+  `tests/js/lote_kpi.test.mjs` (`loteCustoReal`). Suíte **104/104**. **Limitações:** OS de lote com **mais de uma
+  fase** — hoje o custo real cobre a fase do lote; fases individuais posteriores precisariam somar o caminho normal
+  (seed e caso atual = 1 fase). Ribbon/stamping (por etiqueta) seguem rateados por `f_i`. **Produção: nada aplicado
+  nem publicado.**
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
