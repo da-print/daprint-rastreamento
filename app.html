@@ -6837,6 +6837,14 @@ function apRenderOp(r,op,estado){
   var disp=(typeof dispNome==='function'&&dispNome(op.grupo))||op.grupo;
   // Lote (§36 fase 2): a LÍDER conduz; o membro não aponta sozinho.
   var ehLiderLote=!!(op.lote_id&&op.lote_lider), ehMembroLote=!!(op.lote_id&&!op.lote_lider);
+  // LÍDER: a passada é a TEIA (carreiras do lote), não a estimativa individual da op. Ajusta
+  // a op SÓ p/ exibição do modal (faixa/progresso/meta) — a gravação usa os metros reais lançados.
+  if(ehLiderLote && window.LOTE_TEIA && Number(LOTE_TEIA[op.lote_id])>0 && Number(op.qtd_est)>0){
+    var _Lt=Number(LOTE_TEIA[op.lote_id]), _ft=_Lt/Number(op.qtd_est);
+    op=Object.assign({},op,{qtd_est:_Lt,
+      qtd_rodar_est:(op.qtd_rodar_est!=null?op.qtd_rodar_est*_ft:null),
+      prod_est_min:(op.prod_est_min!=null?op.prod_est_min*_ft:null)});
+  }
   function head(badgeHtml,extraChip){
     return '<div class="apx-ophead"><span class="apx-rail"></span>'+
       '<span class="apx-opname">'+apEsc(op.etapa_idx)+'. '+apEsc(disp)+'</span>'+
