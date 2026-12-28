@@ -1992,31 +1992,27 @@ async function recarregarDoBanco(silencioso, light){
     // Estado do APONTAMENTO por pedido|item: a etapa atual dirige a fila do item.
     // (try/catch: se a camada de apontamento ainda nao existir, nao quebra o load.)
     APONT_ESTADO={};
-    window.LOTE_TEIA={}; window.LOTE_FRAC={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={};
+    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={};
     try{
       var aOrd=await _pOrdens;
       var aOps=await _pOps;
-      // Mapas do lote (§36 fase 3): TEIA (L = metros líquidos da passada = maior necessidade entre as
-      // carreiras do lote), FRAÇÃO por op (carreiras_item ÷ Σ carreiras do lote = ocupação da bobina,
-      // base do rateio de tempo/metros/custo), op→lote e lote→op líder. De lote_itens + producao_lotes.
+      // Mapas do lote (§36): TEIA (L = metros da passada = maior necessidade entre as carreiras do lote,
+      // p/ o M/L do painel/modal), op→lote, lote→op líder, CARREIRAS do lote por op e CARREIRAS de ficha
+      // por op (do ordem_operacoes, p/ reapropriar o estimado do KPI às carreiras do lote). De lote_itens
+      // + producao_lotes + ordem_operacoes.
+      (aOps.data||[]).forEach(function(o){ if(o.id!=null)OP_CARR[o.id]=Number(o.carreiras)||0; });
       try{
         var _li=await _pLoteItens, _pl=await _pLotes;
         if(_li&&!_li.error&&_pl&&!_pl.error){
           var _passoLote={}; (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;});
-          var _carrSoma={};
           (_li.data||[]).forEach(function(it){
             var pm=_passoLote[it.lote_id]||0, c=Number(it.carreiras_item)||1, out=Number(it.qtd_est)||0;
             if(pm>0&&c>0){ var need=out*pm/c; if(LOTE_TEIA[it.lote_id]==null)LOTE_TEIA[it.lote_id]=0; if(need>LOTE_TEIA[it.lote_id])LOTE_TEIA[it.lote_id]=need; }
-            _carrSoma[it.lote_id]=(_carrSoma[it.lote_id]||0)+(Number(it.carreiras_item)||0);
-            if(it.operacao_id!=null)LOTE_OF_OP[it.operacao_id]=it.lote_id;
-          });
-          (_li.data||[]).forEach(function(it){
-            var tot=_carrSoma[it.lote_id]||0, c=Number(it.carreiras_item)||0;
-            if(it.operacao_id!=null&&tot>0)LOTE_FRAC[it.operacao_id]=c/tot;
+            if(it.operacao_id!=null){ LOTE_OF_OP[it.operacao_id]=it.lote_id; LOTE_CARR[it.operacao_id]=Number(it.carreiras_item)||0; }
           });
           (aOps.data||[]).forEach(function(o){ if(o.lote_id&&o.lote_lider)LOTE_LIDER_OP[o.lote_id]=o.id; });
         }
-      }catch(e){ window.LOTE_TEIA={}; window.LOTE_FRAC={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; }
+      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; }
       if(!aOrd.error&&!aOps.error){
         var opsPorOrdem={};
         (aOps.data||[]).forEach(function(o){(opsPorOrdem[o.ordem_id]=opsPorOrdem[o.ordem_id]||[]).push(o);});
@@ -3365,12 +3361,15 @@ function kpiLiveTick(){
   var vPar=cards.querySelector('[data-livekey="par"]'); if(vPar)vPar.innerHTML=kHM(par);
   var fPar=cards.querySelector('[data-livefoot="par"]'); if(fPar)fPar.textContent=kFmt(pct)+'% do tempo'+(lv.parMin>0?' · +'+kHM(lv.parMin)+' em andamento':'');
 }
-// §36 fase 3 — RATEIO do lote no KPI/custo: no lote os itens rodam a MESMA passada (teia), então
-// tempo de máquina, metros e substrato são UM recurso — não podem somar nem o líder carregar tudo.
-// Redistribui os valores (REAIS do líder; ESTIMADOS escalados p/ a teia) entre TODAS as ops do lote
-// pela FRAÇÃO de carreiras (ocupação da bobina). Σ por máquina = a passada UMA vez; por OS = a fatia.
-// Reescreve KPI_OPS "na fonte" (como a §37) → cards/tabelas/popup/PDF/custo/OEE herdam. PURA p/ teste.
-function kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote){
+// §36 fase 3 — APROPRIAÇÃO do lote no KPI/custo. No lote os itens rodam JUNTOS a mesma passada, então:
+// (1) o REAL (tempo de máquina, metros rodados) é o MESMO para todos = o do líder (os três levaram os
+//     15 min e viram passar os 35 m; NÃO divide);
+// (2) o ESTIMADO é reapropriado às CARREIRAS DO LOTE (metros ∝ 1/carreiras): o item de 1000 et rodando
+//     em 1 carreira estima 33 m; em 2 carreiras, metade. Assim rodado × estimado compara cada item com
+//     o seu plano NAS carreiras do lote. Setup e velocidade não escalam com carreiras.
+// Reescreve KPI_OPS "na fonte" (como a §37); marca _lote/_loteLider. Os TOTAIS por máquina/card contam a
+// passada UMA vez (dedupe pelo líder no renderKpiTabelas). PURA p/ teste. Degrada sem os mapas do lote.
+function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp){
   if(!ops||!ops.length)return ops;
   var num=function(x){return Number(x)||0;};
   var byId={}; ops.forEach(function(o){ if(o&&o.operacao_id!=null)byId[o.operacao_id]=o; });
@@ -3378,21 +3377,18 @@ function kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote){
   ops.forEach(function(o){ var lid=o&&loteByOp?loteByOp[o.operacao_id]:null; if(lid!=null)(grupos[lid]=grupos[lid]||[]).push(o); });
   Object.keys(grupos).forEach(function(lid){
     var liderId=liderByLote?liderByLote[lid]:null, lider=(liderId!=null)?byId[liderId]:null;
-    if(!lider)return;                              // líder fora do período → não rateia (degrada)
-    var L=num(teiaByLote?teiaByLote[lid]:0), liq=num(lider.qtd_est);
-    if(!(L>0)||!(liq>0))return;                    // sem teia/líquido → mantém
-    var fL=L/liq;                                  // escala solo-líder → teia (lado estimado)
-    var T={ sr:num(lider.setup_real_min), pr:num(lider.prod_real_min), pa:num(lider.parada_min),
-      qr:num(lider.qtd_real), dsr:num(lider.desp_setup_real),
-      se:num(lider.setup_est_min), pe:num(lider.prod_est_min)*fL, qre:num(lider.qtd_rodar_est)*fL,
-      qe:L, dse:num(lider.desp_setup_est), dpe:num(lider.desp_prod_est)*fL, vel:lider.vel_est };
+    if(!lider)return;                              // líder fora do período → não apropria (degrada)
     grupos[lid].forEach(function(o){
-      var f=num(fracByOp?fracByOp[o.operacao_id]:0); if(!(f>0))return;
-      o.setup_real_min=T.sr*f; o.prod_real_min=T.pr*f; o.parada_min=T.pa*f;
-      o.qtd_real=T.qr*f; o.desp_setup_real=T.dsr*f;
-      o.setup_est_min=T.se*f; o.prod_est_min=T.pe*f; o.qtd_rodar_est=T.qre*f;
-      o.qtd_est=T.qe*f; o.desp_setup_est=T.dse*f; o.desp_prod_est=T.dpe*f;
-      o.vel_est=T.vel; o._loteRateado=lid;
+      // REAL: cada item mostra a passada INTEIRA (tempo + metros do líder)
+      o.setup_real_min=num(lider.setup_real_min); o.prod_real_min=num(lider.prod_real_min);
+      o.parada_min=num(lider.parada_min); o.qtd_real=num(lider.qtd_real); o.desp_setup_real=num(lider.desp_setup_real);
+      // ESTIMADO: reapropria às carreiras do lote (metros ∝ 1/carreiras); setup/vel inalterados
+      var lc=num(loteCarrByOp?loteCarrByOp[o.operacao_id]:0), fc=num(fichaCarrByOp?fichaCarrByOp[o.operacao_id]:0);
+      if(lc>0&&fc>0&&lc!==fc){ var s=fc/lc;
+        o.qtd_est=num(o.qtd_est)*s; o.qtd_rodar_est=num(o.qtd_rodar_est)*s;
+        o.prod_est_min=num(o.prod_est_min)*s; o.desp_prod_est=num(o.desp_prod_est)*s;
+      }
+      o._lote=lid; o._loteLider=(o.operacao_id===liderId);
     });
   });
   return ops;
@@ -3425,9 +3421,9 @@ async function renderKPIs(){
     // uma vez TODAS as tabelas (por máquina/OS/operador), popup e PDF. Os 2 cards do topo seguem
     // ticando à parte (pulam o item aberto e somam kpiLiveSomaLog). Não altera a view no banco.
     try{ var _agKpi=Date.now(); KPI_OPS.forEach(function(o){ var lv=window._kpiLive&&window._kpiLive[o.operacao_id]; if(!lv||!lv.events)return; var b=kpiLiveBuckets(lv.events,_agKpi); o.setup_real_min=b.setupMin; o.prod_real_min=b.prodMin; o.parada_min=b.parMin; }); }catch(e){}
-    // Lote (fase 3): rateia os valores do lote entre as ops pela fração de carreiras (após o live,
-    // p/ usar o tempo já corrigido do líder). Degrada sozinho se os mapas do lote não existirem.
-    try{ kpiRateioLote(KPI_OPS, window.LOTE_TEIA, window.LOTE_FRAC, window.LOTE_OF_OP, window.LOTE_LIDER_OP); }catch(e){}
+    // Lote (fase 3): apropria o lote — real inteiro do líder em cada item + estimado nas carreiras do
+    // lote (após o live, p/ usar o tempo já corrigido do líder). Degrada sem os mapas do lote.
+    try{ kpiLoteApropriar(KPI_OPS, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_CARR, window.OP_CARR); }catch(e){}
     if(!window._kpiLiveTimer)window._kpiLiveTimer=setInterval(kpiLiveTick,30000);
     kpiPreencherFiltros();
     renderKpiTabelas();
@@ -3522,8 +3518,12 @@ function kpiNoPeriodo(ts,per){ if(!per)return true; if(ts==null)return false; if
 function renderKpiOperador(per){
   var meu=window._meuUid||'';
   var rows=KPI_OPS.filter(function(o){ if(meu&&o.operador_id!==meu)return false; return kpiNoPeriodo(kpiDataRef(o),per); });
+  // Lote (§36 fase 3): os cards somam a passada UMA vez (pelo líder); a tabela "Minhas ordens" mostra
+  // cada OS com o real inteiro (15 min / 35 m).
+  var rowsA=rows.filter(function(o){ return !(o&&o._lote&&!o._loteLider); });
   var sSetup=0,sProd=0,sPar=0,sQtd=0,osSet={};
-  rows.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); osSet[o.pedido+'-'+o.item]=1; });
+  rowsA.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); });
+  rows.forEach(function(o){ osSet[o.pedido+'-'+o.item]=1; });
   var cards=document.getElementById('kpi-cards');
   if(cards)cards.innerHTML=[
     kpiCard({lbl:'Horas produtivas',icon:'play',tone:'ok',val:kHM(sProd),foot:'tempo rodando (sem setup)'}),
@@ -3554,6 +3554,11 @@ function renderKpiTabelas(){
     if(os&&(''+o.pedido+'-'+o.item).toLowerCase().indexOf(os)<0)return false;
     return kpiNoPeriodo(kpiDataRef(o),per);
   });
+  // Lote (§36 fase 3): cada item mostra o real INTEIRO (ver kpiLoteApropriar), mas a máquina rodou a
+  // passada UMA vez — então os TOTAIS (cards, por máquina, por operador, m², OEE, gráficos) contam o
+  // lote uma vez só, pelo líder. A tabela POR OS segue com todos (cada OS mostra 15 min / 35 m).
+  var _loteMembro=function(o){ return o&&o._lote&&!o._loteLider; };
+  var rowsA=rows.filter(function(o){ return !_loteMembro(o); });
   KPI_BASE=kBasesLiquidas();
   // ---- cards resumo (com comparativos em %) ----
   // Tempo e desp. setup SOMAM entre etapas (aditivos). Metros NAO somam entre
@@ -3568,8 +3573,8 @@ function renderKpiTabelas(){
   var _liveOn=(document.getElementById('kpi-periodo')||{}).value==='0';
   var _aberto=function(o){ return _liveOn && window._kpiLive && window._kpiLive[o.operacao_id]; };
   var sSetup=0,sProd=0,sPar=0,sDespS=0,sDespSEst=0,sProdEst=0,sRodadoAll=0,sRodarAll=0,sKBase=0;
-  rows.forEach(function(o){ if(!_aberto(o)){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); } sDespS+=kNum(o.desp_setup_real); sDespSEst+=kNum(o.desp_setup_est); sProdEst+=kNum(o.prod_est_min); sRodadoAll+=kNum(o.qtd_real); sRodarAll+=kRodar(o); sKBase+=kBase(o); });
-  var opsByOs={}; rows.forEach(function(o){ var k=o.pedido+'-'+o.item; (opsByOs[k]=opsByOs[k]||[]).push(o); });
+  rowsA.forEach(function(o){ if(!_aberto(o)){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); } sDespS+=kNum(o.desp_setup_real); sDespSEst+=kNum(o.desp_setup_est); sProdEst+=kNum(o.prod_est_min); sRodadoAll+=kNum(o.qtd_real); sRodarAll+=kRodar(o); sKBase+=kBase(o); });
+  var opsByOs={}; rowsA.forEach(function(o){ var k=o.pedido+'-'+o.item; (opsByOs[k]=opsByOs[k]||[]).push(o); });
   var sQtd=0,sRodar=0,sBase=0,nOs=0; Object.keys(opsByOs).forEach(function(k){ var o=kOsMetros(opsByOs[k]); if(!o)return; sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); sBase+=kNum(o.qtd_est); nOs++; });
   var _oIds=_liveOn?rows.filter(_aberto).map(function(o){return o.operacao_id;}):[];
   window._kpiLiveCtx={on:_liveOn, oIds:_oIds, baseSetup:sSetup, baseProd:sProd, basePar:sPar};
@@ -3585,6 +3590,7 @@ function renderKpiTabelas(){
   if(perAnt){ prevRows=KPI_OPS.filter(function(o){
       if(g&&o.grupo!==g)return false; if(m&&o.maquina!==m)return false; if(op&&o.operador_id!==op)return false;
       if(cli&&(o.cliente_nome||'')!==cli)return false; if(os&&(''+o.pedido+'-'+o.item).toLowerCase().indexOf(os)<0)return false;
+      if(_loteMembro(o))return false; // lote conta uma vez (pelo líder), igual aos cards atuais
       return kpiNoPeriodo(kpiDataRef(o),perAnt); }); }
   var pa=temAnt?kpiAgrega(prevRows):null;
   var aproAtual=(rodando+sPar)>0?(rodando/(rodando+sPar)*100):null;
@@ -3611,7 +3617,7 @@ function renderKpiTabelas(){
       badge:(sDespSEst>0?{cls:(sDespS<=sDespSEst?'up':'down'),arrow:kArrow(sDespS>=sDespSEst),txt:kPct(sDespS,sDespSEst),ctx:'vs estimado'}:{cls:'neutral',txt:'—',ctx:'vs estimado'})})
   ].join('');
   // ---- por maquina (agrupado: Tempo | Metros) ----
-  var pm={}; rows.forEach(function(o){ var k=(o.grupo||'')+'||'+(o.maquina||'(sem máquina)'); var a=(pm[k]=pm[k]||{grupo:o.grupo,maquina:o.maquina||'(sem máquina)',n:0,setup:0,prod:0,prodEst:0,qtd:0,rodar:0,base:0,despS:0,despSEst:0,velSum:0,velN:0}); a.n++; a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); a.qtd+=kNum(o.qtd_real); a.rodar+=kRodar(o); a.base+=kBase(o); a.despS+=kNum(o.desp_setup_real); a.despSEst+=kNum(o.desp_setup_est); if(kNum(o.vel_est)>0){a.velSum+=kNum(o.vel_est);a.velN++;} });
+  var pm={}; rowsA.forEach(function(o){ var k=(o.grupo||'')+'||'+(o.maquina||'(sem máquina)'); var a=(pm[k]=pm[k]||{grupo:o.grupo,maquina:o.maquina||'(sem máquina)',n:0,setup:0,prod:0,prodEst:0,qtd:0,rodar:0,base:0,despS:0,despSEst:0,velSum:0,velN:0}); a.n++; a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.prodEst+=kNum(o.prod_est_min); a.qtd+=kNum(o.qtd_real); a.rodar+=kRodar(o); a.base+=kBase(o); a.despS+=kNum(o.desp_setup_real); a.despSEst+=kNum(o.desp_setup_est); if(kNum(o.vel_est)>0){a.velSum+=kNum(o.vel_est);a.velN++;} });
   var maqArr=Object.keys(pm).map(function(k){return pm[k];}).sort(function(a,b){return b.prod-a.prod;});
   var tMaq;
   if(!maqArr.length){ tMaq='<div class="ap-hint">Sem dados no período/seleção.</div>'; }
@@ -3633,7 +3639,7 @@ function renderKpiTabelas(){
         '<td class="sep">'+kFmt(velReal)+' / '+kFmt(velPrev)+'</td></tr>';
     }).join('')+'</tbody></table>'; }
   // ---- por operador (com tempo de setup) ----
-  var po={}; rows.forEach(function(o){ if(!o.operador_id)return; var a=(po[o.operador_id]=po[o.operador_id]||{id:o.operador_id,n:0,setup:0,prod:0,par:0,qtd:0}); a.n++; a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.par+=kNum(o.parada_min); a.qtd+=kNum(o.qtd_real); });
+  var po={}; rowsA.forEach(function(o){ if(!o.operador_id)return; var a=(po[o.operador_id]=po[o.operador_id]||{id:o.operador_id,n:0,setup:0,prod:0,par:0,qtd:0}); a.n++; a.setup+=kNum(o.setup_real_min); a.prod+=kNum(o.prod_real_min); a.par+=kNum(o.parada_min); a.qtd+=kNum(o.qtd_real); });
   var opRows=Object.keys(po).map(function(k){return po[k];}).sort(function(a,b){return (b.setup+b.prod)-(a.setup+a.prod);}).map(function(a){ return [apEsc(KPI_NOMES[a.id]||'—'), String(a.n), kHM(a.setup), kHM(a.prod), kHM(a.par), kFmt(a.qtd)+' m']; });
   var tOp=kTbl([{t:'Operador',l:true},{t:'Ops'},{t:'Setup'},{t:'Horas produtivas'},{t:'Paradas'},{t:'Metros'}],opRows);
   // ---- paradas por motivo ----
@@ -3651,6 +3657,7 @@ function renderKpiTabelas(){
   var matRowsOps=KPI_OPS.filter(function(o){
     if(cli&&(o.cliente_nome||'')!==cli)return false;
     if(os&&(''+o.pedido+'-'+o.item).toLowerCase().indexOf(os)<0)return false;
+    if(_loteMembro(o))return false; // substrato da passada conta uma vez (pelo líder)
     return kpiNoPeriodo(kpiDataRef(o),per);
   });
   var matByOs={}; matRowsOps.forEach(function(o){ var k=o.pedido+'-'+o.item; (matByOs[k]=matByOs[k]||[]).push(o); });
@@ -3711,11 +3718,11 @@ function renderKpiTabelas(){
       (osDesvio.length>10?('<div style="margin-top:12px"><button class="kpi-morebtn" onclick="var e=document.getElementById(\'kpi-os-todas\');e.style.display=e.style.display===\'none\'?\'block\':\'none\';this.textContent=e.style.display===\'none\'?\'Ver todas as OS ('+osDesvio.length+')\':\'Ocultar\';">Ver todas as OS ('+osDesvio.length+')</button>'+
         '<div id="kpi-os-todas" style="display:none;margin-top:10px"><div class="kpi-scroll">'+tDet+'</div></div></div>'):'');
   }
-  // série diária p/ gráficos
-  var serie=kpiSerieDias(rows);
+  // série diária p/ gráficos (lote conta uma vez)
+  var serie=kpiSerieDias(rowsA);
   // OEE / Disponibilidade (fase 2): horas disponíveis por sub (do 42_) + janela do período
   var dispMap={}; (MAQUINAS_SUB_DB||[]).forEach(function(s){ if(s&&s.horas_disp_dia!=null&&Number(s.horas_disp_dia)>0)dispMap[(s.grupo||'')+'||'+s.nome]=Number(s.horas_disp_dia); });
-  var oee=window._dispReady?kpiOEE(rows,dispMap,kpiJanela(per,rows)):null;
+  var oee=window._dispReady?kpiOEE(rowsA,dispMap,kpiJanela(per,rowsA)):null;
   // export (dados já agregados; nada de consulta nova)
   window._kpiExport={
     'Resumo':[['Indicador','Valor'],['Tempo rodando (min)',rodando],['Setup (min)',sSetup],['Produção (min)',sProd],['Paradas (min)',sPar],['Produzido 1ª etapa (m)',sQtd],['Previsto a rodar (m)',sRodar],['Líquido (m)',sBase],['Desperdício real (m)',dRealFis],['Desvio produção (min)',desvio],['Desp. setup (m)',sDespS],['OS',nOs]],
@@ -8196,7 +8203,7 @@ async function mrCarregar(){
   var precoMap={}; precos.forEach(function(p){precoMap[p.pedido+'|'+p.item]=p;});
   // apontamento (custo REAL): linhas de v_operacao_kpi agrupadas por pedido+item
   var kpiByOs={}; try{ var kr=(await lerTabelaCompleta('v_operacao_kpi','*',['pedido','item'])).data||[];
-    try{ kpiRateioLote(kr, window.LOTE_TEIA, window.LOTE_FRAC, window.LOTE_OF_OP, window.LOTE_LIDER_OP); }catch(e){} // lote: rateia tempo/metros pela fração de carreiras (igual ao KPI)
+    try{ kpiLoteApropriar(kr, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_CARR, window.OP_CARR); }catch(e){} // lote: real inteiro do líder + estimado nas carreiras do lote (igual ao KPI)
     kr.forEach(function(o){ var k=o.pedido+'|'+o.item; (kpiByOs[k]=kpiByOs[k]||[]).push(o); }); }catch(e){}
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){

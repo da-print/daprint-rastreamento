@@ -220,44 +220,40 @@ A **líder** carrega o apontamento real da teia (setup/produção/paradas/metros
 - Efeito: tempo concentrado na OS da líder; substrato contado N×; **custo/margem por OS errados** (líder paga
   N× o substrato p/ 1× a receita; membros pagam ~0).
 
-### 11.1 Decisão — rateio por CARREIRAS (travado)
-Fração do item `i`: **`f_i = carreiras_item_i / Σ carreiras_item`** (de `lote_itens`). Reflete a ocupação física
-da bobina; quem ocupou 1 carreira paga 1 carreira cheia da teia mesmo produzindo menos (a sobreprodução do item
-curto vira **desperdício dele** — coerente com a decisão 7 da fase 1, "sobra fica com o item"). Rejeitado: rateio
-por etiquetas (subcusteia o item curto e esconde a sobreprodução).
+### 11.1 Decisão — APROPRIAÇÃO (não rateio) — revisada pelo usuário em 2026-12-27
+No lote os itens rodam JUNTOS a mesma passada; o usuário decidiu que cada item deve aparecer com o que de fato
+aconteceu na passada, **não** com uma fatia dividida:
+- **REAL** (tempo de máquina + metros rodados) = o MESMO para cada item = o do **líder**. Ex.: levou 15 min e
+  passaram 35 m → os três itens mostram 15 min e 35 m. (NÃO divide por carreiras.)
+- **ESTIMADO** reapropriado às **carreiras do LOTE** (metros ∝ 1/carreiras): o item de 1000 et rodando em
+  1 carreira estima 33 m "seco"; em 2 carreiras, metade. Assim rodado × estimado compara cada item com o plano
+  NAS carreiras do lote. Setup e velocidade não escalam com carreiras.
+(A ideia anterior de **rateio por `f_i = carreiras_item/Σ`** foi **abandonada** para a exibição do KPI. `f_i`
+pode voltar só p/ o **custo de máquina** no futuro — ver 11.4.)
 
-### 11.2 Modelo — redistribuir a passada da líder entre TODOS os itens do lote (líder incluída)
-Pegar os valores REAIS da passada (na líder) e multiplicar por `f_i`, de forma que a **soma reconcilie**:
-- **Por máquina**: Σ = a passada real **uma vez** (a máquina rodou uma vez).
-- **Por OS**: cada OS recebe a **sua fatia**.
+### 11.2 Modelo por métrica
+- **Tempo** (setup/prod/parada) de cada item = o do líder (inteiro).
+- **Metros reais** (`qtd_real`) de cada item = o do líder (os 35 m da teia).
+- **Desp. setup real** = o do líder.
+- **Estimado**: `qtd_est`/`qtd_rodar_est`/`prod_est_min`/`desp_prod_est` escalados por `ficha_carr / lote_carr`
+  (metros ∝ 1/carreiras). `setup_est`/`desp_setup_est`/`vel_est` inalterados.
+- **Totais** (por máquina, cards, por operador, m², OEE, gráficos): contam a passada **UMA vez** (dedupe pelo
+  líder) — a máquina rodou 15 min, não 45. A **tabela por OS** mostra cada OS com 15 min / 35 m.
 
-Por métrica (real):
-- **Tempo** setup/prod/parada do membro `i` = `f_i × total_da_líder`.
-- **Metros reais** (`qtd_real`) = `f_i × metros_da_teia` (Σ = teia, uma vez; substitui a teia-em-cada-op).
-- **Desp. setup real** = `f_i × desp_setup_da_líder`.
-- **Estimados** (`qtd_est`, `prod_est_min`, `qtd_rodar_est`, `desp_*_est`): **também rateados a partir da TEIA do
-  líder** (não o solo de cada op) — senão somariam 33+66+99 e a base do desperdício não bateria com o real rateado.
-  Escala solo-líder → teia por `fL = L / qtd_est_líder`; `qtd_est → L × f_i` (líquido da teia); setup é um só (o do
-  líder) dividido por `f_i`. `vel_est` **não é aditiva** (mantém a do líder). Σ estimado = a passada uma vez;
-  desperdício (rodado − líquido) fica consistente por OS. (IMPLEMENTADO assim na fase 3; corrige a nota original.)
-- **Custo real** (`custoRealOS`): herda — hora-máquina usa o tempo rateado; materiais escalam pelos metros
-  rateados (Σ substrato = a teia, uma vez).
-- **Desperdício/ m² / MP**: usam a `qtd_real` já rateada (a 1ª etapa em metro via `kOsMetros`); o item curto
-  mostra desperdício maior (sua sobra).
+### 11.3 Como foi implementado (SÓ FRONTEND — sem migration)
+Espelha a §37 ("correção na fonte"), **sem tocar na `v_operacao_kpi`** e **sem migration**:
+1. **Mapas globais** no `recarregarDoBanco` junto do `LOTE_TEIA` (de `lote_itens`+`producao_lotes`+
+   `ordem_operacoes`): `LOTE_OF_OP[op]`, `LOTE_LIDER_OP[lote]`, `LOTE_CARR[op]` (carreiras do lote),
+   `OP_CARR[op]` (carreiras de ficha — a view não expõe `carreiras`).
+2. **Helper puro** `kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp)` copia o real do
+   líder p/ cada op e reapropria o estimado; marca `_lote`/`_loteLider`. Ligado em `renderKPIs` (após o live §37)
+   e na margem real (`mrCarregar`, `kpiByOs`). Dedupe pelo líder (`rowsA`) nos agregados do `renderKpiTabelas`/
+   `renderKpiOperador`; a tabela por OS usa `rows` (todos). OS **sem lote**: inalteradas.
 
-### 11.3 Como foi implementado (SÓ FRONTEND — sem migration; melhor que a recomendação original)
-Espelha a §37 ("correção na fonte"), **sem tocar na `v_operacao_kpi`** e **sem migration** (a recomendação
-original previa expor `lote_id`/`lote_lider` na view; dispensado — os mapas vêm do `recarregarDoBanco`):
-1. **Mapas globais** montados no `recarregarDoBanco` junto do `LOTE_TEIA` (de `lote_itens`+`producao_lotes`+
-   `ordem_operacoes`): `LOTE_FRAC[op]` (`carreiras_item÷Σ`), `LOTE_OF_OP[op]`, `LOTE_LIDER_OP[lote]`.
-2. **Helper puro** `kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote)` reescreve reais **e**
-   estimados das ops do lote por `f_i` (ver §11.2). Ligado em `renderKPIs` (após o live §37) e na margem real
-   (`mrCarregar`, no `kpiByOs`). Consumidores (cards, por máquina/operador/OS, popup, PDF, `custoRealOS`, OEE,
-   "Por matéria-prima") leem os valores já rateados — ponto único. OS **sem lote**: inalteradas.
-
-### 11.4 Riscos / testes
+### 11.4 Riscos / testes / pendências
 - Não regredir OS fora de lote (o helper só toca ops com `lote_id`).
-- Reconciliação: Σ por máquina = passada real uma vez; Σ substrato = a teia.
-- Testes Camada B do `kpiRateioLote` (fração, soma, N itens, carreiras desiguais, lote de 1, sem `lote_itens`)
-  antes de publicar; a view só ganha colunas (checar com os testes de estrutura A/B).
-- `custoRealOS` e "Por matéria-prima" devem usar a `qtd_real` já rateada (conferir os pontos de consumo).
+- `tests/js/lote_kpi.test.mjs` (6): real inteiro por item, estimado por carreiras do lote, desvio coerente,
+  setup/vel inalterados, ops fora de lote intactas, degradação. Suíte 99/99.
+- **PENDENTE (custo/margem):** o `custoRealOS` cobra o tempo INTEIRO da passada em CADA OS do lote (sem rateio),
+  então o custo de máquina do lote fica N× nos N produtos. O correto p/ **custo** (≠ do KPI de desempenho) é
+  **ratear o tempo/substrato por `f_i`** (ocupação de carreiras). Decidir e implementar à parte.

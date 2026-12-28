@@ -1814,20 +1814,23 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   impressão conta o lote **uma vez** por `loteTeiaML`/`loteTeiaHoras` (`cargaFila` + `totalPorUnidadeImpressao`);
   o **saldo** por item continua somando (pedidos distintos). Suíte 93/93.
 - **Fase 3 construída (2026-12-27) — branch, NÃO aplicada/publicada; SÓ FRONTEND (sem migration):** KPI/custo/margem
-  do lote **rateados pela fração de carreiras** (ocupação da bobina). No lote os itens rodam a MESMA passada, então
-  tempo de máquina, metros e substrato são **um recurso** — não podem somar nem a líder carregar tudo. Helper **puro**
-  `kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote)` reescreve as ops do lote "na fonte" (como a §37):
-  **reais** = valor do líder × fração; **estimados** = o do líder escalado p/ a teia (`fL=L/qtd_est_líder`) × fração;
-  `qtd_est`→`L×fração` (líquido da teia); `vel_est` não é aditiva (mantém a do líder). **Σ por máquina = a passada UMA
-  vez; por OS = a fatia.** Mapas globais montados no `recarregarDoBanco` junto do `LOTE_TEIA`: **`LOTE_FRAC[op]`**
-  (`carreiras_item÷Σ`), **`LOTE_OF_OP[op]`** (op→lote), **`LOTE_LIDER_OP[lote]`** (lote→op líder). Ligado em
-  `renderKPIs` (após a correção live §37, p/ usar o tempo já corrigido do líder) e na **margem real**
-  (`mrCarregar`, no `kpiByOs`). Cards/tabelas/popup/PDF/OEE/KPI-MP e custo/margem real herdam. Degrada sozinho (sem
-  os mapas → não rateia). Corrige o caso real: `qtd_real` triplicado (ex. 370+370+35) vira **35 uma vez**; estimado
-  33+66+99 vira **33**. Testes `tests/js/lote_kpi.test.mjs` (6: Σ real/estimado uma vez, fatia por OS, desperdício
-  consistente, ops fora de lote intactas, degradação). Suíte **99/99**. **Limitações:** materiais do custo real seguem
-  escalados por metros reais÷est (não consumo medido); margem real por faturamento parcial segue a pendência da §19.
-  **Produção: nada aplicado nem publicado.**
+  do lote por **APROPRIAÇÃO** (decisão do usuário: no lote os itens rodam JUNTOS a mesma passada). Regra:
+  (1) **REAL** (tempo de máquina + metros rodados) = o MESMO para cada item = o do **líder** — os três mostram os
+  15 min e os 35 m (NÃO divide); (2) **ESTIMADO** reapropriado às **carreiras do LOTE** (metros ∝ 1/carreiras): item
+  de 1000 et em 1 carreira estima 33 m; em 2 carreiras, metade — assim rodado × estimado compara cada item com o
+  plano NAS carreiras do lote. Setup e velocidade não escalam com carreiras. Helper **puro** `kpiLoteApropriar(ops,
+  loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp)` reescreve as ops do lote "na fonte" (como a §37) e marca
+  `_lote`/`_loteLider`. **Totais (cards, por máquina, por operador, m², OEE, gráficos) contam a passada UMA vez**
+  (dedupe pelo líder: `rowsA=rows.filter(!_loteMembro)` no `renderKpiTabelas` e `renderKpiOperador`); a **tabela por
+  OS** segue com todos (cada OS = 15 min / 35 m). Mapas globais no `recarregarDoBanco` junto do `LOTE_TEIA`:
+  **`LOTE_OF_OP[op]`** (op→lote), **`LOTE_LIDER_OP[lote]`** (lote→op líder), **`LOTE_CARR[op]`** (carreiras do lote),
+  **`OP_CARR[op]`** (carreiras de ficha, de `ordem_operacoes` — a view `v_operacao_kpi` NÃO tem `carreiras`). Ligado
+  em `renderKPIs` (após a correção live §37) e na **margem real** (`mrCarregar`, no `kpiByOs`). Testes
+  `tests/js/lote_kpi.test.mjs` (6). Suíte **99/99**. **Limitações:** o **custo/margem real** do lote cobra o tempo
+  INTEIRO da passada em CADA OS do lote (ainda NÃO rateia o custo de máquina entre os produtos — decisão pendente;
+  o rateio por ocupação de carreiras seria o correto p/ custo, ≠ do KPI de desempenho); materiais do custo real
+  seguem escalados por metros reais÷est; margem por faturamento parcial segue a pendência da §19. **Produção: nada
+  aplicado nem publicado.**
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
