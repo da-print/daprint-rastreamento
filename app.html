@@ -1992,22 +1992,31 @@ async function recarregarDoBanco(silencioso, light){
     // Estado do APONTAMENTO por pedido|item: a etapa atual dirige a fila do item.
     // (try/catch: se a camada de apontamento ainda nao existir, nao quebra o load.)
     APONT_ESTADO={};
-    window.LOTE_TEIA={};
+    window.LOTE_TEIA={}; window.LOTE_FRAC={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={};
     try{
       var aOrd=await _pOrdens;
       var aOps=await _pOps;
-      // Mapa teia do lote: L (metros líquidos) = MAIOR necessidade entre as carreiras do LOTE
-      // (= o que a bobina roda numa passada). De lote_itens.carreiras_item + qtd_est(=out) + passo.
+      // Mapas do lote (§36 fase 3): TEIA (L = metros líquidos da passada = maior necessidade entre as
+      // carreiras do lote), FRAÇÃO por op (carreiras_item ÷ Σ carreiras do lote = ocupação da bobina,
+      // base do rateio de tempo/metros/custo), op→lote e lote→op líder. De lote_itens + producao_lotes.
       try{
         var _li=await _pLoteItens, _pl=await _pLotes;
         if(_li&&!_li.error&&_pl&&!_pl.error){
           var _passoLote={}; (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;});
+          var _carrSoma={};
           (_li.data||[]).forEach(function(it){
             var pm=_passoLote[it.lote_id]||0, c=Number(it.carreiras_item)||1, out=Number(it.qtd_est)||0;
             if(pm>0&&c>0){ var need=out*pm/c; if(LOTE_TEIA[it.lote_id]==null)LOTE_TEIA[it.lote_id]=0; if(need>LOTE_TEIA[it.lote_id])LOTE_TEIA[it.lote_id]=need; }
+            _carrSoma[it.lote_id]=(_carrSoma[it.lote_id]||0)+(Number(it.carreiras_item)||0);
+            if(it.operacao_id!=null)LOTE_OF_OP[it.operacao_id]=it.lote_id;
           });
+          (_li.data||[]).forEach(function(it){
+            var tot=_carrSoma[it.lote_id]||0, c=Number(it.carreiras_item)||0;
+            if(it.operacao_id!=null&&tot>0)LOTE_FRAC[it.operacao_id]=c/tot;
+          });
+          (aOps.data||[]).forEach(function(o){ if(o.lote_id&&o.lote_lider)LOTE_LIDER_OP[o.lote_id]=o.id; });
         }
-      }catch(e){ window.LOTE_TEIA={}; }
+      }catch(e){ window.LOTE_TEIA={}; window.LOTE_FRAC={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; }
       if(!aOrd.error&&!aOps.error){
         var opsPorOrdem={};
         (aOps.data||[]).forEach(function(o){(opsPorOrdem[o.ordem_id]=opsPorOrdem[o.ordem_id]||[]).push(o);});
@@ -3356,6 +3365,38 @@ function kpiLiveTick(){
   var vPar=cards.querySelector('[data-livekey="par"]'); if(vPar)vPar.innerHTML=kHM(par);
   var fPar=cards.querySelector('[data-livefoot="par"]'); if(fPar)fPar.textContent=kFmt(pct)+'% do tempo'+(lv.parMin>0?' · +'+kHM(lv.parMin)+' em andamento':'');
 }
+// §36 fase 3 — RATEIO do lote no KPI/custo: no lote os itens rodam a MESMA passada (teia), então
+// tempo de máquina, metros e substrato são UM recurso — não podem somar nem o líder carregar tudo.
+// Redistribui os valores (REAIS do líder; ESTIMADOS escalados p/ a teia) entre TODAS as ops do lote
+// pela FRAÇÃO de carreiras (ocupação da bobina). Σ por máquina = a passada UMA vez; por OS = a fatia.
+// Reescreve KPI_OPS "na fonte" (como a §37) → cards/tabelas/popup/PDF/custo/OEE herdam. PURA p/ teste.
+function kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote){
+  if(!ops||!ops.length)return ops;
+  var num=function(x){return Number(x)||0;};
+  var byId={}; ops.forEach(function(o){ if(o&&o.operacao_id!=null)byId[o.operacao_id]=o; });
+  var grupos={};
+  ops.forEach(function(o){ var lid=o&&loteByOp?loteByOp[o.operacao_id]:null; if(lid!=null)(grupos[lid]=grupos[lid]||[]).push(o); });
+  Object.keys(grupos).forEach(function(lid){
+    var liderId=liderByLote?liderByLote[lid]:null, lider=(liderId!=null)?byId[liderId]:null;
+    if(!lider)return;                              // líder fora do período → não rateia (degrada)
+    var L=num(teiaByLote?teiaByLote[lid]:0), liq=num(lider.qtd_est);
+    if(!(L>0)||!(liq>0))return;                    // sem teia/líquido → mantém
+    var fL=L/liq;                                  // escala solo-líder → teia (lado estimado)
+    var T={ sr:num(lider.setup_real_min), pr:num(lider.prod_real_min), pa:num(lider.parada_min),
+      qr:num(lider.qtd_real), dsr:num(lider.desp_setup_real),
+      se:num(lider.setup_est_min), pe:num(lider.prod_est_min)*fL, qre:num(lider.qtd_rodar_est)*fL,
+      qe:L, dse:num(lider.desp_setup_est), dpe:num(lider.desp_prod_est)*fL, vel:lider.vel_est };
+    grupos[lid].forEach(function(o){
+      var f=num(fracByOp?fracByOp[o.operacao_id]:0); if(!(f>0))return;
+      o.setup_real_min=T.sr*f; o.prod_real_min=T.pr*f; o.parada_min=T.pa*f;
+      o.qtd_real=T.qr*f; o.desp_setup_real=T.dsr*f;
+      o.setup_est_min=T.se*f; o.prod_est_min=T.pe*f; o.qtd_rodar_est=T.qre*f;
+      o.qtd_est=T.qe*f; o.desp_setup_est=T.dse*f; o.desp_prod_est=T.dpe*f;
+      o.vel_est=T.vel; o._loteRateado=lid;
+    });
+  });
+  return ops;
+}
 async function renderKPIs(){
   var cont=document.getElementById('kpi-conteudo');
   cont.innerHTML=loadingHtml();
@@ -3384,6 +3425,9 @@ async function renderKPIs(){
     // uma vez TODAS as tabelas (por máquina/OS/operador), popup e PDF. Os 2 cards do topo seguem
     // ticando à parte (pulam o item aberto e somam kpiLiveSomaLog). Não altera a view no banco.
     try{ var _agKpi=Date.now(); KPI_OPS.forEach(function(o){ var lv=window._kpiLive&&window._kpiLive[o.operacao_id]; if(!lv||!lv.events)return; var b=kpiLiveBuckets(lv.events,_agKpi); o.setup_real_min=b.setupMin; o.prod_real_min=b.prodMin; o.parada_min=b.parMin; }); }catch(e){}
+    // Lote (fase 3): rateia os valores do lote entre as ops pela fração de carreiras (após o live,
+    // p/ usar o tempo já corrigido do líder). Degrada sozinho se os mapas do lote não existirem.
+    try{ kpiRateioLote(KPI_OPS, window.LOTE_TEIA, window.LOTE_FRAC, window.LOTE_OF_OP, window.LOTE_LIDER_OP); }catch(e){}
     if(!window._kpiLiveTimer)window._kpiLiveTimer=setInterval(kpiLiveTick,30000);
     kpiPreencherFiltros();
     renderKpiTabelas();
@@ -8151,7 +8195,9 @@ async function mrCarregar(){
   var precos=(await lerTabelaCompleta('pedidos_precos','*',['pedido','item'])).data||[];
   var precoMap={}; precos.forEach(function(p){precoMap[p.pedido+'|'+p.item]=p;});
   // apontamento (custo REAL): linhas de v_operacao_kpi agrupadas por pedido+item
-  var kpiByOs={}; try{ var kr=(await lerTabelaCompleta('v_operacao_kpi','*',['pedido','item'])).data||[]; kr.forEach(function(o){ var k=o.pedido+'|'+o.item; (kpiByOs[k]=kpiByOs[k]||[]).push(o); }); }catch(e){}
+  var kpiByOs={}; try{ var kr=(await lerTabelaCompleta('v_operacao_kpi','*',['pedido','item'])).data||[];
+    try{ kpiRateioLote(kr, window.LOTE_TEIA, window.LOTE_FRAC, window.LOTE_OF_OP, window.LOTE_LIDER_OP); }catch(e){} // lote: rateia tempo/metros pela fração de carreiras (igual ao KPI)
+    kr.forEach(function(o){ var k=o.pedido+'|'+o.item; (kpiByOs[k]=kpiByOs[k]||[]).push(o); }); }catch(e){}
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){
     var pa=produtoCodeBase(r.produto), key=r.pedido+'|'+r.item, a=agg[key];

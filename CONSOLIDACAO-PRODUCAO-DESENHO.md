@@ -235,21 +235,25 @@ Por métrica (real):
 - **Tempo** setup/prod/parada do membro `i` = `f_i × total_da_líder`.
 - **Metros reais** (`qtd_real`) = `f_i × metros_da_teia` (Σ = teia, uma vez; substitui a teia-em-cada-op).
 - **Desp. setup real** = `f_i × desp_setup_da_líder`.
-- **Estimados** (`qtd_est`, `prod_est_min`, `vel_est`, `qtd_rodar_est`, `desp_*_est`): **mantém o de cada op**
-  (já individuais). O lote tende a aparecer mais eficiente que a estimativa solo (setup compartilhado) — correto.
+- **Estimados** (`qtd_est`, `prod_est_min`, `qtd_rodar_est`, `desp_*_est`): **também rateados a partir da TEIA do
+  líder** (não o solo de cada op) — senão somariam 33+66+99 e a base do desperdício não bateria com o real rateado.
+  Escala solo-líder → teia por `fL = L / qtd_est_líder`; `qtd_est → L × f_i` (líquido da teia); setup é um só (o do
+  líder) dividido por `f_i`. `vel_est` **não é aditiva** (mantém a do líder). Σ estimado = a passada uma vez;
+  desperdício (rodado − líquido) fica consistente por OS. (IMPLEMENTADO assim na fase 3; corrige a nota original.)
 - **Custo real** (`custoRealOS`): herda — hora-máquina usa o tempo rateado; materiais escalam pelos metros
   rateados (Σ substrato = a teia, uma vez).
 - **Desperdício/ m² / MP**: usam a `qtd_real` já rateada (a 1ª etapa em metro via `kOsMetros`); o item curto
   mostra desperdício maior (sua sobra).
 
-### 11.3 Onde implementar (recomendação, a confirmar na implementação)
-Espelhar a §37 ("correção na fonte"), **sem mexer na lógica da `v_operacao_kpi`**:
-1. **Aditivo no banco** (migration nova, idempotente): expor **`lote_id`/`lote_lider`** na `v_operacao_kpi`
-   (2 colunas de `ordem_operacoes`; nenhum cálculo da view muda).
-2. **Frontend**: carregar `lote_itens` (`carreiras_item`) junto do KPI + helper **puro**
-   `kpiRateioLote(ops, loteItens)` que reescreve os campos reais das ops do lote por `f_i` logo após montar
-   `KPI_OPS`. Todos os consumidores (cards, por máquina/operador/OS, popup, PDF, `custoRealOS`, OEE,
-   "Por matéria-prima") passam a ler os valores já rateados — ponto único. OS **sem lote**: inalteradas.
+### 11.3 Como foi implementado (SÓ FRONTEND — sem migration; melhor que a recomendação original)
+Espelha a §37 ("correção na fonte"), **sem tocar na `v_operacao_kpi`** e **sem migration** (a recomendação
+original previa expor `lote_id`/`lote_lider` na view; dispensado — os mapas vêm do `recarregarDoBanco`):
+1. **Mapas globais** montados no `recarregarDoBanco` junto do `LOTE_TEIA` (de `lote_itens`+`producao_lotes`+
+   `ordem_operacoes`): `LOTE_FRAC[op]` (`carreiras_item÷Σ`), `LOTE_OF_OP[op]`, `LOTE_LIDER_OP[lote]`.
+2. **Helper puro** `kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote)` reescreve reais **e**
+   estimados das ops do lote por `f_i` (ver §11.2). Ligado em `renderKPIs` (após o live §37) e na margem real
+   (`mrCarregar`, no `kpiByOs`). Consumidores (cards, por máquina/operador/OS, popup, PDF, `custoRealOS`, OEE,
+   "Por matéria-prima") leem os valores já rateados — ponto único. OS **sem lote**: inalteradas.
 
 ### 11.4 Riscos / testes
 - Não regredir OS fora de lote (o helper só toca ops com `lote_id`).

@@ -1813,8 +1813,21 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   `lote_itens`); degrada p/ o maior `mlExibido` se as tabelas do lote não existirem. O total da barra de carga/
   impressão conta o lote **uma vez** por `loteTeiaML`/`loteTeiaHoras` (`cargaFila` + `totalPorUnidadeImpressao`);
   o **saldo** por item continua somando (pedidos distintos). Suíte 93/93.
-- **Fase 3** = KPI/custo rateado (sensível — adaptar as views para dividir tempo/metros/substrato da líder entre os
-  membros pela fração de carreiras, lendo `lote_itens`, sem duplicar; testes antes).
+- **Fase 3 construída (2026-12-27) — branch, NÃO aplicada/publicada; SÓ FRONTEND (sem migration):** KPI/custo/margem
+  do lote **rateados pela fração de carreiras** (ocupação da bobina). No lote os itens rodam a MESMA passada, então
+  tempo de máquina, metros e substrato são **um recurso** — não podem somar nem a líder carregar tudo. Helper **puro**
+  `kpiRateioLote(ops, teiaByLote, fracByOp, loteByOp, liderByLote)` reescreve as ops do lote "na fonte" (como a §37):
+  **reais** = valor do líder × fração; **estimados** = o do líder escalado p/ a teia (`fL=L/qtd_est_líder`) × fração;
+  `qtd_est`→`L×fração` (líquido da teia); `vel_est` não é aditiva (mantém a do líder). **Σ por máquina = a passada UMA
+  vez; por OS = a fatia.** Mapas globais montados no `recarregarDoBanco` junto do `LOTE_TEIA`: **`LOTE_FRAC[op]`**
+  (`carreiras_item÷Σ`), **`LOTE_OF_OP[op]`** (op→lote), **`LOTE_LIDER_OP[lote]`** (lote→op líder). Ligado em
+  `renderKPIs` (após a correção live §37, p/ usar o tempo já corrigido do líder) e na **margem real**
+  (`mrCarregar`, no `kpiByOs`). Cards/tabelas/popup/PDF/OEE/KPI-MP e custo/margem real herdam. Degrada sozinho (sem
+  os mapas → não rateia). Corrige o caso real: `qtd_real` triplicado (ex. 370+370+35) vira **35 uma vez**; estimado
+  33+66+99 vira **33**. Testes `tests/js/lote_kpi.test.mjs` (6: Σ real/estimado uma vez, fatia por OS, desperdício
+  consistente, ops fora de lote intactas, degradação). Suíte **99/99**. **Limitações:** materiais do custo real seguem
+  escalados por metros reais÷est (não consumo medido); margem real por faturamento parcial segue a pendência da §19.
+  **Produção: nada aplicado nem publicado.**
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
