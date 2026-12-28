@@ -1803,10 +1803,16 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   `mapLinhasPainel`/`linhaLoteHtml`/`abrirAcoesLote` (painel) e `mapLinhasImpressao`/`linhaLoteImpressaoHtml`
   (impressão/PDF). Para os membros ficarem na mesma fila, o `renderPainel` faz os membros **herdarem a
   sub-máquina/grupo da líder** (visual; não grava). "Ações" do lote abre submenu por item (reusa `abrirAcoes`) +
-  Gerenciar lote (`rjGerenciar`). **M/L do lote = a TEIA (um valor só = o maior membro), não a soma** — os
-  itens rodam juntos numa passada; o total da barra de carga/impressão conta o lote **uma vez** pelo maior
-  (M/L e tempo), via helper `cargaFila` (painel) e colapso em `totalPorUnidadeImpressao` (o **saldo** por item
-  continua somando — são pedidos distintos). Suíte 93/93.
+  Gerenciar lote (`rjGerenciar`). **M/L do lote = a TEIA (um valor só), não a soma** — os itens rodam juntos
+  numa passada. A teia vem das **carreiras do LOTE** (não da estimativa individual por ficha): mapa
+  **`LOTE_TEIA[lote_id]`** = maior necessidade entre as carreiras do lote (`lote_itens.carreiras_item` +
+  `qtd_est`[=out] + `producao_lotes.passo_mm`, carregados no `recarregarDoBanco`); helpers **`loteTeiaML`**
+  (`L × fator_desperdício_líder + setup_líder`) e **`loteTeiaHoras`** (escala o tempo do líder por `L×wf/rodar`).
+  Sem isso o painel mostrava a estimativa de 1 carreira (ex.: 99 m em vez de 33 m quando montado em 6 carreiras),
+  e "seco" (sem setup/desperdício). **Reversível — NÃO re-estima a op nem altera o `48_`/`montar_lote`** (só lê a
+  `lote_itens`); degrada p/ o maior `mlExibido` se as tabelas do lote não existirem. O total da barra de carga/
+  impressão conta o lote **uma vez** por `loteTeiaML`/`loteTeiaHoras` (`cargaFila` + `totalPorUnidadeImpressao`);
+  o **saldo** por item continua somando (pedidos distintos). Suíte 93/93.
 - **Fase 3** = KPI/custo rateado (sensível — adaptar as views para dividir tempo/metros/substrato da líder entre os
   membros pela fração de carreiras, lendo `lote_itens`, sem duplicar; testes antes).
 
