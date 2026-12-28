@@ -1822,7 +1822,12 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp)` reescreve as ops do lote "na fonte" (como a §37) e marca
   `_lote`/`_loteLider`. **Totais (cards, por máquina, por operador, m², OEE, gráficos) contam a passada UMA vez**
   (dedupe pelo líder: `rowsA=rows.filter(!_loteMembro)` no `renderKpiTabelas` e `renderKpiOperador`); a **tabela por
-  OS** segue com todos (cada OS = 15 min / 35 m). Mapas globais no `recarregarDoBanco` junto do `LOTE_TEIA`:
+  OS** segue com todos (cada OS = 15 min / 35 m). **Atribuição do membro (2026-12-28):** `kpiLoteApropriar`
+  copia `operador_id`/`maquina`/datas do líder p/ os membros — o `finalizar_lote` grava os eventos do membro
+  **sem** operador/máquina/`prod_inicio`, então sem isso o membro ficava órfão e sumia das visões por operador
+  (tela e **PDF operador**). O **PDF operador** (`pdfRelatorioOperador`) passou a **deduplicar os totais** (cards/
+  comparativo/velocidade pela passada do líder, via `_lm`) e manter as **3 OS na lista** "Ordens produzidas".
+  Mapas globais no `recarregarDoBanco` junto do `LOTE_TEIA`:
   **`LOTE_OF_OP[op]`** (op→lote), **`LOTE_LIDER_OP[lote]`** (lote→op líder), **`LOTE_CARR[op]`** (carreiras do lote),
   **`OP_CARR[op]`** (carreiras de ficha, de `ordem_operacoes` — a view `v_operacao_kpi` NÃO tem `carreiras`). Ligado
   em `renderKPIs` (após a correção live §37) **só no KPI de desempenho**. Testes

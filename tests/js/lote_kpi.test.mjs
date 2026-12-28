@@ -17,9 +17,9 @@ const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≈ $
 // Líder = item C (3 carreiras). Real do líder: 12 setup, 20 prod, 5 parada, 35 m, 3 desp setup.
 function fixture() {
   const ops = [
-    { operacao_id: 'a', setup_real_min: 0, prod_real_min: 0, parada_min: 0, qtd_real: 370, desp_setup_real: 0, setup_est_min: 2, prod_est_min: 2, qtd_rodar_est: 33, qtd_est: 33, desp_setup_est: 1, desp_prod_est: 0, vel_est: 1000 },
-    { operacao_id: 'b', setup_real_min: 0, prod_real_min: 0, parada_min: 0, qtd_real: 370, desp_setup_real: 0, setup_est_min: 4, prod_est_min: 4, qtd_rodar_est: 66, qtd_est: 66, desp_setup_est: 2, desp_prod_est: 0, vel_est: 1000 },
-    { operacao_id: 'c', setup_real_min: 12, prod_real_min: 20, parada_min: 5, qtd_real: 35, desp_setup_real: 3, setup_est_min: 6, prod_est_min: 6, qtd_rodar_est: 99, qtd_est: 99, desp_setup_est: 3, desp_prod_est: 0, vel_est: 1000 }
+    { operacao_id: 'a', operador_id: null, maquina: null, data_ref: 50, setup_real_min: 0, prod_real_min: 0, parada_min: 0, qtd_real: 370, desp_setup_real: 0, setup_est_min: 2, prod_est_min: 2, qtd_rodar_est: 33, qtd_est: 33, desp_setup_est: 1, desp_prod_est: 0, vel_est: 1000 },
+    { operacao_id: 'b', operador_id: null, maquina: null, data_ref: 50, setup_real_min: 0, prod_real_min: 0, parada_min: 0, qtd_real: 370, desp_setup_real: 0, setup_est_min: 4, prod_est_min: 4, qtd_rodar_est: 66, qtd_est: 66, desp_setup_est: 2, desp_prod_est: 0, vel_est: 1000 },
+    { operacao_id: 'c', operador_id: 'OP1', maquina: 'M1', data_ref: 1000, inicio_prod: 900, fim_prod: 1000, ultimo_evento: 1000, setup_real_min: 12, prod_real_min: 20, parada_min: 5, qtd_real: 35, desp_setup_real: 3, setup_est_min: 6, prod_est_min: 6, qtd_rodar_est: 99, qtd_est: 99, desp_setup_est: 3, desp_prod_est: 0, vel_est: 1000 }
   ];
   const lote = { a: 'L1', b: 'L1', c: 'L1' };
   const lider = { L1: 'c' };
@@ -72,6 +72,20 @@ test('kpiLoteApropriar: setup e velocidade não escalam com carreiras', () => {
   ops.forEach(o => { assert.equal(o._lote, 'L1'); });
   assert.equal(byId.c._loteLider, true);
   assert.equal(byId.a._loteLider, false);
+});
+
+test('kpiLoteApropriar: membros herdam operador/máquina/data do líder (não ficam órfãos no PDF por operador)', () => {
+  const a = app();
+  const { ops, lote, lider, loteCarr, fichaCarr } = fixture();
+  a.kpiLoteApropriar(ops, lote, lider, loteCarr, fichaCarr);
+  const byId = Object.fromEntries(ops.map(o => [o.operacao_id, o]));
+  ['a', 'b'].forEach(id => {
+    assert.equal(byId[id].operador_id, 'OP1');  // antes era null → sumia das visões por operador
+    assert.equal(byId[id].maquina, 'M1');
+    assert.equal(byId[id].data_ref, 1000);      // segue o período do líder (mesma passada)
+    assert.equal(byId[id].fim_prod, 1000);
+  });
+  assert.equal(byId.c.operador_id, 'OP1');       // líder inalterado
 });
 
 test('kpiLoteApropriar: ops fora de lote ficam intactas', () => {

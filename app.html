@@ -3244,8 +3244,13 @@ async function pdfRelatorioOperador(){
   var nome=KPI_NOMES[opId]||'—', per=kpiPeriodo();
   var ops=KPI_OPS.filter(function(o){ return o.operador_id===opId && kpiNoPeriodo(kpiDataRef(o),per); });
   if(!ops.length){ alert('Sem apontamentos desse operador no período selecionado.'); return; }
+  // Lote (§36 fase 3): os TOTAIS (cards, comparativo, velocidade) contam a passada UMA vez (pelo líder);
+  // a lista "Ordens produzidas" mostra cada OS (real inteiro do líder). Membros já vêm com o operador/
+  // data do líder (kpiLoteApropriar), por isso entram no filtro deste operador.
+  var _lm=function(o){ return o&&o._lote&&!o._loteLider; };
   var sSetup=0,sSetupEst=0,sProd=0,sProdEst=0,sPar=0,sQtd=0,sRodar=0,osSet={},velDen=0,velNomNum=0;
-  ops.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sSetupEst+=kNum(o.setup_est_min); sProd+=kNum(o.prod_real_min); sProdEst+=kNum(o.prod_est_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); osSet[o.pedido+'-'+o.item]=1; velDen+=kNum(o.prod_real_min); velNomNum+=kNum(o.prod_real_min)*kNum(o.vel_est); });
+  ops.forEach(function(o){ osSet[o.pedido+'-'+o.item]=1; });
+  ops.filter(function(o){return !_lm(o);}).forEach(function(o){ sSetup+=kNum(o.setup_real_min); sSetupEst+=kNum(o.setup_est_min); sProd+=kNum(o.prod_real_min); sProdEst+=kNum(o.prod_est_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); velDen+=kNum(o.prod_real_min); velNomNum+=kNum(o.prod_real_min)*kNum(o.vel_est); });
   var velMed=velDen>0?(sQtd/velDen*60):0, velNom=velDen>0?(velNomNum/velDen):0;
   var cards='<div class="rpt-cards">'+
     pdfCard('Horas produtivas',kHM(sProd),'tempo rodando (sem setup)')+
@@ -3386,6 +3391,12 @@ function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByO
       // REAL: cada item mostra a passada INTEIRA (tempo + metros do líder)
       o.setup_real_min=num(lider.setup_real_min); o.prod_real_min=num(lider.prod_real_min);
       o.parada_min=num(lider.parada_min); o.qtd_real=num(lider.qtd_real); o.desp_setup_real=num(lider.desp_setup_real);
+      // ATRIBUIÇÃO: o membro foi produzido pelo MESMO operador/máquina e no MESMO momento do líder
+      // (uma passada). O finalizar_lote grava os eventos do membro sem operador/máquina/prod_inicio, então
+      // sem isto ele fica órfão (operador_id/maquina nulos, data só do prod_fim) e some das visões por
+      // operador (tela e PDF). As tabelas de total usam rowsA (dedupe pelo líder), então não duplica.
+      if(o.operacao_id!==liderId){ o.operador_id=lider.operador_id; o.maquina=lider.maquina;
+        o.data_ref=lider.data_ref; o.inicio_prod=lider.inicio_prod; o.fim_prod=lider.fim_prod; o.ultimo_evento=lider.ultimo_evento; }
       // ESTIMADO: reapropria às carreiras do lote (metros ∝ 1/carreiras); setup/vel inalterados
       var lc=num(loteCarrByOp?loteCarrByOp[o.operacao_id]:0), fc=num(fichaCarrByOp?fichaCarrByOp[o.operacao_id]:0);
       if(lc>0&&fc>0&&lc!==fc){ var s=fc/lc;
