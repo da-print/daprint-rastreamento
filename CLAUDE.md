@@ -1894,16 +1894,23 @@ aqui todos compartilham **as mesmas carreiras da ficha**, **soma-se a quantidade
   `montar_lote`) — o texto "Produção: nada aplicado" das subseções acima está **desatualizado**; só o `49_`/`50_` e o
   `app.html` do lote seguem fora de produção. Reconciliar quando for publicar.
 - **Endurecimento de segurança do `50_` (revisão automática, 2026-12-29):** `montar_lote_mesmo_produto` ganhou
-  (a) **fail-closed** na autz do operador (`not coalesce(grupo_na_minha_maquina(p_grupo) and v_opmonta, false)` —
-  `grupo_na_minha_maquina` pode voltar NULL p/ quem não tem máquinas); (b) **rejeição de produto nulo** (sem ficha) e
-  **1ª iteração pelo contador `v_n`** (não pela nulidade de `v_pa0`); (c) **rejeição de qtd nula/≤0/NaN**. Comportamento
-  p/ entradas válidas **inalterado** (homolog segue válido; reaplicar o `50_` lá p/ ficar igual ao arquivo). **Limitação
-  aceita:** a qtd de rateio é **etiquetas** calculadas no cliente (não coluna de `ordem_operacoes`), então não é derivada
-  no servidor — quem já pode montar o lote pode distorcer só o split/KPI do **próprio** lote (não a produção nem autz).
-  **Pendente de decisão (produção):** as RPCs irmãs `montar_lote`/`cancelar_lote`/`remover_item_lote` (`48_`, EM
-  PRODUÇÃO) e `finalizar_lote` (`49_`) têm o **mesmo padrão NULL** de `grupo_na_minha_maquina`; a correção de raiz
-  (fazer a função retornar `coalesce(p_grupo = any(minhas_maquinas()), false)`) cobre todas, mas altera função de
-  produção → exige autorização específica.
+  (a) **fail-closed** na autz do operador (`not coalesce(grupo_na_minha_maquina(p_grupo) and v_opmonta, false)`);
+  (b) **rejeição de produto nulo** (sem ficha) e **1ª iteração pelo contador `v_n`** (não pela nulidade de `v_pa0`);
+  (c) **rejeição de qtd nula/≤0/NaN**. Comportamento p/ entradas válidas **inalterado**. **`50_` endurecido EM PRODUÇÃO
+  (2026-12-29)** — o usuário havia aplicado a versão antiga do `50_`; reaplicou a endurecida e confirmei por leitura os 3
+  marcadores (fail_closed/rejeita_produto_nulo/rejeita_qtd) vivos na função de produção. **Limitação aceita:** a qtd de
+  rateio é **etiquetas** calculadas no cliente (não coluna de `ordem_operacoes`), então não é derivada no servidor —
+  quem já pode montar o lote pode distorcer só o split/KPI do **próprio** lote (não a produção nem autz).
+- **Correção de raiz `grupo_na_minha_maquina` (`51_`, 2026-12-29) — entregue, NÃO aplicada:** a função
+  (`select p_grupo = any(minhas_maquinas())`) pode retornar **NULL** só em anomalia de dado (`maquinas_permitidas` com
+  elemento NULL, ou `p_grupo` NULL) — operador SEM máquinas já dá `any('{}')` = **false** (fail-closed). Nesse caso NULL,
+  o padrão `if not (grupo_na_minha_maquina(...) and v_opmonta)` das RPCs irmãs `montar_lote`/`cancelar_lote`/
+  `remover_item_lote` (`48_`) e `finalizar_lote` (`49_`) deixa passar (fail-open); nas policies RLS o NULL já é
+  restritivo. **`51_grupo_na_minha_maquina_failclosed.sql`** (+rollback): `create or replace` de 1 linha
+  `select coalesce(p_grupo = any(public.minhas_maquinas()), false)` — idempotente, só muda NULL→false (dados normais
+  inalterados), fecha as 4 RPCs de uma vez. Risco real baixo (exige array com NULL **e** a flag `operador_monta_lote`
+  ligada, que nasce desligada). Aplicar em produção/homolog quando o usuário autorizar; a RPC do mesmo-produto já está
+  blindada no ponto de chamada pelo `50_`.
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
