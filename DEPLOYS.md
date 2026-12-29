@@ -39,10 +39,10 @@ trabalho de "descobrir qual versão está no ar" — atualize-o **a cada** publi
 - **`feat/acoes-prioridade`:** branch de desenvolvimento onde o trabalho recente se acumula
   (lote, mesmo-produto, correções de segurança `50_`/`51_`). Push só `git push origin feat/acoes-prioridade`.
 
-## `app.html` é GERADO por build (desde 2026-12-29, §38 do CLAUDE.md)
-Editar **`src/app.main.js`** (ou `app.shell.html`), **nunca o `app.html` direto**, e rodar
-`node tools/build.mjs`. Antes de publicar: `node tools/build.mjs --check` (valida sincronia).
-O `app.html` segue versionado e é o artefato de deploy (single-file, upload manual).
+## Deploy: `app.html` é a FONTE ÚNICA (single-file, upload manual)
+Editar o `app.html` direto. Na produção, subir **somente** `app.html` (+ `index.html`/`config.js`
+quando mudarem) — **nunca** `src/`, `app.shell.html` ou `tools/`. (A modularização por build foi
+tentada e revertida em 2026-12-29 — ver CLAUDE.md §38.)
 
 ## Migrations NÃO versionadas (de propósito)
 Seeds e utilitários de teste ficam fora do Git (§2.1): `seed_lote_homolog.sql`,
