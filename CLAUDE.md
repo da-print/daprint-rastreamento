@@ -1893,6 +1893,17 @@ aqui todos compartilham **as mesmas carreiras da ficha**, **soma-se a quantidade
 - **Nota de sincronização:** a leitura dos bancos mostrou que a **produção já tem o `48_`** (`producao_lotes` +
   `montar_lote`) — o texto "Produção: nada aplicado" das subseções acima está **desatualizado**; só o `49_`/`50_` e o
   `app.html` do lote seguem fora de produção. Reconciliar quando for publicar.
+- **Endurecimento de segurança do `50_` (revisão automática, 2026-12-29):** `montar_lote_mesmo_produto` ganhou
+  (a) **fail-closed** na autz do operador (`not coalesce(grupo_na_minha_maquina(p_grupo) and v_opmonta, false)` —
+  `grupo_na_minha_maquina` pode voltar NULL p/ quem não tem máquinas); (b) **rejeição de produto nulo** (sem ficha) e
+  **1ª iteração pelo contador `v_n`** (não pela nulidade de `v_pa0`); (c) **rejeição de qtd nula/≤0/NaN**. Comportamento
+  p/ entradas válidas **inalterado** (homolog segue válido; reaplicar o `50_` lá p/ ficar igual ao arquivo). **Limitação
+  aceita:** a qtd de rateio é **etiquetas** calculadas no cliente (não coluna de `ordem_operacoes`), então não é derivada
+  no servidor — quem já pode montar o lote pode distorcer só o split/KPI do **próprio** lote (não a produção nem autz).
+  **Pendente de decisão (produção):** as RPCs irmãs `montar_lote`/`cancelar_lote`/`remover_item_lote` (`48_`, EM
+  PRODUÇÃO) e `finalizar_lote` (`49_`) têm o **mesmo padrão NULL** de `grupo_na_minha_maquina`; a correção de raiz
+  (fazer a função retornar `coalesce(p_grupo = any(minhas_maquinas()), false)`) cobre todas, mas altera função de
+  produção → exige autorização específica.
 
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 

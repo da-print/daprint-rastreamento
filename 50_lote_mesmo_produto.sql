@@ -69,7 +69,8 @@ begin
   if not v_pode then
     select coalesce(bool_or(operador_monta_lote),false) into v_opmonta
       from public.maquinas_grupos where nome = p_grupo;
-    if not (public.grupo_na_minha_maquina(p_grupo) and v_opmonta) then
+    -- fail-closed: grupo_na_minha_maquina() pode retornar NULL (sem máquinas) -> coalesce p/ false
+    if not coalesce(public.grupo_na_minha_maquina(p_grupo) and v_opmonta, false) then
       raise exception 'Sem permissão para montar lote neste grupo';
     end if;
   end if;
@@ -92,13 +93,19 @@ begin
     if v_st <> 'aguardando' then
       raise exception 'Operação % precisa estar aguardando (status: %)', v_opid, v_st;
     end if;
-    if v_pa0 is null then v_pa0 := v_pa;
+    -- rejeita produto ausente (sem ficha) e qtd inválida (null/<=0/NaN) antes de comparar/usar
+    if v_pa is null then raise exception 'Operação % sem produto definido (sem ficha)', v_opid; end if;
+    if v_qtd is null or v_qtd <= 0 or v_qtd = 'NaN'::numeric then
+      raise exception 'Quantidade inválida para a operação %', v_opid;
+    end if;
+    -- 1ª iteração pelo contador (não pela nulidade de v_pa0)
+    if v_n = 0 then v_pa0 := v_pa;
     elsif v_pa is distinct from v_pa0 then
       raise exception 'Todos os itens precisam ser do MESMO produto (% ≠ %)', v_pa, v_pa0;
     end if;
 
     v_n := v_n + 1;
-    if coalesce(v_qtd,0) > v_lider_qtd then v_lider_qtd := coalesce(v_qtd,0); v_lider := v_opid; end if;
+    if v_qtd > v_lider_qtd then v_lider_qtd := v_qtd; v_lider := v_opid; end if;
   end loop;
 
   if v_n < 2 then raise exception 'Um lote precisa de pelo menos 2 itens'; end if;
