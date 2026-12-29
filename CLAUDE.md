@@ -1974,3 +1974,29 @@ relida ao **reabrir a aba / Atualizar** (a aba KPIs não é realtime) — a guar
 **Testes:** `tests/js/kpi_live.test.mjs` (9 — buckets por log, caso da produção aberta com parada [sem negativo],
 setup/parado/>12h/reabertura, somaLog); `load.mjs` ganhou `kpiLiveBuckets`/`kpiLiveSomaLog` em `FN_NAMES` +
 globais `Date`/`window`.
+
+## 38. Modularização do `app.html` via build (2026-12-29) — branch, NÃO publicado
+
+**Status:** branch `feat/acoes-prioridade`; **só muda a estrutura do código-fonte, NÃO o artefato publicado.**
+O `app.html` gerado é **byte-a-byte idêntico** ao anterior (provado no commit; `git diff app.html` vazio). Deploy
+segue manual e single-file. Testes: Camada B 116/116, render 6/6.
+
+**O que mudou (fase 1 — fundação):** o maior `<script>` inline do `app.html` (o app principal, ~578 KB / 7.636
+linhas) foi extraído para **`src/app.main.js`**. O resto do HTML/CSS/scripts pequenos virou o template
+**`app.shell.html`**, com um marcador `/*__INJECT_APP_MAIN__*/` no lugar do script. **`tools/build.mjs`** reinjeta
+`src/app.main.js` no marcador e escreve o `app.html`.
+
+**FLUXO NOVO (IMPORTANTE):** com o build ativo, **edite `src/app.main.js`** (ou `app.shell.html` p/ o HTML/CSS/
+scripts pequenos: tema, telemetria §6, config), **nunca o `app.html` direto** — ele é **GERADO** e seria
+sobrescrito. Depois rode `node tools/build.mjs` p/ regenerar. O `app.html` continua **versionado** (preview, testes
+via `extract.mjs` e deploy leem ele). Antes de publicar: `node tools/build.mjs --check` (falha se o `app.html`
+estiver fora de sincronia com o `src/`).
+
+**Comandos:** `node tools/build.mjs` (gera) · `node tools/build.mjs --check` (valida sincronia, p/ CI/pré-deploy).
+
+**Próximo (fase 2, incremental, baixo risco):** fatiar `src/app.main.js` em módulos de domínio (cálculo/KPI/painel/
+lote/custo…) em arquivos `src/*.js` que o build concatena **na ordem** dentro do mesmo `<script>` (escopo
+preservado). Cada split é só reparticionamento de bytes → mantém o `app.html` idêntico; extrair primeiro os módulos
+de cálculo puros que os testes já isolam (`load.mjs`). Sem reescrita.
+
+**Não versionar:** `node_modules` da camada de testes de render (`tests/render/node_modules`; já no `.gitignore`).
