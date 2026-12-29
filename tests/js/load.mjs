@@ -17,7 +17,7 @@ export const FN_NAMES = [
   'produtoCodeBase', 'demQtd', 'demAgrega',
   'rolosParaEtiq', 'rolosParaMetros', 'metrosParaRolos',
   'parseNum', 'metrosReais', 'mlOpManual', 'mlExibido', 'mlUnidadeExibida', 'totalPorUnidadeImpressao',
-  'loteElegivel', 'loteRegistros',
+  'loteElegivel', 'loteRegistros', 'lotePlanoMover',
   'rjElegivel', 'rjPodeSelecionar', 'rjGrupoOperadorMonta',
   'loteDistribuiCarreiras', 'loteMetros', 'loteApropria',
   'kpiLiveBuckets', 'kpiLiveSomaLog', 'kpiLoteApropriar', 'loteCustoReal',

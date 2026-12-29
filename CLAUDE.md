@@ -1858,6 +1858,42 @@ operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais gr
   (seed e caso atual = 1 fase). Ribbon/stamping (por etiqueta) seguem rateados por `f_i`. **Produção: nada aplicado
   nem publicado.**
 
+### Modo "MESMO PRODUTO" (`50_`) + 2 correções (2026-12-29) — branch, NÃO aplicado/publicado; validado em homolog
+Segunda forma de "Rodar junto", para **2+ pedidos do MESMO produto** (ex.: dois PA003347 com datas distintas) numa
+**única corrida, 1 setup**. Difere da apropriação (produtos diferentes dividindo a teia em carreiras disjuntas):
+aqui todos compartilham **as mesmas carreiras da ficha**, **soma-se a quantidade** e **divide-se a saída por pedido**.
+- **`50_lote_mesmo_produto.sql`** (+ rollback; idempotente): coluna `producao_lotes.modo text default 'apropriacao'`
+  (check `in ('apropriacao','mesmo_produto')`) + RPC **`montar_lote_mesmo_produto`** SECURITY DEFINER (mesma autz do
+  `montar_lote`; valida ≥2 ops, MESMO `produto_codigo`, status aguardando, sem lote; líder = maior qtd; grava
+  `carreiras_item = p_carreiras` p/ todos). **NÃO** altera `montar_lote`/`finalizar_lote`/`cancelar_lote`/
+  `remover_item_lote` (o `finalizar_lote` é agnóstico de modo). Probe `window._loteMesmoReady` (degrada p/ apropriação
+  sem o `50_`). Front: `rjAbrir` detecta mesmo produto (todos os itens com o mesmo PA) e abre `rjRenderMesmo`/
+  `rjPintaMesmo`/`rjConfirmarMesmo` (teia = Σqtd×passo/carreiras). Mapas no `recarregarDoBanco`: `LOTE_FRAC[op]=qtd_i/Σqtd`,
+  `LOTE_ESCALA[op]=Σqtd/qtd_i`, `LOTE_INFO[lote].modo`.
+- **KPI do mesmo-produto = RATEIO por QUANTIDADE** (decisão do usuário 2026-12-29): no `kpiLoteApropriar`, quando há
+  `escalaByOp` (mesmo produto), cada OS recebe a **sua fatia** do real (`frac = 1/escala = qtd_i/Σqtd`) e mantém o
+  **estimado próprio** (não escala) — ex.: 990201 (⅓) 33 est / 33,33 real; 990202 (⅔) 66 / 66,67. Como as fatias
+  **somam a passada**, marca **`_loteRateado`** e os pontos de dedupe (`_loteMembro`/`_lm`/`rowsA`) passam a
+  **não** excluí-los (`&&!o._loteRateado`), então os TOTAIS (cards, por máquina/operador, m², OEE) ficam intactos — só
+  muda o split por OS, igual ao custo (`custoRealOSLote` já rateia por `LOTE_FRAC`). O modo **apropriação** (produtos
+  diferentes) segue como antes: passada inteira p/ cada + estimado escalado às carreiras + dedupe pelo líder.
+  Snapshot do real do líder (`L`) antes do loop evita corromper os membros quando o próprio líder é rateado.
+- **Painel — linha do lote (`linhaLoteHtml`), 2 correções:** (1) **M/L Rest.** passou a ser calculado (teia −
+  produzido na teia; em aguardando = a teia inteira) em vez de `—` fixo; (2) **select de sub-máquina** volta na
+  coluna Máquina quando o lote está **aguardando** (gestor/editor) — `onchange=atribuirMaquina(opLíder, sub)` move a
+  máquina do LÍDER (membros herdam na re-renderização). Vale p/ os DOIS modos de lote.
+- **BUG do "Mover para a máquina" em lote (corrigido):** selecionar itens **com apontamento ON** e "Mover para a
+  máquina" não efetivava (só gravava `overrides`, ignorado p/ itens de apontamento). `loteMover`/`lotePlanoMover`
+  passam a rotear os itens com apontamento (cuja etapa atual é no grupo de destino) via **`atribuirMaquina`** (grava
+  `ordem_operacoes.maquina`), exigindo a sub-máquina escolhida; itens sem apontamento seguem por `overrides`; itens
+  com apontamento em OUTRO grupo são avisados (troca de grupo é roteiro). `atribuirMaquina` ganhou 3º arg `skipReload`.
+- **Testes:** `tests/js/lote_mesmo_produto.test.mjs` (KPI rateado) e `tests/js/lote_mover.test.mjs` (`lotePlanoMover`).
+  Suíte **116/116**. Validado logado em HOMOLOGAÇÃO (montagem teia 99 m/1 setup; apontamento com membro sem tempo
+  duplicado; `finalizar_lote` → ambos p/ faturamento; KPI distribuído 33,33/66,67; painel M/L Rest. + select).
+- **Nota de sincronização:** a leitura dos bancos mostrou que a **produção já tem o `48_`** (`producao_lotes` +
+  `montar_lote`) — o texto "Produção: nada aplicado" das subseções acima está **desatualizado**; só o `49_`/`50_` e o
+  `app.html` do lote seguem fora de produção. Reconciliar quando for publicar.
+
 ## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
 
 **Status: EM PRODUÇÃO (2026-12-22).** `app.html` publicado pelo usuário (upload manual) e validado. Só
