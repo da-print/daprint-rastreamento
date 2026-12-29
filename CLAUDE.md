@@ -393,7 +393,9 @@ apontamento (ver `aplicar_apontamento`).
 **`48_producao_lotes.sql`** (+rollback) (lotes "Rodar junto": `producao_lotes`/`lote_itens`, `ordem_operacoes.lote_id/lote_lider`, flag `maquinas_grupos.operador_monta_lote`, RPCs `montar_lote`/`cancelar_lote`/`remover_item_lote`; **EM PRODUÇÃO** — ver §36) →
 **`49_producao_lotes_apontamento.sql`** (+rollback) (RPC `finalizar_lote`; apontamento do lote pela líder — ver §36) →
 **`50_lote_mesmo_produto.sql`** (+rollback) (modo "mesmo produto": `producao_lotes.modo` + RPC `montar_lote_mesmo_produto`; endurecido; **EM PRODUÇÃO (2026-12-29)** — ver §36) →
-**`51_grupo_na_minha_maquina_failclosed.sql`** (+rollback) (`grupo_na_minha_maquina` fail-closed com `coalesce(...,false)`; **EM PRODUÇÃO (2026-12-29)** — ver §36).
+**`51_grupo_na_minha_maquina_failclosed.sql`** (+rollback) (`grupo_na_minha_maquina` fail-closed com `coalesce(...,false)`; **EM PRODUÇÃO (2026-12-29)** — ver §36) →
+**`52_pendencias_rls_scope.sql`** (+rollback) (policies `pend_select`/`pobs_select` de `ordem_pendencias`/`pendencia_observacoes` deixam de ser `using(true)` e passam a exigir a ordem visível; **EM PRODUÇÃO (2026-12-29)**) →
+**`53_rastrear_pedido_hardening.sql`** (+rollback) (rastreio público: remove o match pelo número interno sequencial e passa a devolver `cliente_nome` nulo — busca só por referência do cliente/CNPJ; **EM PRODUÇÃO (2026-12-29)**; `rastreio.html` já omite o nome quando nulo, sem ajuste).
 > **Reconciliação Git (2026-12-29):** as migrations **08–21** e **46–49** (schema já aplicado) estavam *untracked*; foram commitadas na `feat/acoes-prioridade` para o repositório refletir a produção. Seeds/diagnósticos (`seed_*`, `reset_apontamentos_teste.sql`, `diagnostico_sync_ordens.sql`) seguem **fora** do Git (§2.1). Qual commit está vivo em cada ambiente: ver **`DEPLOYS.md`**.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)

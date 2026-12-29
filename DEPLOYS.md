@@ -16,9 +16,11 @@ trabalho de "descobrir qual versão está no ar" — atualize-o **a cada** publi
 ## Estado atual
 
 ### Produção — Supabase `bsfikgsrmrxdfzpptzia` · Vercel `daprint-rastreamento`
-- **Banco:** migrations `01`–`51` aplicadas. Último confirmado por leitura em **2026-12-29**:
-  `50_` (endurecido — fail_closed/rejeita_produto_nulo/rejeita_qtd presentes) e
-  `51_grupo_na_minha_maquina_failclosed` (corpo `coalesce(...,false)`) **vivos**.
+- **Banco:** migrations `01`–`53` aplicadas. Último confirmado por leitura em **2026-12-29**:
+  `50_` (endurecido — fail_closed/rejeita_produto_nulo/rejeita_qtd presentes),
+  `51_grupo_na_minha_maquina_failclosed` (corpo `coalesce(...,false)`), **`52_`** (policies
+  `pend_select`/`pobs_select` escopadas pela ordem, não mais `using(true)`) e **`53_`**
+  (`rastrear_pedido`: match por número interno REMOVIDO, `cliente_nome` nulo) **vivos**.
 - **app.html:** publicado da branch `feat/acoes-prioridade` (modo "mesmo produto" + rateio KPI +
   correções do painel do lote), upload manual em **2026-12-29**. Fonte no Git: commit `d9cbfd6`,
   `app.html` sha256 `88b92784b71c92e1…` (1.259.359 bytes). *Verificação byte-a-byte do arquivo vivo
@@ -27,7 +29,8 @@ trabalho de "descobrir qual versão está no ar" — atualize-o **a cada** publi
 
 ### Homologação — Supabase `jtbomdvnkilbsniatejs`
 - Projeto de testes (Camada A/B/C). `50_` aplicado (validação do modo mesmo-produto, 2026-12-29).
-  `51_` — aplicar se quiser espelhar a produção (recomendado para a auditoria de deriva bater).
+  `51_`/`52_`/`53_` — **não aplicados** aqui (confirmado por leitura 2026-12-29); aplicar se quiser
+  espelhar a produção (recomendado para a auditoria de deriva bater).
 - Artefatos locais (NÃO no Git): `homolog/` (com `config.js` da homologação), `tests/e2e/.env`.
 
 ## Branches
