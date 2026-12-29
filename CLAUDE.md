@@ -387,7 +387,14 @@ apontamento (ver `aplicar_apontamento`).
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
 **`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
 **`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente, **EM PRODUÇÃO (2026-12-06)**, V1–V8 verdes em homolog+prod — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`. →
-**`45_apontamento_rolo.sql`** (apontamento de PRODUÇÃO em rolos nas troqueladoras: `produtos.etiquetas_por_rolo` + `maquinas_grupos.aponta_rolo`; aditiva, idempotente, **sem** RLS/função/trigger/view; o sistema continua gravando METROS — conversão rolo→metros é no app; **EM PRODUÇÃO (2026-12-07)** — ver §32).
+**`45_apontamento_rolo.sql`** (apontamento de PRODUÇÃO em rolos nas troqueladoras: `produtos.etiquetas_por_rolo` + `maquinas_grupos.aponta_rolo`; aditiva, idempotente, **sem** RLS/função/trigger/view; o sistema continua gravando METROS — conversão rolo→metros é no app; **EM PRODUÇÃO (2026-12-07)** — ver §32). →
+**`46_apontamento_manual_gestor.sql`** (+rollback) (lançamento manual só gestor/editor; **EM PRODUÇÃO (2026-12-22)** — ver §36) →
+**`47_operador_submaquina.sql`** (+rollback) (`profiles.submaquinas_permitidas`; **EM PRODUÇÃO (2026-12-22)** — ver §36) →
+**`48_producao_lotes.sql`** (+rollback) (lotes "Rodar junto": `producao_lotes`/`lote_itens`, `ordem_operacoes.lote_id/lote_lider`, flag `maquinas_grupos.operador_monta_lote`, RPCs `montar_lote`/`cancelar_lote`/`remover_item_lote`; **EM PRODUÇÃO** — ver §36) →
+**`49_producao_lotes_apontamento.sql`** (+rollback) (RPC `finalizar_lote`; apontamento do lote pela líder — ver §36) →
+**`50_lote_mesmo_produto.sql`** (+rollback) (modo "mesmo produto": `producao_lotes.modo` + RPC `montar_lote_mesmo_produto`; endurecido; **EM PRODUÇÃO (2026-12-29)** — ver §36) →
+**`51_grupo_na_minha_maquina_failclosed.sql`** (+rollback) (`grupo_na_minha_maquina` fail-closed com `coalesce(...,false)`; **EM PRODUÇÃO (2026-12-29)** — ver §36).
+> **Reconciliação Git (2026-12-29):** as migrations **08–21** e **46–49** (schema já aplicado) estavam *untracked*; foram commitadas na `feat/acoes-prioridade` para o repositório refletir a produção. Seeds/diagnósticos (`seed_*`, `reset_apontamentos_teste.sql`, `diagnostico_sync_ordens.sql`) seguem **fora** do Git (§2.1). Qual commit está vivo em cada ambiente: ver **`DEPLOYS.md`**.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
