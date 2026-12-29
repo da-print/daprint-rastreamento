@@ -1931,7 +1931,7 @@ async function recarregarDoBanco(silencioso, light){
     // Lote: carreiras do lote (lote_itens) + passo (producao_lotes) p/ a TEIA do painel
     // (M/L do lote = a teia, não a soma nem a estimativa individual). Degrada se ausente.
     var _pLoteItens = supabaseClient.from('lote_itens').select('lote_id,operacao_id,carreiras_item,qtd_est').then(function(r){return r;});
-    var _pLotes = supabaseClient.from('producao_lotes').select('id,passo_mm,largura_mm,carreiras,substrato_mp_id').then(function(r){return r;});
+    var _pLotes = supabaseClient.from('producao_lotes').select('*').then(function(r){return r;});
     // tabelas pequenas/que mudam nas acoes: sempre relidas
     var base=await Promise.all([
       lerTabelaCompleta('overrides','*',['pedido','item','entrega_key']),
@@ -1958,6 +1958,9 @@ async function recarregarDoBanco(silencioso, light){
     window._roloReady = (MAQUINAS_GRUPOS_DB.length>0) && ('aponta_rolo' in MAQUINAS_GRUPOS_DB[0]);
     // _loteReady = o 48_ (consolidacao de producao) foi aplicado -> habilita "Rodar junto"
     window._loteReady = (MAQUINAS_GRUPOS_DB.length>0) && ('operador_monta_lote' in MAQUINAS_GRUPOS_DB[0]);
+    // _loteMesmoReady = o 50_ (modo "mesmo produto") foi aplicado -> libera a montagem por produto.
+    // Probe 1x/sessao: select da coluna 'modo' (erra se ausente, sem depender de haver lotes).
+    if(window._loteMesmoReady===undefined){ try{ var _lm=await supabaseClient.from('producao_lotes').select('modo').limit(1); window._loteMesmoReady=!(_lm&&_lm.error); }catch(e){ window._loteMesmoReady=false; } }
     reconstruirMaquinas();
 
     // Materias-primas (degrada se o 20_ ainda nao foi aplicado).
@@ -1992,7 +1995,7 @@ async function recarregarDoBanco(silencioso, light){
     // Estado do APONTAMENTO por pedido|item: a etapa atual dirige a fila do item.
     // (try/catch: se a camada de apontamento ainda nao existir, nao quebra o load.)
     APONT_ESTADO={};
-    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={}; window.LOTE_FRAC={}; window.LOTE_INFO={};
+    window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.OP_CARR={}; window.LOTE_FRAC={}; window.LOTE_INFO={}; window.LOTE_ESCALA={};
     try{
       var aOrd=await _pOrdens;
       var aOps=await _pOps;
@@ -2004,19 +2007,31 @@ async function recarregarDoBanco(silencioso, light){
       try{
         var _li=await _pLoteItens, _pl=await _pLotes;
         if(_li&&!_li.error&&_pl&&!_pl.error){
-          var _passoLote={}; (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;
-            LOTE_INFO[p.id]={passo:Number(p.passo_mm)||0,largMm:Number(p.largura_mm)||0,loteCarr:Number(p.carreiras)||0,subMpId:p.substrato_mp_id};});
-          var _carrSoma={};  // Σ carreiras do lote (p/ a fração de ocupação f_i = carreiras_item ÷ Σ)
-          (_li.data||[]).forEach(function(it){ _carrSoma[it.lote_id]=(_carrSoma[it.lote_id]||0)+(Number(it.carreiras_item)||0); });
+          var _passoLote={}, _modoLote={}, _carrLote={};
+          (_pl.data||[]).forEach(function(p){_passoLote[p.id]=(Number(p.passo_mm)||0)/1000;
+            _modoLote[p.id]=(p.modo==='mesmo_produto')?'mesmo_produto':'apropriacao'; _carrLote[p.id]=Number(p.carreiras)||0;
+            LOTE_INFO[p.id]={passo:Number(p.passo_mm)||0,largMm:Number(p.largura_mm)||0,loteCarr:Number(p.carreiras)||0,subMpId:p.substrato_mp_id,modo:_modoLote[p.id]};});
+          var _carrSoma={}, _qtdSoma={};  // Σ carreiras (fração por carreiras) e Σ qtd (fração por quantidade — mesmo produto)
+          (_li.data||[]).forEach(function(it){ _carrSoma[it.lote_id]=(_carrSoma[it.lote_id]||0)+(Number(it.carreiras_item)||0);
+            _qtdSoma[it.lote_id]=(_qtdSoma[it.lote_id]||0)+(Number(it.qtd_est)||0); });
+          // MESMO PRODUTO: todos compartilham as carreiras da ficha; teia = Σqtd×passo/carreiras; rateio por quantidade.
+          Object.keys(_modoLote).forEach(function(lid){ if(_modoLote[lid]==='mesmo_produto'){
+            var pm=_passoLote[lid]||0, c=_carrLote[lid]||0, S=_qtdSoma[lid]||0;
+            if(pm>0&&c>0&&S>0)LOTE_TEIA[lid]=S*pm/c;
+          }});
           (_li.data||[]).forEach(function(it){
-            var pm=_passoLote[it.lote_id]||0, c=Number(it.carreiras_item)||1, out=Number(it.qtd_est)||0;
-            if(pm>0&&c>0){ var need=out*pm/c; if(LOTE_TEIA[it.lote_id]==null)LOTE_TEIA[it.lote_id]=0; if(need>LOTE_TEIA[it.lote_id])LOTE_TEIA[it.lote_id]=need; }
+            var pm=_passoLote[it.lote_id]||0, c=Number(it.carreiras_item)||1, out=Number(it.qtd_est)||0, mesmoP=(_modoLote[it.lote_id]==='mesmo_produto');
+            if(!mesmoP && pm>0&&c>0){ var need=out*pm/c; if(LOTE_TEIA[it.lote_id]==null)LOTE_TEIA[it.lote_id]=0; if(need>LOTE_TEIA[it.lote_id])LOTE_TEIA[it.lote_id]=need; }
             if(it.operacao_id!=null){ LOTE_OF_OP[it.operacao_id]=it.lote_id; LOTE_CARR[it.operacao_id]=Number(it.carreiras_item)||0;
-              var soma=_carrSoma[it.lote_id]||0; LOTE_FRAC[it.operacao_id]=soma>0?((Number(it.carreiras_item)||0)/soma):0; }
+              if(mesmoP){ var Sq=_qtdSoma[it.lote_id]||0;
+                LOTE_FRAC[it.operacao_id]=Sq>0?(out/Sq):0;                 // fração por QUANTIDADE
+                LOTE_ESCALA[it.operacao_id]=out>0?(Sq/out):1;              // escala do estimado -> teia combinada (KPI)
+              } else { var soma=_carrSoma[it.lote_id]||0; LOTE_FRAC[it.operacao_id]=soma>0?((Number(it.carreiras_item)||0)/soma):0; }
+            }
           });
           (aOps.data||[]).forEach(function(o){ if(o.lote_id&&o.lote_lider)LOTE_LIDER_OP[o.lote_id]=o.id; });
         }
-      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.LOTE_FRAC={}; window.LOTE_INFO={}; }
+      }catch(e){ window.LOTE_TEIA={}; window.LOTE_OF_OP={}; window.LOTE_LIDER_OP={}; window.LOTE_CARR={}; window.LOTE_FRAC={}; window.LOTE_INFO={}; window.LOTE_ESCALA={}; }
       if(!aOrd.error&&!aOps.error){
         var opsPorOrdem={};
         (aOps.data||[]).forEach(function(o){(opsPorOrdem[o.ordem_id]=opsPorOrdem[o.ordem_id]||[]).push(o);});
@@ -3247,7 +3262,7 @@ async function pdfRelatorioOperador(){
   // Lote (§36 fase 3): os TOTAIS (cards, comparativo, velocidade) contam a passada UMA vez (pelo líder);
   // a lista "Ordens produzidas" mostra cada OS (real inteiro do líder). Membros já vêm com o operador/
   // data do líder (kpiLoteApropriar), por isso entram no filtro deste operador.
-  var _lm=function(o){ return o&&o._lote&&!o._loteLider; };
+  var _lm=function(o){ return o&&o._lote&&!o._loteLider&&!o._loteRateado; };
   var sSetup=0,sSetupEst=0,sProd=0,sProdEst=0,sPar=0,sQtd=0,sRodar=0,osSet={},velDen=0,velNomNum=0;
   ops.forEach(function(o){ osSet[o.pedido+'-'+o.item]=1; });
   ops.filter(function(o){return !_lm(o);}).forEach(function(o){ sSetup+=kNum(o.setup_real_min); sSetupEst+=kNum(o.setup_est_min); sProd+=kNum(o.prod_real_min); sProdEst+=kNum(o.prod_est_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); sRodar+=kRodar(o); velDen+=kNum(o.prod_real_min); velNomNum+=kNum(o.prod_real_min)*kNum(o.vel_est); });
@@ -3378,7 +3393,7 @@ function kpiLiveTick(){
 //     o seu plano NAS carreiras do lote. Setup e velocidade não escalam com carreiras.
 // Reescreve KPI_OPS "na fonte" (como a §37); marca _lote/_loteLider. Os TOTAIS por máquina/card contam a
 // passada UMA vez (dedupe pelo líder no renderKpiTabelas). PURA p/ teste. Degrada sem os mapas do lote.
-function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp){
+function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp, escalaByOp){
   if(!ops||!ops.length)return ops;
   var num=function(x){return Number(x)||0;};
   var byId={}; ops.forEach(function(o){ if(o&&o.operacao_id!=null)byId[o.operacao_id]=o; });
@@ -3387,23 +3402,37 @@ function kpiLoteApropriar(ops, loteByOp, liderByLote, loteCarrByOp, fichaCarrByO
   Object.keys(grupos).forEach(function(lid){
     var liderId=liderByLote?liderByLote[lid]:null, lider=(liderId!=null)?byId[liderId]:null;
     if(!lider)return;                              // líder fora do período → não apropria (degrada)
+    // Snapshot do REAL do líder ANTES de reescrever (o líder também é reescrito no modo rateado,
+    // então ler lider.* dentro do loop corromperia os membros processados depois).
+    var L={setup:num(lider.setup_real_min),prod:num(lider.prod_real_min),parada:num(lider.parada_min),qtd:num(lider.qtd_real),desp:num(lider.desp_setup_real)};
     grupos[lid].forEach(function(o){
-      // REAL: cada item mostra a passada INTEIRA (tempo + metros do líder)
-      o.setup_real_min=num(lider.setup_real_min); o.prod_real_min=num(lider.prod_real_min);
-      o.parada_min=num(lider.parada_min); o.qtd_real=num(lider.qtd_real); o.desp_setup_real=num(lider.desp_setup_real);
+      var ehLider=(o.operacao_id===liderId);
       // ATRIBUIÇÃO: o membro foi produzido pelo MESMO operador/máquina e no MESMO momento do líder
       // (uma passada). O finalizar_lote grava os eventos do membro sem operador/máquina/prod_inicio, então
-      // sem isto ele fica órfão (operador_id/maquina nulos, data só do prod_fim) e some das visões por
-      // operador (tela e PDF). As tabelas de total usam rowsA (dedupe pelo líder), então não duplica.
-      if(o.operacao_id!==liderId){ o.operador_id=lider.operador_id; o.maquina=lider.maquina;
+      // sem isto ele fica órfão (operador_id/maquina nulos, data só do prod_fim) e some das visões por operador.
+      if(!ehLider){ o.operador_id=lider.operador_id; o.maquina=lider.maquina;
         o.data_ref=lider.data_ref; o.inicio_prod=lider.inicio_prod; o.fim_prod=lider.fim_prod; o.ultimo_evento=lider.ultimo_evento; }
-      // ESTIMADO: reapropria às carreiras do lote (metros ∝ 1/carreiras); setup/vel inalterados
-      var lc=num(loteCarrByOp?loteCarrByOp[o.operacao_id]:0), fc=num(fichaCarrByOp?fichaCarrByOp[o.operacao_id]:0);
-      if(lc>0&&fc>0&&lc!==fc){ var s=fc/lc;
+      var esc=escalaByOp?num(escalaByOp[o.operacao_id]):0;
+      if(esc>0){
+        // MESMO PRODUTO: a passada é dividida por QUANTIDADE (frac = qtd_i/Σqtd = 1/escala). Cada OS
+        // recebe a SUA fatia do real e mantém o estimado PRÓPRIO (33/66), igual ao custo (LOTE_FRAC).
+        // Como as fatias somam a passada, NÃO dedupe (marca _loteRateado) — totais seguem corretos.
+        var frac=1/esc;
+        o.setup_real_min=L.setup*frac; o.prod_real_min=L.prod*frac; o.parada_min=L.parada*frac;
+        o.qtd_real=L.qtd*frac; o.desp_setup_real=L.desp*frac;
+        o._lote=lid; o._loteLider=ehLider; o._loteRateado=true;
+        return;
+      }
+      // APROPRIAÇÃO (produtos diferentes): cada item mostra a passada INTEIRA (tempo+metros do líder) e o
+      // ESTIMADO reapropriado às carreiras do lote (metros ∝ 1/carreiras). Os TOTAIS deduplicam pelo líder.
+      o.setup_real_min=L.setup; o.prod_real_min=L.prod; o.parada_min=L.parada; o.qtd_real=L.qtd; o.desp_setup_real=L.desp;
+      var lc=num(loteCarrByOp?loteCarrByOp[o.operacao_id]:0), fc=num(fichaCarrByOp?fichaCarrByOp[o.operacao_id]:0), s=0;
+      if(lc>0&&fc>0&&lc!==fc)s=fc/lc;
+      if(s>0&&s!==1){
         o.qtd_est=num(o.qtd_est)*s; o.qtd_rodar_est=num(o.qtd_rodar_est)*s;
         o.prod_est_min=num(o.prod_est_min)*s; o.desp_prod_est=num(o.desp_prod_est)*s;
       }
-      o._lote=lid; o._loteLider=(o.operacao_id===liderId);
+      o._lote=lid; o._loteLider=ehLider;
     });
   });
   return ops;
@@ -3456,7 +3485,7 @@ async function renderKPIs(){
     try{ var _agKpi=Date.now(); KPI_OPS.forEach(function(o){ var lv=window._kpiLive&&window._kpiLive[o.operacao_id]; if(!lv||!lv.events)return; var b=kpiLiveBuckets(lv.events,_agKpi); o.setup_real_min=b.setupMin; o.prod_real_min=b.prodMin; o.parada_min=b.parMin; }); }catch(e){}
     // Lote (fase 3): apropria o lote — real inteiro do líder em cada item + estimado nas carreiras do
     // lote (após o live, p/ usar o tempo já corrigido do líder). Degrada sem os mapas do lote.
-    try{ kpiLoteApropriar(KPI_OPS, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_CARR, window.OP_CARR); }catch(e){}
+    try{ kpiLoteApropriar(KPI_OPS, window.LOTE_OF_OP, window.LOTE_LIDER_OP, window.LOTE_CARR, window.OP_CARR, window.LOTE_ESCALA); }catch(e){}
     if(!window._kpiLiveTimer)window._kpiLiveTimer=setInterval(kpiLiveTick,30000);
     kpiPreencherFiltros();
     renderKpiTabelas();
@@ -3553,7 +3582,7 @@ function renderKpiOperador(per){
   var rows=KPI_OPS.filter(function(o){ if(meu&&o.operador_id!==meu)return false; return kpiNoPeriodo(kpiDataRef(o),per); });
   // Lote (§36 fase 3): os cards somam a passada UMA vez (pelo líder); a tabela "Minhas ordens" mostra
   // cada OS com o real inteiro (15 min / 35 m).
-  var rowsA=rows.filter(function(o){ return !(o&&o._lote&&!o._loteLider); });
+  var rowsA=rows.filter(function(o){ return !(o&&o._lote&&!o._loteLider&&!o._loteRateado); });
   var sSetup=0,sProd=0,sPar=0,sQtd=0,osSet={};
   rowsA.forEach(function(o){ sSetup+=kNum(o.setup_real_min); sProd+=kNum(o.prod_real_min); sPar+=kNum(o.parada_min); sQtd+=kNum(o.qtd_real); });
   rows.forEach(function(o){ osSet[o.pedido+'-'+o.item]=1; });
@@ -3590,7 +3619,7 @@ function renderKpiTabelas(){
   // Lote (§36 fase 3): cada item mostra o real INTEIRO (ver kpiLoteApropriar), mas a máquina rodou a
   // passada UMA vez — então os TOTAIS (cards, por máquina, por operador, m², OEE, gráficos) contam o
   // lote uma vez só, pelo líder. A tabela POR OS segue com todos (cada OS mostra 15 min / 35 m).
-  var _loteMembro=function(o){ return o&&o._lote&&!o._loteLider; };
+  var _loteMembro=function(o){ return o&&o._lote&&!o._loteLider&&!o._loteRateado; };
   var rowsA=rows.filter(function(o){ return !_loteMembro(o); });
   KPI_BASE=kBasesLiquidas();
   // ---- cards resumo (com comparativos em %) ----
@@ -4463,6 +4492,10 @@ function linhaLoteHtml(membros,draggable){
   var _ulL=(lider.apEntry&&lider.apEntry.unidadeEst==='un')?'un':'m/l';
   var _teia=loteTeiaML(lid, lider, membros);
   var mlCol=apEsc(fmtQtd(_teia))+' '+_ulL+'<div style="color:var(--text3);font-size:10px">teia (todos juntos)</div>';
+  // M/L rest. = teia − produzido na teia (o líder conduz a produção). Em aguardando = a teia inteira.
+  var _lprod=(lider.apEntry&&lider.apEntry.produzido)?(Number(lider.apEntry.produzido)||0):0;
+  var _lrest=Math.max(0,_teia-_lprod);
+  var mlRestCol=apEsc(fmtQtd(_lrest))+' '+_ulL;
   var tempo=(lider.status==='EM_PRODUCAO')?formatarTempo(loteTeiaHoras(lid, lider)):null;
   var tempoCell=tempo?'<span class="tempo-tag">'+tempo+'</span>':'<span style="color:var(--text3);font-size:10px">—</span>';
   var lstatus=lent?(AP_STATUS_LABEL[lent.status]||lent.status):'Aguardando';
@@ -4473,7 +4506,16 @@ function linhaLoteHtml(membros,draggable){
   }
   btns+='<button class="btn-carr" title="Ações" onclick="abrirAcoesLote('+jsAttr(lid)+')" style="width:auto;gap:5px;padding:6px 10px">'+
     '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span style="font-size:12px">Ações</span></button>';
-  var maqCell=(lider.sub?'<div class="campo-leitura" style="margin-bottom:4px">'+apEsc(lider.sub)+'</div>':'')+btns;
+  // Máquina: em AGUARDANDO (gestor/editor) oferece o select de sub-máquina (atribui a sub do LÍDER;
+  // os membros herdam na re-renderização). Em andamento fica só-leitura (a sub escolhida).
+  var _lsubs=(gInfoDe(lider.grupo)&&gInfoDe(lider.grupo).subs)||[];
+  var maqCell;
+  if(lent&&lent.status==='aguardando'&&window._podeEditar&&_lsubs.length){
+    var _lopts='<option value="">— atribuir máquina —</option>'+_lsubs.map(function(s){return '<option value="'+apEsc(s)+'"'+(lider.sub===s?' selected':'')+'>'+apEsc(s)+'</option>';}).join('');
+    maqCell='<select class="sel-maquina" onchange="atribuirMaquina(\''+(lent.opId||'')+'\',this.value)">'+_lopts+'</select>'+btns;
+  }else{
+    maqCell=(lider.sub?'<div class="campo-leitura" style="margin-bottom:4px">'+apEsc(lider.sub)+'</div>':'')+btns;
+  }
   var pendAll=[]; membros.forEach(function(x){var p=(typeof PEND!=='undefined'&&PEND)?(PEND[x.pedido+'|'+x.item]||[]):[]; if(p&&p.length)pendAll=pendAll.concat(p);});
   var obsCell=pendAll.length?apEsc(pendAll.map(function(p){return p.tipo;}).join(', ')):'sem observação';
   return '<tr class="lote-row" style="background:rgba(197,46,53,.045)" title="Lote de '+membros.length+' itens rodando juntos">'+
@@ -4484,7 +4526,7 @@ function linhaLoteHtml(membros,draggable){
     '<td style="vertical-align:top">'+entCol+'</td>'+
     '<td style="vertical-align:top">'+saldoCol+'</td>'+
     '<td style="vertical-align:top">'+mlCol+'</td>'+
-    '<td style="vertical-align:top"><span style="color:var(--text3);font-size:10px">—</span></td>'+
+    '<td style="vertical-align:top">'+mlRestCol+'</td>'+
     '<td style="vertical-align:top">'+tempoCell+'</td>'+
     '<td style="vertical-align:top">'+statusCell+'</td>'+
     '<td style="vertical-align:top">'+maqCell+'</td>'+
@@ -4817,16 +4859,51 @@ async function loteGravar(keys,campos){
     return false;
   }finally{ LOTE_OCUPADO=false; }
 }
+// Divide a seleção do "Mover" entre dois caminhos: OVERRIDE (itens manuais, sem apontamento —
+// o painel respeita overrides.grupo/sub) e APONTAMENTO (itens dirigidos por apontamento, cuja
+// máquina/fila vem de ordem_operacoes.maquina — o override é IGNORADO pelo painel, por isso a
+// sub é atribuída por atribuirMaquina). Itens com apontamento cuja etapa atual não é no grupo de
+// destino não mudam por aqui (troca de grupo é roteiro / Configurações da OS). Função PURA.
+function lotePlanoMover(rows, grupoDest, subDest){
+  var plano={manual:[], apont:[], grupoDif:[]};
+  (rows||[]).forEach(function(r){
+    if(!r) return;
+    if(r.apEntry && r.opAtual && r.opAtual.opId){
+      if(r.grupo===grupoDest) plano.apont.push({key:r.key, opId:r.opAtual.opId});
+      else plano.grupoDif.push(r.key);
+    } else {
+      plano.manual.push(r.key);
+    }
+  });
+  return plano;
+}
 async function loteMover(){
-  var keys=Object.keys(LOTE); if(!keys.length)return;
+  var rows=rjLinhasSelecionadas(); if(!rows.length)return;
   var grupo=document.getElementById('lote-grupo').value;
   var sub=document.getElementById('lote-sub').value;
   if(!grupo){alert('Escolha a máquina de destino.');return;}
-  if(!confirm('Mover '+keys.length+' item(ns) para '+dispNome(grupo)+(sub?' / '+sub:'')+'?\n\n'+loteResumo(keys)))return;
-  if(!await loteGravar(keys,{grupo:grupo,sub:sub}))return;
-  // override para etapa ja finalizada por apontamento e ignorado pelo painel (processarTudo)
-  var ficaram=ITENS.filter(function(r){return keys.indexOf(r.key)>=0&&r.grupo!==grupo;});
-  if(ficaram.length)alert(ficaram.length+' item(ns) não mudaram de fila porque a etapa dessa máquina já foi finalizada na OS: '+loteResumo(ficaram.map(function(r){return r.key;})));
+  var plano=lotePlanoMover(rows,grupo,sub);
+  // A fila dos itens com apontamento é POR SUB-MÁQUINA; sem sub escolhida não há o que atribuir.
+  if(plano.apont.length && !sub){ alert('Para itens com apontamento, escolha a sub-máquina de destino (a fila é por sub-máquina).'); return; }
+  var total=plano.manual.length+plano.apont.length;
+  if(!total){ alert('Nenhum item desta seleção pode ir para '+dispNome(grupo)+(sub?' / '+sub:'')+(plano.grupoDif.length?'.\n\nOs itens com apontamento selecionados estão numa etapa de outro grupo (troque pelo roteiro / Configurações da OS).':'.'));return; }
+  if(!confirm('Mover '+total+' item(ns) para '+dispNome(grupo)+(sub?' / '+sub:'')+'?\n\n'+loteResumo(rows.map(function(r){return r.key;}))))return;
+  // 1) manuais -> override (grupo+sub). loteGravar limpa LOTE e re-renderiza do estado em memória.
+  if(plano.manual.length){ if(!await loteGravar(plano.manual,{grupo:grupo,sub:sub}))return; }
+  // 2) apontamento -> atribui a sub na operação atual (skipReload=true p/ recarregar 1x só).
+  if(plano.apont.length){
+    try{
+      for(var i=0;i<plano.apont.length;i++){ await atribuirMaquina(plano.apont[i].opId, sub, true); }
+    }catch(e){ alert('Não foi possível atribuir a sub-máquina de alguns itens: '+(e.message||e)); }
+    LOTE={};
+    await recarregarDoBanco(true,true);
+  }
+  // Avisos do que NÃO mudou de fila.
+  var avisos=[];
+  if(plano.grupoDif.length) avisos.push(plano.grupoDif.length+' item(ns) com apontamento não mudaram: a etapa atual deles não é em '+dispNome(grupo)+' (troca de grupo é pelo roteiro / Configurações da OS): '+loteResumo(plano.grupoDif));
+  var ficaram=ITENS.filter(function(r){return plano.manual.indexOf(r.key)>=0&&r.grupo!==grupo;});
+  if(ficaram.length) avisos.push(ficaram.length+' item(ns) manuais não mudaram de fila porque a etapa dessa máquina já foi finalizada na OS: '+loteResumo(ficaram.map(function(r){return r.key;})));
+  if(avisos.length) alert(avisos.join('\n\n'));
 }
 async function loteFinalizar(){
   var keys=Object.keys(LOTE); if(!keys.length)return;
@@ -4903,19 +4980,28 @@ async function rjAbrir(){
       else if(op.lote_id)reason='já em lote';
       else if(unm!=='m')reason='etapa não é em metros';
       else if(!(passo>0))reason='ficha sem passo (alt+gap)';
-      itens.push({opId:op.id,ordemId:op.ordem_id,pedido:ord.pedido,item:ord.item,pa:ord.produto_codigo,passo:passo,mp:mp,larg:larg,et:et});
+      itens.push({opId:op.id,ordemId:op.ordem_id,pedido:ord.pedido,item:ord.item,pa:ord.produto_codigo,passo:passo,mp:mp,larg:larg,et:et,carr:carr});
       if(reason)incompat.push((ord.pedido!=null?ord.pedido+'-'+ord.item:op.id)+' ('+reason+')');
     });
     if(incompat.length){ rjMsg(o,'Não dá para montar o lote:<br>'+incompat.map(apEsc).join('<br>')); return; }
     var p0=itens[0].passo, mp0=itens[0].mp;
     if(itens.some(function(it){return Math.abs(it.passo-p0)>0.001;})){ rjMsg(o,'Os itens têm <b>passos diferentes</b> (alt+gap). Só dá para rodar junto com o mesmo passo.'); return; }
     if(itens.some(function(it){return String(it.mp)!==String(mp0);})){ rjMsg(o,'Os itens têm <b>matérias-primas diferentes</b>. Só dá para rodar junto na mesma MP.'); return; }
-    RJ={ grupo:rows[0].grupo, itens:itens, passo:p0, mp:mp0, largura:itens[0].larg||0,
-         carr:loteDistribuiCarreiras(itens.map(function(it){return it.et;}), itens.length) };
+    // MESMO PRODUTO (todos o mesmo PA): modo simples — 1 corrida nas carreiras da ficha, soma as qtds.
+    var pa0=itens[0].pa, mesmoP=!!pa0 && itens.every(function(it){return it.pa===pa0;});
+    if(mesmoP && !window._loteMesmoReady){ mesmoP=false; } // RPC montar_lote_mesmo_produto ausente -> cai no modo padrão
+    if(mesmoP){
+      RJ={ grupo:rows[0].grupo, itens:itens, passo:p0, mp:mp0, largura:itens[0].larg||0,
+           mesmoProduto:true, carrFicha:Math.max(1, Number(itens[0].carr)||1) };
+    } else {
+      RJ={ grupo:rows[0].grupo, itens:itens, passo:p0, mp:mp0, largura:itens[0].larg||0,
+           carr:loteDistribuiCarreiras(itens.map(function(it){return it.et;}), itens.length) };
+    }
     rjRender(o);
   }catch(e){ rjMsg(o,'Não foi possível carregar.<br>'+apEsc(e&&e.message||e)); }
 }
 function rjRender(o){
+  if(RJ&&RJ.mesmoProduto)return rjRenderMesmo(o);
   var larg=RJ.largura||0;
   var head='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div><h3 style="margin:0;font-size:16px">Rodar junto — '+apEsc(dispNome?dispNome(RJ.grupo):RJ.grupo)+'</h3><div style="font-size:12px;color:var(--text3)">mesma MP e mesmo passo · '+RJ.itens.length+' itens</div></div><button class="carr-x" onclick="rjFechar()">✕</button></div>';
   var cfg='<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin:10px 0 4px">'+
@@ -4940,6 +5026,7 @@ function rjRender(o){
 }
 function rjPinta(){
   if(!RJ)return;
+  if(RJ.mesmoProduto)return rjPintaMesmo();
   var N=RJ.carr.reduce(function(a,b){return a+b;},0);
   var L=loteMetros(RJ.itens.map(function(it,i){return {qtd:it.et,carr:RJ.carr[i]};}), RJ.passo);
   var p=(RJ.passo||0)/1000, sobraTot=0;
@@ -4957,6 +5044,7 @@ function rjSetN(v){ if(!RJ)return; var N=Math.max(parseInt(v)||RJ.itens.length, 
 function rjSetCarr(i,v){ if(!RJ)return; var c=Math.max(parseInt(v)||1,1); RJ.carr[i]=c; rjPinta(); }
 async function rjConfirmar(){
   if(!RJ||!RJ.itens)return;
+  if(RJ.mesmoProduto)return rjConfirmarMesmo();
   var N=RJ.carr.reduce(function(a,b){return a+b;},0);
   var larg=parseFloat((document.getElementById('rj-larg')||{}).value); if(!(larg>0))larg=RJ.largura||0;
   var p=(RJ.passo||0)/1000, L=loteMetros(RJ.itens.map(function(it,i){return {qtd:it.et,carr:RJ.carr[i]};}), RJ.passo);
@@ -4964,6 +5052,53 @@ async function rjConfirmar(){
   var btn=document.getElementById('rj-btn-montar'); if(btn){btn.disabled=true;btn.textContent='Montando…';}
   try{
     var r=await supabaseClient.rpc('montar_lote',{p_grupo:RJ.grupo,p_substrato_mp_id:RJ.mp,p_largura:larg,p_passo:RJ.passo,p_carreiras:N,p_itens:payload});
+    if(r.error)throw r.error;
+    rjFechar(); LOTE={};
+    await recarregarDoBanco(true,true);
+  }catch(e){
+    if(btn){btn.disabled=false;btn.textContent='Montar lote';}
+    alert('Não foi possível montar o lote: '+(e&&e.message||e));
+  }
+}
+
+// ---- MESMO PRODUTO: 1 corrida nas carreiras da ficha, soma as quantidades (1 setup) ----
+function rjRenderMesmo(o){
+  var larg=RJ.largura||0;
+  var head='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div><h3 style="margin:0;font-size:16px">Rodar junto (mesmo produto) — '+apEsc(dispNome?dispNome(RJ.grupo):RJ.grupo)+'</h3><div style="font-size:12px;color:var(--text3)">'+apEsc(RJ.itens[0].pa||'')+' · '+RJ.itens.length+' pedidos · 1 setup</div></div><button class="carr-x" onclick="rjFechar()">✕</button></div>';
+  var cfg='<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin:10px 0 4px">'+
+    '<label class="f-fld" style="margin:0">Largura da teia (mm)<input id="rj-larg" type="number" min="0" step="0.1" value="'+apEsc(larg)+'" style="width:120px"></label>'+
+    '<label class="f-fld" style="margin:0">Carreiras<input id="rj-n" type="number" min="1" value="'+RJ.carrFicha+'" onchange="rjSetCarrFicha(this.value)" style="width:90px"></label>'+
+    '<div class="ap-hint" style="flex:1;min-width:180px">Passo (alt+gap): <b>'+apFmt(RJ.passo)+' mm</b>. Mesmo produto: roda os pedidos JUNTOS nas carreiras da ficha; a saída é dividida por pedido.</div>'+
+    '</div>';
+  var rowsHtml=RJ.itens.map(function(it){
+    return '<tr><td>'+apEsc((it.pedido!=null?it.pedido+'-'+it.item:'—'))+'</td>'+
+      '<td>'+apEsc(it.pa||'')+'</td>'+
+      '<td style="text-align:right">'+fmtQtd(Math.round(it.et))+'</td></tr>';
+  }).join('');
+  var tbl='<table class="tbl" style="width:100%;font-size:12.5px"><thead><tr>'+
+    '<th>Pedido-Item</th><th>Produto</th><th style="text-align:right">Pedido (et)</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>';
+  var foot='<div id="rj-foot" style="display:flex;gap:18px;flex-wrap:wrap;margin:12px 2px;font-size:13px"></div>';
+  var btns='<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button class="btn-sec" onclick="rjFechar()">Cancelar</button><button class="btn-primary" id="rj-btn-montar" onclick="rjConfirmar()">Montar lote</button></div>';
+  o.querySelector('.modal-box').innerHTML=head+cfg+tbl+foot+btns;
+  rjPinta();
+}
+function rjMesmoTeia(){ var c=Math.max(1,Number(RJ.carrFicha)||1), S=RJ.itens.reduce(function(a,it){return a+(Number(it.et)||0);},0); var p=(RJ.passo||0)/1000; return p>0?(S*p/c):0; }
+function rjPintaMesmo(){
+  if(!RJ)return;
+  var S=RJ.itens.reduce(function(a,it){return a+(Number(it.et)||0);},0), L=rjMesmoTeia();
+  var f=document.getElementById('rj-foot');
+  if(f)f.innerHTML='<div>Combinado: <b>'+fmtQtd(Math.round(S))+' et</b></div><div>Metros da teia: <b>'+apFmt(L)+' m</b></div><div>Carreiras: <b>'+Math.max(1,Number(RJ.carrFicha)||1)+'</b></div><div>Setups: <b>1</b></div>';
+  var nIn=document.getElementById('rj-n'); if(nIn&&String(nIn.value)!==String(RJ.carrFicha))nIn.value=RJ.carrFicha;
+}
+function rjSetCarrFicha(v){ if(!RJ)return; RJ.carrFicha=Math.max(1,parseInt(v)||1); rjPinta(); }
+async function rjConfirmarMesmo(){
+  if(!RJ||!RJ.itens)return;
+  var N=Math.max(1,Number(RJ.carrFicha)||1);
+  var larg=parseFloat((document.getElementById('rj-larg')||{}).value); if(!(larg>0))larg=RJ.largura||0;
+  var payload=RJ.itens.map(function(it){ return {operacao_id:it.opId, qtd_est:Math.round(Number(it.et)||0)}; });
+  var btn=document.getElementById('rj-btn-montar'); if(btn){btn.disabled=true;btn.textContent='Montando…';}
+  try{
+    var r=await supabaseClient.rpc('montar_lote_mesmo_produto',{p_grupo:RJ.grupo,p_substrato_mp_id:RJ.mp,p_largura:larg,p_passo:RJ.passo,p_carreiras:N,p_itens:payload});
     if(r.error)throw r.error;
     rjFechar(); LOTE={};
     await recarregarDoBanco(true,true);
@@ -5795,7 +5930,7 @@ function alertaConflitoOS(){
   recarregarDoBanco(true,true);
   alert('⚠ Outro usuário alterou esta OS enquanto você editava. Suas mudanças NÃO foram salvas. Os dados foram recarregados — confira e, se ainda precisar, refaça a alteração.');
 }
-async function atribuirMaquina(opId,maquina){
+async function atribuirMaquina(opId,maquina,skipReload){
   if(!opId)return;
   try{
     // Le a versao atual (baseline do CAS) + base p/ recalcular tempo pela sub-maquina.
@@ -5816,8 +5951,8 @@ async function atribuirMaquina(opId,maquina){
     var r=await q.select('id');
     if(r.error)throw r.error;
     if(cur.lock_version!=null && (!r.data||!r.data.length)){ alertaConflitoOS(); return; }
-    recarregarDoBanco(true,true);
-  }catch(e){ alert('Não foi possível atribuir a máquina.\n'+(e.message||e)); }
+    if(!skipReload) recarregarDoBanco(true,true);
+  }catch(e){ if(skipReload)throw e; alert('Não foi possível atribuir a máquina.\n'+(e.message||e)); }
 }
 // Selecao da maquina DENTRO do modal de apontamento (etapa aguardando): persiste a
 // maquina igual ao painel, para o item ja migrar para a fila da sub-maquina. So p/
@@ -7857,9 +7992,12 @@ function custoRealOSLote(prod,etapas,conv,acabs,saldo,um,lote){
   if(L.subTotal>0){ matLinhas.push({g:'mat',label:'Substrato (teia do lote)'+(lote.mpNome?(' · '+lote.mpNome):'')+' · '+frac,tipo:'V',unid:'m²',qtd:L.subM2,custo:Number(lote.mpValor)||0,total:L.subTotal,icms:L.subIcms}); }
   (rEst.linhas||[]).filter(function(x){return x.g==='mat'&&!/^Substrato/.test(x.label);}).forEach(function(x){
     matLinhas.push({g:'mat',label:x.label+' · '+frac,tipo:x.tipo,unid:x.unid,qtd:(x.qtd||0)*fi,custo:x.custo,total:(x.total||0)*fi,icms:(x.icms||0)*fi}); });
+  var mesmoP=(lote.modo==='mesmo_produto');
   var fixoLinhas=[];
   (rEst.linhas||[]).filter(function(x){return x.g==='fix';}).forEach(function(x){
-    if(/^Clichê/.test(x.label)) fixoLinhas.push(x);           // clichê por produto, nas carreiras do lote (CHEIO)
+    // apropriação: clichê CHEIO por produto (clichês distintos). mesmo produto: 1 clichê só →
+    // rateado por fi (Σ dos itens = 1 clichê), nas carreiras da ficha (carrItem = carreiras da ficha).
+    if(/^Clichê/.test(x.label) && !mesmoP) fixoLinhas.push(x);
     else fixoLinhas.push({g:'fix',label:x.label+' · rateado '+frac,tipo:x.tipo,unid:x.unid,qtd:x.qtd,custo:x.custo,total:(x.total||0)*fi}); });
   var linhas=fabLinhas.concat(matLinhas).concat(fixoLinhas);
   var totalPedido=linhas.reduce(function(s,x){return s+(x.total||0);},0);
@@ -7873,7 +8011,7 @@ function custoRealOSLote(prod,etapas,conv,acabs,saldo,um,lote){
   return {disponivel:(temReal||L.subTotal>0),etiquetas:et,linhas:linhas,detalhes:detalhes,totalPedido:totalPedido,
     fixo:{total:fixoTot},variavel:{total:totalPedido-fixoTot},varUnit:et>0?((totalPedido-fixoTot)/et):0,
     unitComFixo:et>0?(totalPedido/et):0,creditoICMS:creditoICMS,liq:totalPedido-creditoICMS,
-    horaReal:horaReal,matReal:matReal,metrosReal:metrosReal,metrosEst:Number(rEst.metrosRodar)||0,ratio:1,rEst:rEst,lote:true};
+    horaReal:horaReal,matReal:matReal,metrosReal:metrosReal,metrosEst:Number(rEst.metrosRodar)||0,ratio:1,rEst:rEst,lote:true,modo:(mesmoP?'mesmo_produto':'apropriacao')};
 }
 function custoRealOS(prod,etapas,conv,acabs,opsKpi,saldo,um,lote){
   if(lote&&lote.lider){ return custoRealOSLote(prod,etapas,conv,acabs,saldo,um,lote); }
@@ -8291,7 +8429,7 @@ async function mrCarregar(){
       var lid=LOF[op.operacao_id], lider=krById[LLD[lid]]; if(!lider)return;
       var info=LIN[lid]||{}, mp=mpMap[String(info.subMpId)]||{};
       loteCtxByKey[k]={fi:Number(LFR[op.operacao_id])||0,carrItem:Number(LCA[op.operacao_id])||0,largMm:Number(info.largMm)||0,
-        mpValor:Number(mp.valor_m2)||0,mpIcms:Number(mp.icms_pct)||0,mpNome:mp.nome||'',lider:lider}; });
+        mpValor:Number(mp.valor_m2)||0,mpIcms:Number(mp.icms_pct)||0,mpNome:mp.nome||'',modo:info.modo||'apropriacao',lider:lider}; });
   }catch(e){}
   var agg={};
   (RAW.pedidos||[]).forEach(function(r){
@@ -8347,7 +8485,7 @@ function mrDetalhe(id){
   // custo/margem REAL (apontamento) desta OS
   var rk=(MR.kpiByOs||{})[it.pedido+'|'+it.item]||[], loteCtx=(MR.loteCtx||{})[it.pedido+'|'+it.item]||null;
   var real=custoRealOS(prod,etapas,conv,acab,rk,it.saldo,it.um,loteCtx);
-  var realNota=real.lote?'Item em LOTE: clichê por produto nas carreiras do lote; setup (tempo+metros), tempo de produção, substrato (da teia do lote) e faca rateados pela ocupação de carreiras — a soma dos itens do lote = 1 passada.':('Fabricação pelo tempo real × R$/h da sub que rodou; materiais escalados pelos metros reais ('+apFmt(real.metrosReal)+' m vs '+apFmt(real.metrosEst)+' m estimado); fixos iguais à ficha.');
+  var realNota=real.lote?(real.modo==='mesmo_produto'?'Item em LOTE (mesmo produto): 1 corrida, 1 setup; clichê/faca contados 1× e tudo (setup, tempo, substrato da teia, materiais e fixos) rateado pela QUANTIDADE de cada pedido — a soma dos itens do lote = 1 passada.':'Item em LOTE: clichê por produto nas carreiras do lote; setup (tempo+metros), tempo de produção, substrato (da teia do lote) e faca rateados pela ocupação de carreiras — a soma dos itens do lote = 1 passada.'):('Fabricação pelo tempo real × R$/h da sub que rodou; materiais escalados pelos metros reais ('+apFmt(real.metrosReal)+' m vs '+apFmt(real.metrosEst)+' m estimado); fixos iguais à ficha.');
   var realHtml=real.disponivel?(
     '<div class="ap-hint" style="margin-bottom:6px">'+realNota+'</div>'+
     custoResumoHtml(real,'Custo real (apontamento) · '+apEsc(it.pa))+
