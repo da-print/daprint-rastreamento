@@ -1,0 +1,7 @@
+{
+  "name": "pcp-render-tests",
+  "private": true,
+  "type": "module",
+  "description": "Camada de testes de RENDER (HTML-builders puros do app.html) com jsdom. Separada da Camada B (sem dependencias).",
+  "devDependencies": { "jsdom": "^24.0.0" }
+}
