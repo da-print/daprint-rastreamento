@@ -13,6 +13,41 @@
 <link rel="icon" href="icon-192.png">
 <title>Rastreamento de Pedidos - D&A</title>
 <script>(function(){try{if(localStorage.getItem('tema')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<!-- Telemetria LOCAL de erros (nao envia nada; so localStorage). Visualizar: Ctrl+Alt+E. -->
+<script>(function(){
+  var KEY='pcp_erros';
+  function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]');}catch(e){return [];}}
+  function save(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(-50)));}catch(e){}}
+  function reg(tipo,msg,extra){try{var a=load();a.push({t:new Date().toISOString(),tipo:tipo,
+    msg:String(msg==null?'':msg).slice(0,500),extra:String(extra==null?'':extra).slice(0,2000),
+    rota:String(location.hash||''),ua:String(navigator.userAgent||'').slice(0,120)});save(a);}catch(e){}}
+  window.addEventListener('error',function(ev){reg('error',ev&&ev.message,
+    (ev&&ev.error&&ev.error.stack)||((ev&&ev.filename||'')+':'+(ev&&ev.lineno||'')));});
+  window.addEventListener('unhandledrejection',function(ev){var r=ev&&ev.reason;
+    reg('promise',r&&(r.message||r),r&&r.stack);});
+  window.pcpErros=function(){return load();};
+  window.pcpLimparErros=function(){try{localStorage.removeItem(KEY);}catch(e){}return 'ok';};
+  function esc(s){return String(s).replace(/[&<>]/g,function(c){return c==='&'?'&amp;':c==='<'?'&lt;':'&gt;';});}
+  function mostrar(){
+    var a=load();var txt=JSON.stringify(a,null,2);
+    var old=document.getElementById('pcp-erros-ov');if(old)old.remove();
+    var ov=document.createElement('div');ov.id='pcp-erros-ov';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px';
+    var box=document.createElement('div');
+    box.style.cssText='background:#fff;color:#111;max-width:860px;width:100%;max-height:85vh;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;font-family:system-ui,sans-serif';
+    box.innerHTML='<div style="padding:12px 16px;background:#C52E35;color:#fff;display:flex;justify-content:space-between;align-items:center"><b>Log de erros (local) \u2014 '+a.length+'</b><span style="cursor:pointer;font-size:20px" id="pcp-erros-x">\u00d7</span></div>'+
+      '<textarea readonly style="flex:1;min-height:300px;border:0;padding:12px;font-family:monospace;font-size:12px;resize:none;white-space:pre;overflow:auto">'+esc(txt)+'</textarea>'+
+      '<div style="padding:10px 16px;display:flex;gap:10px;justify-content:flex-end;border-top:1px solid #eee"><button id="pcp-erros-copy" style="padding:8px 14px;border:0;border-radius:6px;background:#C52E35;color:#fff;cursor:pointer">Copiar</button><button id="pcp-erros-clear" style="padding:8px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer">Limpar</button></div>';
+    ov.appendChild(box);document.body.appendChild(ov);
+    ov.addEventListener('click',function(ev){if(ev.target===ov)ov.remove();});
+    document.getElementById('pcp-erros-x').onclick=function(){ov.remove();};
+    document.getElementById('pcp-erros-copy').onclick=function(){var ta=box.querySelector('textarea');ta.select();
+      try{navigator.clipboard.writeText(txt);}catch(e){try{document.execCommand('copy');}catch(_){}}this.textContent='Copiado!';};
+    document.getElementById('pcp-erros-clear').onclick=function(){window.pcpLimparErros();ov.remove();};
+  }
+  window.pcpMostrarErros=mostrar;
+  window.addEventListener('keydown',function(e){if(e.ctrlKey&&e.altKey&&(e.key==='e'||e.key==='E')){e.preventDefault();mostrar();}});
+})();</script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.47.0/iconfont/tabler-icons.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
