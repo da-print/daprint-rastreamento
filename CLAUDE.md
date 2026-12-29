@@ -387,7 +387,14 @@ apontamento (ver `aplicar_apontamento`).
 **`42_maquina_disponibilidade.sql`** (fase 2 OEE: coluna `maquinas_sub.horas_disp_dia` + check; idempotente, **APLICADA em produção (2026-12-01)** — ver §24). Rollback: `42_..._rollback.sql`. →
 **`43_reabertura_setup.sql`** (`reabertura → aguardando`: reabrir etapa exige novo setup; recria `aplicar_apontamento`/`status_operacao_log`; idempotente, **EM PRODUÇÃO (2026-12-02)** — ver §26). Rollback: `43_..._rollback.sql`. →
 **`44_demandas_mp_views.sql`** (aba "Demandas de MP": views SÓ-físicas `v_mp_fisico` [id, nome, tipo, largura_mm, comprimento_m, ativo] e `v_produto_acab_fisico` [produto_codigo, materia_prima_id] — **sem** valor/ICMS/IPI/fornecedor, p/ não furar a proteção financeira §20; `security_invoker` no padrão + **gate `WHERE public.ve_tudo()`** + **revoke anon/public, SELECT só p/ authenticated** (endurecimento de segurança 2026-12-06); idempotente, **EM PRODUÇÃO (2026-12-06)**, V1–V8 verdes em homolog+prod — ver §29). Rollback: `44_..._rollback.sql`; validação `44_validacao.sql`. →
-**`45_apontamento_rolo.sql`** (apontamento de PRODUÇÃO em rolos nas troqueladoras: `produtos.etiquetas_por_rolo` + `maquinas_grupos.aponta_rolo`; aditiva, idempotente, **sem** RLS/função/trigger/view; o sistema continua gravando METROS — conversão rolo→metros é no app; **EM PRODUÇÃO (2026-12-07)** — ver §32).
+**`45_apontamento_rolo.sql`** (apontamento de PRODUÇÃO em rolos nas troqueladoras: `produtos.etiquetas_por_rolo` + `maquinas_grupos.aponta_rolo`; aditiva, idempotente, **sem** RLS/função/trigger/view; o sistema continua gravando METROS — conversão rolo→metros é no app; **EM PRODUÇÃO (2026-12-07)** — ver §32). →
+**`46_apontamento_manual_gestor.sql`** (+rollback) (lançamento manual só gestor/editor; **EM PRODUÇÃO (2026-12-22)** — ver §36) →
+**`47_operador_submaquina.sql`** (+rollback) (`profiles.submaquinas_permitidas`; **EM PRODUÇÃO (2026-12-22)** — ver §36) →
+**`48_producao_lotes.sql`** (+rollback) (lotes "Rodar junto": `producao_lotes`/`lote_itens`, `ordem_operacoes.lote_id/lote_lider`, flag `maquinas_grupos.operador_monta_lote`, RPCs `montar_lote`/`cancelar_lote`/`remover_item_lote`; **EM PRODUÇÃO** — ver §36) →
+**`49_producao_lotes_apontamento.sql`** (+rollback) (RPC `finalizar_lote`; apontamento do lote pela líder — ver §36) →
+**`50_lote_mesmo_produto.sql`** (+rollback) (modo "mesmo produto": `producao_lotes.modo` + RPC `montar_lote_mesmo_produto`; endurecido; **EM PRODUÇÃO (2026-12-29)** — ver §36) →
+**`51_grupo_na_minha_maquina_failclosed.sql`** (+rollback) (`grupo_na_minha_maquina` fail-closed com `coalesce(...,false)`; **EM PRODUÇÃO (2026-12-29)** — ver §36).
+> **Reconciliação Git (2026-12-29):** as migrations **08–21** e **46–49** (schema já aplicado) estavam *untracked*; foram commitadas na `feat/acoes-prioridade` para o repositório refletir a produção. Seeds/diagnósticos (`seed_*`, `reset_apontamentos_teste.sql`, `diagnostico_sync_ordens.sql`) seguem **fora** do Git (§2.1). Qual commit está vivo em cada ambiente: ver **`DEPLOYS.md`**.
 
 ## 12. Matérias-primas + m² nos KPIs (2026-11-15)
 
@@ -1967,3 +1974,29 @@ relida ao **reabrir a aba / Atualizar** (a aba KPIs não é realtime) — a guar
 **Testes:** `tests/js/kpi_live.test.mjs` (9 — buckets por log, caso da produção aberta com parada [sem negativo],
 setup/parado/>12h/reabertura, somaLog); `load.mjs` ganhou `kpiLiveBuckets`/`kpiLiveSomaLog` em `FN_NAMES` +
 globais `Date`/`window`.
+
+## 38. Modularização do `app.html` via build (2026-12-29) — branch, NÃO publicado
+
+**Status:** branch `feat/acoes-prioridade`; **só muda a estrutura do código-fonte, NÃO o artefato publicado.**
+O `app.html` gerado é **byte-a-byte idêntico** ao anterior (provado no commit; `git diff app.html` vazio). Deploy
+segue manual e single-file. Testes: Camada B 116/116, render 6/6.
+
+**O que mudou (fase 1 — fundação):** o maior `<script>` inline do `app.html` (o app principal, ~578 KB / 7.636
+linhas) foi extraído para **`src/app.main.js`**. O resto do HTML/CSS/scripts pequenos virou o template
+**`app.shell.html`**, com um marcador `/*__INJECT_APP_MAIN__*/` no lugar do script. **`tools/build.mjs`** reinjeta
+`src/app.main.js` no marcador e escreve o `app.html`.
+
+**FLUXO NOVO (IMPORTANTE):** com o build ativo, **edite `src/app.main.js`** (ou `app.shell.html` p/ o HTML/CSS/
+scripts pequenos: tema, telemetria §6, config), **nunca o `app.html` direto** — ele é **GERADO** e seria
+sobrescrito. Depois rode `node tools/build.mjs` p/ regenerar. O `app.html` continua **versionado** (preview, testes
+via `extract.mjs` e deploy leem ele). Antes de publicar: `node tools/build.mjs --check` (falha se o `app.html`
+estiver fora de sincronia com o `src/`).
+
+**Comandos:** `node tools/build.mjs` (gera) · `node tools/build.mjs --check` (valida sincronia, p/ CI/pré-deploy).
+
+**Próximo (fase 2, incremental, baixo risco):** fatiar `src/app.main.js` em módulos de domínio (cálculo/KPI/painel/
+lote/custo…) em arquivos `src/*.js` que o build concatena **na ordem** dentro do mesmo `<script>` (escopo
+preservado). Cada split é só reparticionamento de bytes → mantém o `app.html` idêntico; extrair primeiro os módulos
+de cálculo puros que os testes já isolam (`load.mjs`). Sem reescrita.
+
+**Não versionar:** `node_modules` da camada de testes de render (`tests/render/node_modules`; já no `.gitignore`).
