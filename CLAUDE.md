@@ -1,7 +1,7 @@
 # PCP — Monitoramento de Produção (estado atual)
 
 Documento técnico/handoff do projeto PCP. Leia antes de continuar o trabalho.
-Última atualização: 2026-12-07.
+Última atualização: 2026-12-27.
 
 ## 1. Visão geral
 
@@ -1690,3 +1690,280 @@ listas, fichas, apontamento, config da OS, preços), p/ não dar sensação de s
 **Status: EM PRODUÇÃO (2026-12-09).** Só frontend. Grupo com sub-máquinas = **uma tabela** (`tabelaSubsHtml`): cabeçalho único e, por sub-máquina,
 um `<tbody>` aberto pela faixa `sub-band` (vermelho claro, cores do logo) com itens, tempo e m/l. Checkbox do
 cabeçalho seleciona o grupo; o da faixa, só a sub-máquina.
+
+## 36. Três ajustes: sub-máquina por operador, manual só gestor/editor, Lançar obrigatório (2026-12-22)
+
+**Status: EM PRODUÇÃO (2026-12-22).** `46_`/`47_` aplicadas (homolog validado; produção publicada pelo
+usuário) e `app.html` publicado. Validação em homologação: schema confirmado, RPC rejeita operador / libera
+gestor, E2E de leitura 8/8, Camada B 74/74. Não toca produção/apontamento legados; aditivo e com degradação
+graciosa. **Correções pós-publicação no mesmo dia — ver "Correções" ao final desta seção.**
+
+### Ajuste 1 — sub-máquina específica por operador (migration `47_operador_submaquina.sql`)
+O operador (`visualizador_maquina`) pode ter uma **sub-máquina específica por grupo**. Sem sub indicada p/ um
+grupo = **vê o grupo inteiro** (comportamento antigo, inclusive todas as sub-máquinas). Com sub indicada = vê
+**só** os itens já atribuídos àquela sub (**opção B**, trava "dura" na exibição; a atribuição da sub é feita
+pelo gestor/editor, como hoje).
+- **Banco (`47_`, idempotente):** coluna `profiles.submaquinas_permitidas jsonb default '{}'` (mapa
+  `grupo → sub`; `{}` = sem restrição). `listar_usuarios()` **recriada** (DROP+CREATE, pois o `RETURNS TABLE`
+  é parte do tipo de retorno) para devolver a coluna nova. **Sem mudança de RLS:** a leitura do operador
+  segue por GRUPO (`minhas_maquinas()` continua devolvendo `maquinas_permitidas`); o recorte por sub-máquina
+  é aplicado **só na exibição do painel** (defesa: o operador só enxerga/abre os itens da sub dele). Rollback:
+  `47_..._rollback.sql`.
+- **Frontend:** probe `window._subMaqReady` (= coluna existe, no load do PERFIL; `select('*')` traz a coluna).
+  No **modal de Edição de usuário** (`ueRenderSubs`), p/ cada grupo selecionado que tenha sub-máquinas, um
+  select "Todas as máquinas do grupo" (default) ou uma sub específica; grava o mapa em `profiles`
+  (`salvarUsuarioEdit`, gate `_subMaqReady`). O **filtro do painel do operador** (em `renderPainel`) passou a,
+  além de recortar por grupo, filtrar `r.sub===subFixa` quando há sub indicada (`r.sub` = `ae.filas[0].maquina`
+  do apontamento ou `ov.sub` do override). **Limitação:** a **criação** de usuário passa pela Edge Function
+  `gerenciar-usuarios` (não mexida) — a sub-máquina é definida depois, no modal de Edição.
+
+### Ajuste 2 — lançamento manual só gestor/editor (migration `46_apontamento_manual_gestor.sql`)
+Antes a RPC `apontamento_manual` permitia ao **operador** lançar na própria máquina (limite 30 dias). Agora é
+**exclusivo de gestor/editor**.
+- **Banco (`46_`, `create or replace`):** `apontamento_manual` rejeita quem não é `posso_editar()`
+  (`raise exception`); removidas as ramificações de operador (limite fixo 365 dias; operador pode ser indicado
+  pelo gestor/editor). Mesma assinatura, mesma gravação de blocos, mesmo re-snapshot de velocidade. Rollback:
+  `46_..._rollback.sql` (restaura a regra anterior).
+- **Frontend:** `podeManual` (em `apRenderOp`) passou a exigir `window._podeEditar` — o operador não vê mais o
+  botão "Lançamento manual". A barreira real é a RPC.
+
+### Ajuste 3 — botão "Lançar" obrigatório p/ quantidade (só frontend)
+A quantidade (produção e setup) entra **exclusivamente pelo botão "Lançar"**. **Reverte** o atalho antigo
+(§15/§31) em que Finalizar/Parada "aproveitavam a metragem ainda digitada no campo".
+- `apParada`/`apFinalizarProducao` e `apSetupParada`/`apFinalizarSetup` **não consomem** mais o campo; se
+  houver valor digitado e **não lançado**, **bloqueiam** com aviso p/ clicar em "Lançar" antes (não perde o
+  valor silenciosamente). Mantida a confirmação de "ZERADA" (produção/setup sem lançamento — caso estoque).
+- **Setup:** removido o campo "final (opc.)" (`ap-qs-`) do render; o acerto entra só pelos trechos (`ap-sl-` +
+  "Lançar") e `apFinalizarSetup` soma só os trechos **lançados**. Assim o setup fica igual à produção.
+
+### Correções pós-publicação (2026-12-22) — só frontend
+Dois pontos observados pelo usuário após publicar, ambos ligados ao **operador fixado numa sub-máquina**:
+- **Select de máquina no apontamento travava na sub do operador:** no estado `aguardando`, o operador
+  com sub fixada ainda podia escolher outra máquina. Agora o select (`ap-maq-`) lista **só a sub dele**
+  (helper `apSubFixaOperador(grupo)`), pré-selecionada; gestor/editor seguem escolhendo livremente.
+- **Contador de "Em produção" do operador contava o grupo todo:** `renderStats` contava de `ITENS`
+  (tudo que o operador lê por RLS = grupo), ignorando a sub. Criado o predicado único
+  **`itemVisivelOperador(r)`** (grupo permitido + sub fixada) usado **tanto no `renderStats` quanto no
+  filtro do painel** (antes o filtro do painel tinha a lógica embutida; agora é fonte única). Camada B 74/74.
+
+### Consolidar pedidos numa única produção (lote) — FASE 1 construída (2026-12-27)
+Decidido seguir pela **opção 1 (lote de produção)**. Desenho completo e aprovado em
+`CONSOLIDACAO-PRODUCAO-DESENHO.md` (7 decisões travadas). Decisões-chave: consolida itens de **mesma MP,
+mesma largura e MESMO PASSO**; **apropriação "somar e distribuir nas carreiras"** (o item pode ocupar >1
+carreira; metros da teia = o item mais apertado; sobra = sobreprodução do menor); **consolidação POR FASE**
+(ao finalizar a etapa os itens voltam a individuais; remonta na fase seguinte); **montagem:** digital →
+operador (flag `maquinas_grupos.operador_monta_lote`) + gestor/editor; demais grupos → só gestor/editor.
+
+**Fase 1 (modelo + montagem, SEM apontamento) — construída na branch, NÃO aplicada/publicada:**
+- **`48_producao_lotes.sql`** (+ rollback): tabelas `producao_lotes`/`lote_itens`, colunas
+  `ordem_operacoes.lote_id`/`lote_lider` (nullable → `NULL` = fluxo de hoje, intocado), flag
+  `maquinas_grupos.operador_monta_lote` (começa DESLIGADA em todos os grupos — sem seed automático;
+  gestor liga pelo toggle "Operador pode montar lote" na aba Máquinas), RLS, e RPCs SECURITY DEFINER
+  `montar_lote`/`cancelar_lote`/`remover_item_lote` (autz própria: operador só no grupo com a flag).
+  Idempotente. **Não re-estima ops nem aponta** (fase 2 fará isso).
+- **`app.html`:** botão **"Rodar junto"** na barra de seleção do painel (§34), popup de montagem (largura,
+  carreiras total, distribuição sugerida ∝ qtd e editável, sobra por item visível), validação de
+  compatibilidade (mesma MP + passo + grupo + etapa aguardando + em metros), chama `montar_lote`. Badge 🔗
+  **clicável** no item em lote → popup **"Gerenciar lote"** (`rjGerenciar`): remover item (`remover_item_lote`)
+  ou desfazer o lote inteiro (`cancelar_lote`) — decisão 7.7 (antes do setup livre; depois só gestor; a RPC é a
+  barreira real). Probe `window._loteReady`. Puras `loteDistribuiCarreiras`/`loteMetros`/`loteApropria`.
+- **Testes:** `tests/js/lote.test.mjs` (Camada B, 10) cobre a apropriação (exemplo 214/3 carreiras, sobra,
+  arredondamento, N<itens, zero) e `rjElegivel`/`rjGrupoOperadorMonta`. Suíte **93/93**; 4 scripts inline parseiam.
+- **VALIDADO em homologação (2026-12-27):** `48_` aplicado em homolog + seed de 3 itens compatíveis
+  (`seed_lote_homolog.sql`, fora do Git, grupo `HOMOLOG-IMP`). Gestor **montou um lote** de 3 itens pela tela
+  (RPC `montar_lote` OK), o badge **🔗 clicável** apareceu nos 3, o popup **Gerenciar lote** (remover/desfazer)
+  abre, e a **caixa de seleção some** no item já em lote (correto: item em lote não é oferecido p/ "Rodar junto"
+  nem p/ Mover/Finalizar §34; gerencia-se pelo 🔗). **Produção: nada aplicado nem publicado.**
+- **Correções pós-revisão (2026-12-27):** (1) **fail-open** — a trava "depois de iniciado só gestor" dependia de
+  `producao_lotes.status` (que só muda na fase 2); agora `cancelar_lote`/`remover_item_lote` (no `48_`) travam as
+  ops e recusam o não-gestor se **alguma op-membro já saiu de `aguardando`**, e a UI (`rjGerenciar`) deriva
+  `iniciado` do estado real das ops. **Reaplicar o `48_` em homolog** (idempotente). (2) **badge não aparecia** —
+  `processarTudo` remontava `r.opAtual` sem `loteId` e `mkEntry` não copiava `lote_id`/`lote_lider`; corrigido.
+- **Fase 2 construída (2026-12-27) — branch, NÃO aplicada/publicada:** apontamento do lote conduzido pela
+  op **líder**; membros não apontam sozinhos. **`49_producao_lotes_apontamento.sql`** (+ rollback): RPC
+  `finalizar_lote(p_lote)` SECURITY DEFINER (gate gestor/editor OU operador do grupo com `operador_monta_lote`;
+  idempotente) — fecha a produção real na líder (`prod_fim` + `status_operacao_log`) e, para cada membro, grava
+  `lancamento` (metros da teia) + `prod_fim` **sem `prod_inicio`** (tempo de produção 0 → não duplica tempo de
+  máquina), recalcula status e marca `producao_lotes.status='finalizado'`. Usa a GUC `app.apont_manual='1'`
+  (padrão do `apontamento_manual`); **NÃO** altera `aplicar_apontamento`/`status_operacao_log` nem o fluxo fora de
+  lote. `app.html`: item **líder** mostra "Apontamento do lote" e, em produção, **"Finalizar lote"** (`apFinalizarLote`
+  → RPC, mesmas travas de metragem/zerada do Finalizar normal) + banner; item **membro** no painel mostra "🔗 em
+  lote" (sem botão) e no modal um aviso "conduzido pela líder". Decisões 10.1–10.4 (§desenho). Suíte 93/93.
+  **Lançamento manual na líder (2026-12-27):** o `apManualRegistrar`, após um bloco de **produção** na op
+  **líder** de um lote, pergunta "Finalizar o LOTE inteiro?" e chama `finalizar_lote` (o manual fecha só a op da
+  líder; sem isso os membros ficavam abertos e o painel "quebrava" — líder avança sozinha, sobra 'lote de N-1').
+  **`finalizar_lote` ficou resiliente:** NÃO retorna cedo quando `producao_lotes.status='finalizado'` — os guards
+  por-op garantem a idempotência e uma nova chamada fecha **membros atrasados** (antes, uma líder fechada por fora
+  deixava os membros presos). **Reaplicar o `49_` em homolog.**
+  **Pendente:** validar em homolog com o seed (aplicar `49_`); a **cadeia parcial para membros** (abrir a próxima
+  fase de cada membro já ao lançar, antes de finalizar) ficou de fora — hoje os membros avançam **ao finalizar o
+  lote** (cada op membro → finalizada → próxima fase individual). **Produção: nada aplicado nem publicado.**
+- **Linha combinada do lote no painel (2026-12-27, só frontend):** um lote de ≥2 itens vira **UMA linha** com os
+  itens empilhados por coluna (pedido-item, cliente, produto, entrega, saldo, M/L) e colunas de nível-lote uma vez
+  (MP, status "… · lote de N", máquina, tempo), com **um** "Apontamento do lote" + **um** "Ações". Funções
+  `mapLinhasPainel`/`linhaLoteHtml`/`abrirAcoesLote` (painel) e `mapLinhasImpressao`/`linhaLoteImpressaoHtml`
+  (impressão/PDF). Para os membros ficarem na mesma fila, o `renderPainel` faz os membros **herdarem a
+  sub-máquina/grupo da líder** (visual; não grava). "Ações" do lote abre submenu por item (reusa `abrirAcoes`) +
+  Gerenciar lote (`rjGerenciar`). **M/L do lote = a TEIA (um valor só), não a soma** — os itens rodam juntos
+  numa passada. A teia vem das **carreiras do LOTE** (não da estimativa individual por ficha): mapa
+  **`LOTE_TEIA[lote_id]`** = maior necessidade entre as carreiras do lote (`lote_itens.carreiras_item` +
+  `qtd_est`[=out] + `producao_lotes.passo_mm`, carregados no `recarregarDoBanco`); helpers **`loteTeiaML`**
+  (`L × fator_desperdício_líder + setup_líder`) e **`loteTeiaHoras`** (escala o tempo do líder por `L×wf/rodar`).
+  Sem isso o painel mostrava a estimativa de 1 carreira (ex.: 99 m em vez de 33 m quando montado em 6 carreiras),
+  e "seco" (sem setup/desperdício). **Reversível — NÃO re-estima a op nem altera o `48_`/`montar_lote`** (só lê a
+  `lote_itens`); degrada p/ o maior `mlExibido` se as tabelas do lote não existirem. O total da barra de carga/
+  impressão conta o lote **uma vez** por `loteTeiaML`/`loteTeiaHoras` (`cargaFila` + `totalPorUnidadeImpressao`);
+  o **saldo** por item continua somando (pedidos distintos). Suíte 93/93.
+- **Fase 3 construída (2026-12-27) — branch, NÃO aplicada/publicada; SÓ FRONTEND (sem migration):** KPI/custo/margem
+  do lote por **APROPRIAÇÃO** (decisão do usuário: no lote os itens rodam JUNTOS a mesma passada). Regra:
+  (1) **REAL** (tempo de máquina + metros rodados) = o MESMO para cada item = o do **líder** — os três mostram os
+  15 min e os 35 m (NÃO divide); (2) **ESTIMADO** reapropriado às **carreiras do LOTE** (metros ∝ 1/carreiras): item
+  de 1000 et em 1 carreira estima 33 m; em 2 carreiras, metade — assim rodado × estimado compara cada item com o
+  plano NAS carreiras do lote. Setup e velocidade não escalam com carreiras. Helper **puro** `kpiLoteApropriar(ops,
+  loteByOp, liderByLote, loteCarrByOp, fichaCarrByOp)` reescreve as ops do lote "na fonte" (como a §37) e marca
+  `_lote`/`_loteLider`. **Totais (cards, por máquina, por operador, m², OEE, gráficos) contam a passada UMA vez**
+  (dedupe pelo líder: `rowsA=rows.filter(!_loteMembro)` no `renderKpiTabelas` e `renderKpiOperador`); a **tabela por
+  OS** segue com todos (cada OS = 15 min / 35 m). **Atribuição do membro (2026-12-28):** `kpiLoteApropriar`
+  copia `operador_id`/`maquina`/datas do líder p/ os membros — o `finalizar_lote` grava os eventos do membro
+  **sem** operador/máquina/`prod_inicio`, então sem isso o membro ficava órfão e sumia das visões por operador
+  (tela e **PDF operador**). O **PDF operador** (`pdfRelatorioOperador`) passou a **deduplicar os totais** (cards/
+  comparativo/velocidade pela passada do líder, via `_lm`) e manter as **3 OS na lista** "Ordens produzidas".
+  Mapas globais no `recarregarDoBanco` junto do `LOTE_TEIA`:
+  **`LOTE_OF_OP[op]`** (op→lote), **`LOTE_LIDER_OP[lote]`** (lote→op líder), **`LOTE_CARR[op]`** (carreiras do lote),
+  **`OP_CARR[op]`** (carreiras de ficha, de `ordem_operacoes` — a view `v_operacao_kpi` NÃO tem `carreiras`). Ligado
+  em `renderKPIs` (após a correção live §37) **só no KPI de desempenho**. Testes
+  `tests/js/lote_kpi.test.mjs`. **CUSTO/MARGEM real = APROPRIAÇÃO por carreiras (2026-12-28, ver abaixo).**
+  **Limitação remanescente:** margem por faturamento parcial segue a pendência da §19.
+  **Produção: nada aplicado nem publicado.**
+- **Fase 3 — custo/margem do lote APROPRIADO por carreiras (2026-12-28, branch, SÓ FRONTEND):** modelo final
+  validado com o usuário. A passada é COMPARTILHADA; a soma dos itens do lote = **1 passada**. O **CUSTO real** de
+  cada item do lote é montado do **LÍDER** (`custoRealOSLote`):
+  - **Clichê = por produto, nas CARREIRAS DO LOTE** (`carreiras_item`, não as da ficha) → a área cresce com as
+    carreiras; **NÃO rateia**. Corrige o bug de clichês iguais p/ 1 e 3 carreiras.
+  - **Setup (tempo + metros), tempo de produção, substrato, demais materiais e faca/zinco = RATEADOS** por
+    `f_i = carreiras_item ÷ Σ carreiras` (soma das N OS = 1 passada, sem cobrar N×).
+  - **Metros de PRODUÇÃO exibidos = a TEIA**; metros de setup e tempos aparecem como fatia.
+  - **Substrato vem da TEIA DO LOTE** (`producao_lotes.largura_mm` + MP do lote), não da ficha (cujo
+    `larg_substrato` não reflete as carreiras do lote): `m² da fatia = f_i × metros_teia × largura_lote/1000`.
+  Helper **puro** `loteCustoReal(lider, fi, largMm, mpValor, mpIcms)` + `custoRealOSLote` (monta as linhas; reusa
+  `custoProduto` com `carreiras=carrItem` p/ o clichê). `custoRealOS` ganhou o param opcional `lote`;
+  `mrCarregar`/`mrDetalhe` montam o contexto por OS (de `LOTE_OF_OP`/`LOTE_LIDER_OP`/`LOTE_FRAC`/`LOTE_CARR`/
+  `LOTE_INFO` + a MP do substrato do lote). O **KPI de desempenho** segue por `kpiLoteApropriar`; o **popup de KPI
+  por OS** usa custo **estimado**, logo não muda. Mapas novos no `recarregarDoBanco`: **`LOTE_FRAC[op]`** e
+  **`LOTE_INFO[lote]`** (passo/largura/carreiras/substrato_mp_id). **Exemplo validado (seed A/B/C, teia 35 m / 10
+  min, R$100/h, 660 mm, substrato R$2/m²):** máquina 2,78/5,56/8,33 (Σ=16,67 = 1 passada); substrato
+  7,70/15,40/23,10 (Σ=46,20 = 1 teia); clichê 15,47/26,18/38,08 (por produto, não soma). Testes
+  `tests/js/lote_kpi.test.mjs` (`loteCustoReal`). Suíte **104/104**. **Limitações:** OS de lote com **mais de uma
+  fase** — hoje o custo real cobre a fase do lote; fases individuais posteriores precisariam somar o caminho normal
+  (seed e caso atual = 1 fase). Ribbon/stamping (por etiqueta) seguem rateados por `f_i`. **Produção: nada aplicado
+  nem publicado.**
+
+### Modo "MESMO PRODUTO" (`50_`) + 2 correções (2026-12-29) — branch, NÃO aplicado/publicado; validado em homolog
+Segunda forma de "Rodar junto", para **2+ pedidos do MESMO produto** (ex.: dois PA003347 com datas distintas) numa
+**única corrida, 1 setup**. Difere da apropriação (produtos diferentes dividindo a teia em carreiras disjuntas):
+aqui todos compartilham **as mesmas carreiras da ficha**, **soma-se a quantidade** e **divide-se a saída por pedido**.
+- **`50_lote_mesmo_produto.sql`** (+ rollback; idempotente): coluna `producao_lotes.modo text default 'apropriacao'`
+  (check `in ('apropriacao','mesmo_produto')`) + RPC **`montar_lote_mesmo_produto`** SECURITY DEFINER (mesma autz do
+  `montar_lote`; valida ≥2 ops, MESMO `produto_codigo`, status aguardando, sem lote; líder = maior qtd; grava
+  `carreiras_item = p_carreiras` p/ todos). **NÃO** altera `montar_lote`/`finalizar_lote`/`cancelar_lote`/
+  `remover_item_lote` (o `finalizar_lote` é agnóstico de modo). Probe `window._loteMesmoReady` (degrada p/ apropriação
+  sem o `50_`). Front: `rjAbrir` detecta mesmo produto (todos os itens com o mesmo PA) e abre `rjRenderMesmo`/
+  `rjPintaMesmo`/`rjConfirmarMesmo` (teia = Σqtd×passo/carreiras). Mapas no `recarregarDoBanco`: `LOTE_FRAC[op]=qtd_i/Σqtd`,
+  `LOTE_ESCALA[op]=Σqtd/qtd_i`, `LOTE_INFO[lote].modo`.
+- **KPI do mesmo-produto = RATEIO por QUANTIDADE** (decisão do usuário 2026-12-29): no `kpiLoteApropriar`, quando há
+  `escalaByOp` (mesmo produto), cada OS recebe a **sua fatia** do real (`frac = 1/escala = qtd_i/Σqtd`) e mantém o
+  **estimado próprio** (não escala) — ex.: 990201 (⅓) 33 est / 33,33 real; 990202 (⅔) 66 / 66,67. Como as fatias
+  **somam a passada**, marca **`_loteRateado`** e os pontos de dedupe (`_loteMembro`/`_lm`/`rowsA`) passam a
+  **não** excluí-los (`&&!o._loteRateado`), então os TOTAIS (cards, por máquina/operador, m², OEE) ficam intactos — só
+  muda o split por OS, igual ao custo (`custoRealOSLote` já rateia por `LOTE_FRAC`). O modo **apropriação** (produtos
+  diferentes) segue como antes: passada inteira p/ cada + estimado escalado às carreiras + dedupe pelo líder.
+  Snapshot do real do líder (`L`) antes do loop evita corromper os membros quando o próprio líder é rateado.
+- **Painel — linha do lote (`linhaLoteHtml`), 2 correções:** (1) **M/L Rest.** passou a ser calculado (teia −
+  produzido na teia; em aguardando = a teia inteira) em vez de `—` fixo; (2) **select de sub-máquina** volta na
+  coluna Máquina quando o lote está **aguardando** (gestor/editor) — `onchange=atribuirMaquina(opLíder, sub)` move a
+  máquina do LÍDER (membros herdam na re-renderização). Vale p/ os DOIS modos de lote.
+- **BUG do "Mover para a máquina" em lote (corrigido):** selecionar itens **com apontamento ON** e "Mover para a
+  máquina" não efetivava (só gravava `overrides`, ignorado p/ itens de apontamento). `loteMover`/`lotePlanoMover`
+  passam a rotear os itens com apontamento (cuja etapa atual é no grupo de destino) via **`atribuirMaquina`** (grava
+  `ordem_operacoes.maquina`), exigindo a sub-máquina escolhida; itens sem apontamento seguem por `overrides`; itens
+  com apontamento em OUTRO grupo são avisados (troca de grupo é roteiro). `atribuirMaquina` ganhou 3º arg `skipReload`.
+- **Testes:** `tests/js/lote_mesmo_produto.test.mjs` (KPI rateado) e `tests/js/lote_mover.test.mjs` (`lotePlanoMover`).
+  Suíte **116/116**. Validado logado em HOMOLOGAÇÃO (montagem teia 99 m/1 setup; apontamento com membro sem tempo
+  duplicado; `finalizar_lote` → ambos p/ faturamento; KPI distribuído 33,33/66,67; painel M/L Rest. + select).
+- **Nota de sincronização:** a leitura dos bancos mostrou que a **produção já tem o `48_`** (`producao_lotes` +
+  `montar_lote`) — o texto "Produção: nada aplicado" das subseções acima está **desatualizado**; só o `49_`/`50_` e o
+  `app.html` do lote seguem fora de produção. Reconciliar quando for publicar.
+- **Endurecimento de segurança do `50_` (revisão automática, 2026-12-29):** `montar_lote_mesmo_produto` ganhou
+  (a) **fail-closed** na autz do operador (`not coalesce(grupo_na_minha_maquina(p_grupo) and v_opmonta, false)`);
+  (b) **rejeição de produto nulo** (sem ficha) e **1ª iteração pelo contador `v_n`** (não pela nulidade de `v_pa0`);
+  (c) **rejeição de qtd nula/≤0/NaN**. Comportamento p/ entradas válidas **inalterado**. **`50_` endurecido EM PRODUÇÃO
+  (2026-12-29)** — o usuário havia aplicado a versão antiga do `50_`; reaplicou a endurecida e confirmei por leitura os 3
+  marcadores (fail_closed/rejeita_produto_nulo/rejeita_qtd) vivos na função de produção. **Limitação aceita:** a qtd de
+  rateio é **etiquetas** calculadas no cliente (não coluna de `ordem_operacoes`), então não é derivada no servidor —
+  quem já pode montar o lote pode distorcer só o split/KPI do **próprio** lote (não a produção nem autz).
+- **Correção de raiz `grupo_na_minha_maquina` (`51_`, 2026-12-29) — entregue, NÃO aplicada:** a função
+  (`select p_grupo = any(minhas_maquinas())`) pode retornar **NULL** só em anomalia de dado (`maquinas_permitidas` com
+  elemento NULL, ou `p_grupo` NULL) — operador SEM máquinas já dá `any('{}')` = **false** (fail-closed). Nesse caso NULL,
+  o padrão `if not (grupo_na_minha_maquina(...) and v_opmonta)` das RPCs irmãs `montar_lote`/`cancelar_lote`/
+  `remover_item_lote` (`48_`) e `finalizar_lote` (`49_`) deixa passar (fail-open); nas policies RLS o NULL já é
+  restritivo. **`51_grupo_na_minha_maquina_failclosed.sql`** (+rollback): `create or replace` de 1 linha
+  `select coalesce(p_grupo = any(public.minhas_maquinas()), false)` — idempotente, só muda NULL→false (dados normais
+  inalterados), fecha as 4 RPCs de uma vez. Risco real baixo (exige array com NULL **e** a flag `operador_monta_lote`
+  ligada, que nasce desligada). Aplicar em produção/homolog quando o usuário autorizar; a RPC do mesmo-produto já está
+  blindada no ponto de chamada pelo `50_`.
+
+## 37. KPIs — tempo "em andamento" nos cards Tempo rodando e Paradas (período Hoje) (2026-12-22)
+
+**Status: EM PRODUÇÃO (2026-12-22).** `app.html` publicado pelo usuário (upload manual) e validado. Só
+frontend; **sem schema** — a view `v_operacao_kpi`/`dur_apont` fica **intacta** no banco. Camada B 83/83
+(+9 novos); E2E de leitura (guard/login/KPIs gestor+operador) 7/7. Commits `2691e7d` (1ª versão) →
+`5629077` (correção do negativo por log) → `eca46e8` (correção na fonte p/ as tabelas).
+
+**Problema:** o card **Tempo rodando** (e **Paradas**) só refletia blocos FECHADOS — `dur_apont` casa
+`inicio↔fim` (INNER JOIN), então produção/parada em curso não entrava até finalizar. O usuário quer que, no
+período **Hoje**, o painel reflita o que está acontecendo AGORA.
+
+**Bug achado na 1ª versão (corrigido):** para uma OS com produção **ainda aberta** (sem `prod_fim`) e com uma
+**parada fechada** no meio, a view dá `prod_real_min = dur(prod_inicio,prod_fim)=0 − dur(paradas fechadas)` =
+**NEGATIVO**. A 1ª versão (âncora + delta do segmento atual) não corrigia esse buraco → o card ficava **negativo
+e diminuía** quando o operador fechava uma parada. (Caso real: OS 11869-1 na NACBRAS.)
+
+**Decisão (caminho 2, escopado) + correção:** no período **"Hoje"** (`kpi-periodo` value `'0'`), para os itens
+com **produção ainda aberta** o tempo (setup/produção/parada) é calculado **direto do LOG de eventos até agora**
+(sempre ≥0) e **substitui** os minutos da view **desses itens** nos cards **Tempo rodando** e **Paradas** (e no
+que deriva deles: %, Aproveitamento de tempo, Desvio produção — este fica até **mais** correto). Metros, desp. e
+estimativas seguem da view. **Guarda de 12h:** se o SEGMENTO aberto atual tiver mais de 12h, ele **não** é somado
+(finalização esquecida não infla). A view e os demais KPIs não mudam; fora de "Hoje" nada muda.
+
+**Implementação (funções `kpi*Live*`, perto de `renderKPIs`):**
+- `kpiLiveBuckets(events, nowMs)` (PURA, testada): percorre o log (espelha `aplicar_apontamento`:
+  setup/prod/parada/reabertura; ignora lancamento/setup_lancamento/observacao/validada) e **acumula minutos por
+  fase** (setup/prod/parada) fechando o estado aberto em `nowMs`. Devolve `{aberto,setupMin,prodMin,parMin}`.
+  Guarda de 12h no segmento aberto. Robusto a status defasado (deduz do próprio log).
+- `kpiCarregarLive()` (em `renderKPIs`, após `KPI_OPS`): 1 query a `apontamentos` dos candidatos (status aberto),
+  converte `ts`→ms e guarda em `window._kpiLive[opId]={events:[…]}` **só** os que o log diz abertos AGORA.
+  Degrada em silêncio (try/catch).
+- **Correção NA FONTE (conserta todas as tabelas, 2026-12-22):** logo após `kpiCarregarLive`, `renderKPIs`
+  sobrescreve em **`KPI_OPS`** o `setup_real_min`/`prod_real_min`/`parada_min` dos itens abertos pelos buckets do
+  log (`kpiLiveBuckets`, até agora). Como `rows`/popup/PDF reusam os MESMOS objetos de `KPI_OPS`, isso conserta
+  de uma vez **Desempenho por máquina**, **por operador**, **por OS**, o **popup** e o **PDF** (antes mostravam o
+  `prod_real_min` negativo — ex.: "produção real" exibindo o tempo parado). Vale em **todos os períodos** (um
+  negativo nunca é correto). Também torna **OEE/Performance** coerentes (deixam de usar o denominador negativo).
+- `kpiLiveSomaLog(opIds, nowMs)` (PURA, testada): soma os buckets de log dos itens abertos até `nowMs`.
+- `renderKpiTabelas`: se "Hoje", **pula** `setup_real_min/prod_real_min/parada_min` da view para os itens abertos
+  (`_aberto(o)`) e **soma** `kpiLiveSomaLog` no lugar → entra em `rodando`, `sProd` (logo `desvio`), `sPar`, `%` e
+  aproveitamento. Rótulo nos cards: "· +Xh em andamento". `kpiCard` ganhou `liveKey` (data-attrs
+  `data-livekey`/`data-livefoot`) p/ o patch do tick.
+- `kpiLiveTick()` + `setInterval(…,30000)` (1×): a cada 30s, só com a aba KPIs montada e período "Hoje",
+  **recalcula o log** dos itens abertos (eventos fixos, `agora` cresce) e faz **patch só dos 2 cards** (não
+  re-renderiza — não recolhe expansões). `ctx.base*` guarda a parte NÃO-aberta; o tick soma o log por cima.
+- Ajuda (`KPI_EXPLICA.c_tempo`/`c_paradas`) atualizada explicando o em-andamento e a guarda de 12h.
+
+**Escopo/limitações:** só a **visão do gestor/editor** (`renderKpiTabelas`); a **visão pessoal do operador**
+(`renderKpiOperador`) não recebeu o live nos cards. O **tick** (crescer sozinho) é só dos 2 cards do topo em
+"Hoje"; as tabelas/popup/PDF usam a correção-na-fonte (valor real como no carregamento, em qualquer período). Os eventos são buscados na
+carga da aba e o tick só recalcula com `agora`; uma OS finalizada/aberta por outro usuário entre cargas só é
+relida ao **reabrir a aba / Atualizar** (a aba KPIs não é realtime) — a guarda de 12h limita a defasagem.
+**Testes:** `tests/js/kpi_live.test.mjs` (9 — buckets por log, caso da produção aberta com parada [sem negativo],
+setup/parado/>12h/reabertura, somaLog); `load.mjs` ganhou `kpiLiveBuckets`/`kpiLiveSomaLog` em `FN_NAMES` +
+globais `Date`/`window`.
